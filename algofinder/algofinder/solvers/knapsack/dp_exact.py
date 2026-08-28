@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 
 import numpy as np
@@ -61,7 +62,19 @@ class DynamicProgrammingExact(Solver):
             values, np.round(values)
         ):
             raise InapplicableError("DP exact requires integral weights and values")
-        capacity = int(round(state.capacities[0]))
+        # Floor, never round.  ``round(13.6) == 14`` builds the DP table over a
+        # capacity the instance does not have, and the reconstructed selection
+        # then weighs 14 and fails ``state.verify`` -- 262 of 3000 random
+        # single-dimension instances with a fractional capacity crashed with
+        # "solution must be a feasible item selection", and the ones that did
+        # not had been solved as a relaxed instance while still reporting
+        # ``exact=True``.  Every item weight here is integral (checked just
+        # above), so any feasible subset has integral total weight and
+        # ``floor(C)`` is exactly equivalent to ``C``: flooring loses nothing
+        # and keeps the answer both feasible and optimal.
+        capacity = int(math.floor(float(state.capacities[0]) + 1e-9))
+        if capacity < 0:
+            raise InapplicableError("DP exact requires a non-negative capacity")
 
         start = time.perf_counter()
         items = sorted(
