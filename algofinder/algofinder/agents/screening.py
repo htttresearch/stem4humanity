@@ -19,8 +19,11 @@ Three properties are load-bearing and are asserted by the tests:
   candidate template's backend, so a new problem class arrives as a
   registration rather than a new branch here.
 * **The model never ranks.**  Selection among evaluated survivors uses only the
-  primary metric recorded by :class:`~algofinder.agents.evaluation.EvaluationAuthority`.
-  Pool order from the model is treated as an arbitrary sampling order.
+  primary metric recorded by :class:`~algofinder.agents.evaluation.EvaluationAuthority`,
+  and the cascade from ``pool_size`` survivors down to ``max_evaluated`` uses a
+  permutation seeded from the directive rather than the pool's emission order.
+  Pool order from the model is treated as an arbitrary sampling order, so it
+  must not decide which survivors the authority is allowed to measure either.
 * **Nothing here adapts itself.**  :class:`ScreeningConfig` is fixed at
   construction.  This layer optimizes solver candidates, never its own prompts,
   thresholds, or selection hyperparameters, which keeps it outside the walled-off
@@ -30,6 +33,7 @@ Three properties are load-bearing and are asserted by the tests:
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from hashlib import sha256
 from typing import Any, Literal, Protocol, Sequence, cast, runtime_checkable
 
 from algofinder.agents.candidate_templates import (
@@ -57,6 +61,7 @@ from algofinder.agents.research import (
     primary_metric_value,
 )
 from algofinder.agents.tools import ToolError
+from algofinder.trace.serialize import canonical_dumps
 from algofinder.agents.workspace import WorkspaceError
 
 SCREENING_POLICY_VERSION = "pooled-screen-verifier-select@1"
@@ -354,7 +359,7 @@ class ScreenedResearchAgent(AIDETreeResearchAgent):
             pool = self._screen_pool(context, directive)
             report = {**pool.report(), "generation_round": round_index + 1}
             if pool.admitted:
-                admitted = pool.admitted[: self.config.max_evaluated]
+                admitted = self._cascade(pool.admitted, directive, round_index)
                 break
             # Grounded, evidence-linked failure text: the model is told exactly
             # which of its own proposals were discarded and why.
@@ -440,7 +445,12 @@ class ScreenedResearchAgent(AIDETreeResearchAgent):
     def _screen_pool(self, context: ResearchContext, directive: SearchDirective) -> ScreenedPool:
         try:
             drawn = draw_pool(self.model, context, directive, count=self.config.pool_size)
-        except ResearchError:
+        except (ResearchError, ValueError):
+            # A dialect refuses a malformed or out-of-grammar edit with a
+            # ``GenomeError``, which is a ``ValueError`` and not a
+            # ``ResearchError``.  Uncaught it unwinds through ``run_step`` into
+            # the campaign loop, which has no handler, and the remaining
+            # evaluator budget is lost to one bad sample.
             drawn = ()
         # Seeding from the archive is what turns novelty into a free filter:
         # a repetitive small model cannot spend the cascade re-measuring an
@@ -449,7 +459,18 @@ class ScreenedResearchAgent(AIDETreeResearchAgent):
         verdicts: list[tuple[CandidateProposal, ScreenVerdict]] = []
         admitted: list[CandidateProposal] = []
         for proposal in drawn:
-            verdict = self.screen.screen(proposal, context=context, directive=directive, seen=seen)
+            try:
+                verdict = self.screen.screen(proposal, context=context, directive=directive, seen=seen)
+            except Exception as exc:  # noqa: BLE001 - the screen is a filter, not a gate
+                # The screen exists to reject bad proposals cheaply.  A screen
+                # that raises on one converts the cheapest possible rejection
+                # into the most expensive possible failure, so anything it
+                # cannot judge is simply not admitted.
+                verdict = ScreenVerdict(
+                    admitted=False,
+                    reason="malformed_edit",
+                    detail=f"the screen could not judge this proposal: {type(exc).__name__}: {exc}",
+                )
             verdicts.append((proposal, verdict))
             if not verdict.admitted:
                 continue
@@ -457,6 +478,40 @@ class ScreenedResearchAgent(AIDETreeResearchAgent):
                 seen.add(verdict.identity)
             admitted.append(proposal)
         return ScreenedPool(tuple(admitted), tuple(verdicts))
+
+    def _cascade(
+        self,
+        admitted: Sequence[CandidateProposal],
+        directive: SearchDirective,
+        round_index: int,
+    ) -> tuple[CandidateProposal, ...]:
+        """Choose which survivors reach the authority, without asking the model.
+
+        ``max_evaluated`` is usually smaller than ``pool_size``, so something
+        has to drop survivors.  Taking a prefix hands that choice to emission
+        order — and the pooled prompt asks for the best hypothesis first, so a
+        prefix is the model ranking its own proposals under another name, which
+        is the one thing this module exists to prevent.  A seeded permutation
+        keeps the selection reproducible from the campaign's own record while
+        carrying no signal from the generator.
+        """
+        width = self.config.max_evaluated
+        if len(admitted) <= width:
+            return tuple(admitted)
+        seed = sha256(
+            canonical_dumps({
+                "operator": directive.operator,
+                "parents": list(directive.parent_ids),
+                "focus": directive.focus,
+                "round": round_index,
+                "policy": self.config.policy_version,
+            }).encode("utf-8")
+        ).hexdigest()
+        order = sorted(
+            range(len(admitted)),
+            key=lambda index: sha256(f"{seed}:{index}".encode("utf-8")).hexdigest(),
+        )
+        return tuple(admitted[index] for index in order[:width])
 
     def _record_screen_rejection(
         self, context: ResearchContext, directive: SearchDirective, report: dict[str, Any]

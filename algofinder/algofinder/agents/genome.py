@@ -31,6 +31,10 @@ class GenomeError(ValueError):
 
 EDIT_OPERATORS = frozenset({"replace_component", "set_parameter", "replace_expression"})
 
+#: Deepest expression tree the grammar accepts.  Named because the dialects'
+#: growing mutations have to respect the same ceiling the validator enforces.
+MAX_EXPRESSION_DEPTH = 6
+
 
 # -- primitive validators -------------------------------------------------
 
@@ -56,6 +60,18 @@ def require_integer(value: object, label: str, *, low: int, high: int) -> int:
     if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
         raise GenomeError(f"{label} must be an integer in [{low}, {high}]")
     return value
+
+
+def _is_one_of(value: object, allowed: "frozenset[str] | set[str]") -> bool:
+    """True only for a string in ``allowed``.
+
+    Every one of these tests reads a value that came straight out of
+    ``json.loads``, so it can be a list or an object.  ``value in allowed``
+    on an unhashable value raises ``TypeError``, not ``GenomeError``, and a
+    ``TypeError`` is caught nowhere between the screen and the campaign loop.
+    Checking the type first keeps malformed model output a cheap rejection.
+    """
+    return isinstance(value, str) and value in allowed
 
 
 def require_kind(mapping: Mapping[str, Any], allowed: frozenset[str], label: str) -> str:
@@ -88,7 +104,7 @@ def validate_expression(
     features: frozenset[str],
     label: str,
     depth: int = 0,
-    max_depth: int = 6,
+    max_depth: int = MAX_EXPRESSION_DEPTH,
 ) -> dict[str, Any]:
     """Validate a numeric expression tree and return its canonical mapping."""
     if depth > max_depth:
@@ -97,7 +113,10 @@ def validate_expression(
     kind = node.get("kind")
     if kind == "feature":
         name = node.get("name")
-        if name not in features or set(node) != {"kind", "name"}:
+        # A decoded JSON value can be a list or an object, which is unhashable.
+        # Testing membership before testing the type turns the intended
+        # rejection into a TypeError that escapes every caller's handler.
+        if not isinstance(name, str) or name not in features or set(node) != {"kind", "name"}:
             raise GenomeError(f"{label} feature must be one of {sorted(features)}")
         return {"kind": "feature", "name": name}
     if kind == "constant":
@@ -108,7 +127,7 @@ def validate_expression(
             "value": require_finite(node["value"], f"{label} constant", low=-10_000, high=10_000),
         }
     if kind == "unary":
-        if set(node) != {"kind", "op", "value"} or node.get("op") not in {"neg", "abs"}:
+        if set(node) != {"kind", "op", "value"} or not _is_one_of(node.get("op"), {"neg", "abs"}):
             raise GenomeError(f"{label} unary expression requires neg or abs")
         return {
             "kind": "unary",
@@ -118,9 +137,9 @@ def validate_expression(
             ),
         }
     if kind == "binary":
-        if set(node) != {"kind", "op", "left", "right"} or node.get("op") not in {
+        if set(node) != {"kind", "op", "left", "right"} or not _is_one_of(node.get("op"), {
             "add", "sub", "mul", "div", "min", "max",
-        }:
+        }):
             raise GenomeError(f"{label} binary expression has an unsupported operator")
         op = str(node["op"])
         left = validate_expression(
@@ -162,6 +181,35 @@ def validate_expression(
     raise GenomeError(f"{label} expression kind must be feature, constant, unary, binary, or if")
 
 
+def expression_depth(value: object) -> int:
+    """Nesting depth of an expression, counted as ``validate_expression`` counts it.
+
+    A dialect's variation operators need this to know whether wrapping a score
+    expression one level deeper would push it past ``max_depth``.  Mutation is
+    contractually total, so it has to see the ceiling coming rather than
+    discover it as a ``GenomeError`` from its own output.
+    """
+    if not isinstance(value, Mapping):
+        return 0
+    kind = value.get("kind")
+    if kind == "unary":
+        return 1 + expression_depth(value.get("value"))
+    if kind == "binary":
+        return 1 + max(expression_depth(value.get("left")), expression_depth(value.get("right")))
+    if kind == "if":
+        condition = value.get("condition")
+        condition_depth = (
+            1 + max(expression_depth(condition.get("left")), expression_depth(condition.get("right")))
+            if isinstance(condition, Mapping) else 0
+        )
+        return 1 + max(
+            condition_depth,
+            expression_depth(value.get("then")),
+            expression_depth(value.get("otherwise")),
+        )
+    return 0
+
+
 def constant_value(value: Mapping[str, Any]) -> float | None:
     if value.get("kind") != "constant":
         return None
@@ -175,10 +223,10 @@ def validate_condition(
     features: frozenset[str],
     label: str,
     depth: int = 0,
-    max_depth: int = 6,
+    max_depth: int = MAX_EXPRESSION_DEPTH,
 ) -> dict[str, Any]:
     node = require_mapping(value, f"{label} condition")
-    if set(node) != {"op", "left", "right"} or node.get("op") not in {"lt", "lte", "gt", "gte"}:
+    if set(node) != {"op", "left", "right"} or not _is_one_of(node.get("op"), {"lt", "lte", "gt", "gte"}):
         raise GenomeError(f"{label} condition requires lt, lte, gt, or gte")
     return {
         "op": node["op"],
@@ -317,7 +365,7 @@ class TypedEdit:
     expression_component: ClassVar[str] = ""
 
     def __post_init__(self) -> None:
-        if self.operator not in self.edit_operators:
+        if not _is_one_of(self.operator, self.edit_operators):
             raise GenomeError(f"HIR edit operator must be one of {sorted(self.edit_operators)}")
         if not isinstance(self.target, str) or not self.target:
             raise GenomeError("HIR edit target must be a non-empty string")
@@ -518,6 +566,7 @@ def all_dialects() -> dict[str, GenomeDialect]:
 
 __all__ = [
     "EDIT_OPERATORS",
+    "MAX_EXPRESSION_DEPTH",
     "GenomeDialect",
     "GenomeError",
     "GenomeVocabulary",
@@ -528,6 +577,7 @@ __all__ = [
     "compile_expression",
     "constant_value",
     "default_feature_expression",
+    "expression_depth",
     "expression_features",
     "expression_shape",
     "get_dialect",

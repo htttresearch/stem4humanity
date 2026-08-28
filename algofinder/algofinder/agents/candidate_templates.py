@@ -407,6 +407,18 @@ class GenomeTemplateBackend(TemplateBackend):
     def identity(self, genome: TypedGenome) -> str:
         return f"{self.identity_prefix}:{genome.to_json()}"
 
+    def control_identities(self) -> frozenset[str]:
+        """The dialect's default genome is the campaign's baseline arm.
+
+        Without this the genome lanes inherit an empty set, so an edit that
+        happens to reconstruct the control is admitted as a novel proposal:
+        a whole evaluator slot — worktree, build, benchmark — is spent
+        re-measuring the campaign's own baseline, and a passing result is then
+        nominated to the archive as a verified discovery.  The formula lane has
+        always seeded its control this way; the genome lanes did not.
+        """
+        return frozenset({self.identity(self._dialect.default_genome())})
+
     # -- rendering ---------------------------------------------------------
 
     def render_genome(self, genome: TypedGenome) -> str:

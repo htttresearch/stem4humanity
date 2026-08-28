@@ -21,9 +21,11 @@ from algofinder.agents.genome import (
     GenomeDialect,
     GenomeError,
     GenomeVocabulary,
+    MAX_EXPRESSION_DEPTH,
     TypedEdit,
     TypedGenome,
     compile_expression,
+    expression_depth,
     expression_features,
     expression_shape,
     magnitude_bucket,
@@ -261,6 +263,20 @@ def apply_edit(genome: VrpGenome, edit: VrpEdit) -> VrpGenome:
     return VrpGenome.from_mapping(mapping)
 
 
+def _wrappable_score(expression: dict[str, Any]) -> dict[str, Any]:
+    """The subtree to nest one level deeper, shortened if it is already at the cap.
+
+    The two growing mutations put the current ``route_score`` under a new root,
+    which costs one level.  An expression already at ``MAX_EXPRESSION_DEPTH``
+    cannot pay it, and building the oversized tree anyway made ``mutate`` raise
+    ``GenomeError`` on a genome it had produced itself -- a raise no caller
+    between the pool screen and the campaign loop catches.  Growing from the
+    savings baseline instead keeps the branch's intent and keeps ``mutate``
+    total, which is its contract.
+    """
+    return expression if expression_depth(expression) < MAX_EXPRESSION_DEPTH else default_expression()
+
+
 def mutate_genome(genome: VrpGenome, *, seed: int) -> VrpGenome:
     """One deterministic, type-safe non-LLM mutation for high-volume search."""
     rng = random.Random(seed)
@@ -301,7 +317,7 @@ def mutate_genome(genome: VrpGenome, *, seed: int) -> VrpGenome:
         mapping["route_score"] = {
             "kind": "binary",
             "op": rng.choice(("add", "sub", "mul", "min", "max")),
-            "left": mapping["route_score"],
+            "left": _wrappable_score(mapping["route_score"]),
             "right": {
                 "kind": "binary", "op": "mul",
                 "left": {"kind": "constant", "value": round(rng.uniform(0.01, 0.3), 3)},
@@ -316,7 +332,7 @@ def mutate_genome(genome: VrpGenome, *, seed: int) -> VrpGenome:
                 "left": {"kind": "feature", "name": "demand_ratio"},
                 "right": {"kind": "constant", "value": 0.5},
             },
-            "then": mapping["route_score"],
+            "then": _wrappable_score(mapping["route_score"]),
             "otherwise": {
                 "kind": "binary", "op": "sub",
                 "left": {"kind": "feature", "name": "distance"},
@@ -327,7 +343,13 @@ def mutate_genome(genome: VrpGenome, *, seed: int) -> VrpGenome:
     if mutated.to_json() == genome.to_json():
         fallback = mutated.to_mapping()
         neighborhood = dict(fallback["neighborhood"])
-        neighborhood["top_k"] = 9 if int(neighborhood["top_k"]) == 8 else 8
+        # top_k is clamped to neighbors, so a fixed 8/9 flip is silently undone
+        # whenever neighbors is below it -- and then this fallback returns the
+        # parent, which is exactly what it exists to prevent.  Step inside the
+        # range the clamp actually allows.
+        ceiling = min(40, int(neighborhood["neighbors"]))
+        current = min(int(neighborhood["top_k"]), ceiling)
+        neighborhood["top_k"] = current - 1 if current >= ceiling else current + 1
         fallback["neighborhood"] = neighborhood
         mutated = VrpGenome.from_mapping(fallback)
     return mutated
@@ -491,21 +513,46 @@ class VrpHIRDialect(GenomeDialect):
         choices = ["neighborhood.top_k", "move_schedule.max_rounds", "adaptation.stagnation_limit"]
         if mapping["diversification"]["kind"] != "none":
             choices.append("diversification.iterations")
-        target = rng.choice(choices)
-        component, _, field = target.partition(".")
-        values = dict(mapping[component])
-        current = int(values[field])
         bounds = {
             "neighborhood.top_k": (2, 40, 2),
             "move_schedule.max_rounds": (1, 200, 4),
             "adaptation.stagnation_limit": (1, 1_000, 4),
             "diversification.iterations": (0, 200, 4),
         }
-        low, high, step = bounds[target]
-        direction = -1 if current >= high else (1 if current <= low else rng.choice((-1, 1)))
-        values[field] = max(low, min(high, current + direction * step))
-        mapping[component] = values
-        return VrpGenome.from_mapping(mapping), target
+        # A tune that lands back on the parent is not a proposal: ``edit_between``
+        # requires exactly one changed component and raises on zero.  Try the
+        # targets in a seeded order and keep the first that actually moves.
+        rng.shuffle(choices)
+        for target in choices:
+            component, _, field = target.partition(".")
+            values = dict(mapping[component])
+            current = int(values[field])
+            low, high, step = bounds[target]
+            if target == "neighborhood.top_k":
+                # ``_validate_neighborhood`` clamps top_k to neighbors, so tuning
+                # past it is silently undone and the child equals its parent.
+                high = min(high, int(values["neighbors"]))
+                low = min(low, high)
+            direction = -1 if current >= high else (1 if current <= low else rng.choice((-1, 1)))
+            tuned = max(low, min(high, current + direction * step))
+            if tuned == current:
+                continue
+            values[field] = tuned
+            candidate = dict(mapping)
+            candidate[component] = values
+            child = VrpGenome.from_mapping(candidate)
+            if child.to_json() != genome.to_json():
+                return child, target
+        # Every numeric knob is pinned at a bound its own component forces.
+        # Fall back to the shared structural change so tuning stays total, and
+        # report the component it really touched rather than the one asked for.
+        child = mutate_genome(genome, seed=rng.randrange(2**31))
+        child_map = child.to_mapping()
+        changed = next(
+            (name for name in _COMPONENT_ORDER if mapping[name] != child_map[name]),
+            "route_score",
+        )
+        return child, changed
 
     def distill_one_component(self, genome: VrpGenome) -> tuple[VrpGenome, str]:
         mapping = genome.to_mapping()

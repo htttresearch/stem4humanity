@@ -210,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         return _emit({
             "corpus_id": result["manifest"].corpus_id,
             "corpus_digest": result["corpus_digest"],
+            "evidence_digest": result["manifest"].evidence_digest,
             "examples": result["manifest"].example_count,
             "out_dir": result["out_dir"],
             "collection": result["collection"],

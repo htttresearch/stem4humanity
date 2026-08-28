@@ -39,7 +39,7 @@ into checkpoint identity.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 import json
 import math
@@ -122,6 +122,10 @@ class AttemptRecord:
         return sha256(canonical_dumps(list(self.prompt)).encode("utf-8")).hexdigest()
 
     @property
+    def completion_digest(self) -> str:
+        return sha256((self.completion or "").encode("utf-8")).hexdigest()
+
+    @property
     def has_text(self) -> bool:
         return bool(self.prompt) and isinstance(self.completion, str) and bool(self.completion.strip())
 
@@ -161,6 +165,7 @@ class CollectionStats:
     excluded_no_transition: int = 0
     excluded_no_text: int = 0
     excluded_analysis_only: int = 0
+    excluded_shared_pooled_completion: int = 0
 
     def to_mapping(self) -> dict[str, Any]:
         return {
@@ -169,6 +174,7 @@ class CollectionStats:
             "excluded_no_transition": self.excluded_no_transition,
             "excluded_no_text": self.excluded_no_text,
             "excluded_analysis_only": self.excluded_analysis_only,
+            "excluded_shared_pooled_completion": self.excluded_shared_pooled_completion,
         }
 
 
@@ -226,6 +232,8 @@ def collect_attempts(
                 stats.excluded_no_text += 1
                 continue
             records.append(record)
+    records, shared = _split_pooled_turns(records)
+    stats.excluded_shared_pooled_completion += shared
     records.sort(key=lambda item: (item.campaign_id, item.episode_id, item.attempt_number, item.attempt_id))
     return records, stats
 
@@ -247,17 +255,40 @@ def _is_analysis(transition: Mapping[str, Any]) -> bool:
 
 
 def _prompt_messages(ledger: CampaignLedger, transition: Mapping[str, Any]) -> tuple[dict[str, Any], ...]:
+    """The messages the model actually conditioned on, schema included.
+
+    A structured-output request carries its JSON schema in the chat body's
+    ``format`` field, beside ``messages`` rather than inside them.  The model
+    is decoded under that grammar, so a corpus that trains on ``messages``
+    alone is asking a model to reproduce a schema its prompt never showed it —
+    the completion is well-formed for a constraint that is not in the example.
+    The schema is therefore appended as an explicit instruction message, which
+    makes the example self-contained without inventing anything: every byte of
+    it was in the recorded request.
+    """
     body = _blob_json(ledger, transition.get("request_blob_digest"))
     if not isinstance(body, Mapping):
         return ()
     messages = body.get("messages")
-    if not isinstance(messages, Sequence):
+    if not isinstance(messages, Sequence) or isinstance(messages, (str, bytes)):
         return ()
-    return tuple(
+    prompt = [
         {"role": str(item.get("role", "")), "content": str(item.get("content", ""))}
         for item in messages
         if isinstance(item, Mapping)
-    )
+    ]
+    if not prompt:
+        return ()
+    schema = body.get("format")
+    if isinstance(schema, Mapping) and schema:
+        prompt.append({
+            "role": "system",
+            "content": (
+                "Reply with a single JSON document valid against this schema:\n"
+                + canonical_dumps(schema)
+            ),
+        })
+    return tuple(prompt)
 
 
 def _completion_text(ledger: CampaignLedger, transition: Mapping[str, Any]) -> str | None:
@@ -275,6 +306,54 @@ def _blob_json(ledger: CampaignLedger, digest: Any) -> Any:
         return json.loads(ledger.read_blob(digest).decode("utf-8"))
     except (LedgerError, UnicodeDecodeError, json.JSONDecodeError):
         return None
+
+
+def _typed_action_completion(record: AttemptRecord) -> str | None:
+    """This attempt's own typed action, canonically serialized."""
+    values = record.action.get("template_values")
+    if not isinstance(values, Mapping) or not values:
+        return None
+    if len(values) == 1:
+        only = next(iter(values.values()))
+        if isinstance(only, str) and only.strip():
+            return only
+    return canonical_dumps(dict(values))
+
+
+def _split_pooled_turns(records: Sequence[AttemptRecord]) -> tuple[list[AttemptRecord], int]:
+    """Give each sibling of a pooled model turn its own completion.
+
+    A pooled call returns every proposal of the pool in one response body, and
+    each proposal is then recorded as its own attempt against that same shared
+    body.  Read verbatim, every sibling therefore gets an identical completion
+    carrying the other siblings' actions, while the reward and provenance beside
+    it describe only one of them.  Two things follow, and both were measured on
+    a real pooled campaign: an SFT example whose ``passed`` label covers edits
+    the authority never accepted, and a preference pair whose chosen and
+    rejected strings are byte-identical.
+
+    A shared completion is exactly the signature: one response text standing for
+    two attempts whose actions differ.  A single-proposal call cannot produce
+    it, so this leaves that path untouched.  A typed lane records each
+    sibling's own action, so the honest per-attempt text is recoverable; where
+    it is not, the record is dropped rather than mislabelled.
+    """
+    shared: dict[str, set[str]] = {}
+    for record in records:
+        if record.completion is not None:
+            shared.setdefault(record.completion, set()).add(record.action_digest)
+    kept: list[AttemptRecord] = []
+    dropped = 0
+    for record in records:
+        if record.completion is None or len(shared.get(record.completion, ())) < 2:
+            kept.append(record)
+            continue
+        own = _typed_action_completion(record)
+        if own is None:
+            dropped += 1
+            continue
+        kept.append(replace(record, completion=own))
+    return kept, dropped
 
 
 def _record(
@@ -338,14 +417,19 @@ def build_sft_examples(
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Keep what the authority verified; discard what it rejected.
 
-    ``deduplicate`` collapses identical (prompt, action) pairs.  It is on by
-    default and turning it off is almost always wrong: pooled sampling makes
-    duplicates cheap to produce, and a corpus that counts the same accepted
-    edit six times has six times the weight and none of the extra signal.
+    ``deduplicate`` collapses examples whose training text is identical.  It is
+    on by default and turning it off is almost always wrong: pooled sampling
+    makes duplicates cheap to produce, and a corpus that counts the same
+    accepted edit six times has six times the weight and none of the extra
+    signal.  The key is ``(prompt, completion)`` — the bytes a trainer sees —
+    and not ``(prompt, action)``, because distinct actions recorded against one
+    shared model turn have distinct digests and identical text, which is
+    exactly the repetition this is here to remove.
     """
     kept: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
     seen: set[tuple[str, str]] = set()
+    seen_actions: set[tuple[str, str]] = set()
 
     def drop(reason: str) -> None:
         counts[reason] = counts.get(reason, 0) + 1
@@ -360,11 +444,15 @@ def build_sft_examples(
         if require_metric and record.metric is None:
             drop("no_primary_metric")
             continue
-        key = (record.prompt_digest, record.action_digest)
+        key = (record.prompt_digest, record.completion_digest)
         if deduplicate and key in seen:
-            drop("duplicate_action")
+            # Both labels are reported because they mean different things: the
+            # same action drawn twice, versus two distinct actions that a
+            # shared model turn rendered as one identical training string.
+            drop("duplicate_action" if (record.prompt_digest, record.action_digest) in seen_actions else "duplicate_example")
             continue
         seen.add(key)
+        seen_actions.add((record.prompt_digest, record.action_digest))
         kept.append({
             "example_kind": "sft",
             "messages": [dict(item) for item in record.prompt],
@@ -460,6 +548,13 @@ def build_preference_pairs(
                 continue
             if chosen.action_digest == rejected.action_digest:
                 drop("identical_action")
+                continue
+            if chosen.completion == rejected.completion:
+                # Two distinct actions can still carry one string: siblings of a
+                # pooled model turn are recorded against the same response body.
+                # A preference between identical texts is not a preference, and
+                # a trainer cannot tell it from a labelling error.
+                drop("identical_completion")
                 continue
             seen.add(identity)
             pairs.append({
@@ -650,6 +745,9 @@ def verify_corpus(corpus_dir: str | Path) -> dict[str, Any]:
         "corpus_kind": payload.get("corpus_kind"),
         "example_count": payload.get("example_count"),
         "content_digest": payload.get("content_digest"),
+        # Stable across rebuilds from the same evidence; compare this, not the
+        # content digest, when checking that a corpus was reproduced.
+        "evidence_digest": payload.get("evidence_digest"),
         "problems": problems,
         "warnings": payload.get("warnings", []),
     }

@@ -31,14 +31,19 @@ deletes.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from time import perf_counter_ns
 from typing import Any, Callable
 
-from algofinder.trace.agent import AgentTrace
+from algofinder.trace.agent import AgentTrace, ModelCall
 
 #: (module path, qualified attribute) -> original callable
 _PATCHED: dict[tuple[str, str], Any] = {}
 _TRACE: AgentTrace | None = None
+#: How many `install` calls are outstanding. A second campaign in the same
+#: process must not silently redirect the first one's events into its own
+#: stream, and the first `uninstall` must not disinstrument the second.
+_DEPTH: int = 0
 
 
 def active() -> AgentTrace | None:
@@ -81,22 +86,94 @@ def _wrap(module_path: str, dotted: str, factory: Callable[[Any], Any]) -> bool:
     return True
 
 
+#: Agent-layer modules imported before subclass discovery. A subclass that
+#: has not been imported is not in ``__subclasses__()``, and ``install`` runs
+#: early enough in the pilot that it cannot rely on the campaign having
+#: imported its own agent class yet.
+_SUBCLASS_MODULES: tuple[str, ...] = (
+    "algofinder.agents.research",
+    "algofinder.agents.screening",
+    "algofinder.agents.quality_diversity",
+)
+
+
+def _overrides(module_path: str, dotted: str) -> list[tuple[str, str]]:
+    """Every subclass that shadows ``dotted`` with a definition of its own.
+
+    Patching a base class is invisible to a subclass that overrides the
+    method: attribute lookup finds the subclass's own function and never
+    reaches the wrapper. ``ScreenedResearchAgent`` overrides ``run_step``,
+    so the pooled path — the one a screened campaign actually runs — was
+    left uninstrumented while ``install`` still reported a full attach.
+    """
+    found = _resolve(module_path, dotted)
+    if found is None:
+        return []
+    owner, name = found
+    if not isinstance(owner, type):
+        return []
+    for path in _SUBCLASS_MODULES:
+        try:
+            __import__(path)
+        except Exception:
+            continue
+    extra: list[tuple[str, str]] = []
+    seen: set[int] = set()
+    pending = list(owner.__subclasses__())
+    while pending:
+        subclass = pending.pop()
+        if id(subclass) in seen:
+            continue
+        seen.add(id(subclass))
+        try:
+            pending.extend(subclass.__subclasses__())
+            shadows = name in vars(subclass)
+            qualified = f"{subclass.__qualname__}.{name}"
+        except Exception:
+            continue
+        if shadows:
+            extra.append((subclass.__module__, qualified))
+    return extra
+
+
 def install(trace: AgentTrace) -> list[str]:
-    """Attach agent-layer capture; returns the names actually patched."""
-    global _TRACE
+    """Attach agent-layer capture; returns the names actually patched.
+
+    Nested installs of the *same* trace are refcounted, so the matching
+    ``uninstall`` detaches only when the last one is released. An install
+    of a *different* trace while one is already active is refused: taking
+    it would redirect the running campaign's events into the newcomer's
+    stream, and the first ``uninstall`` would then leave the newcomer
+    running with no instrumentation at all.
+    """
+    global _TRACE, _DEPTH
     if not trace.enabled:
         return []
+    if _TRACE is not None and _TRACE is not trace:
+        return []
     _TRACE = trace
+    _DEPTH += 1
     attached: list[str] = []
     for module_path, dotted, factory in _TARGETS:
         if _wrap(module_path, dotted, factory):
             attached.append(f"{module_path}.{dotted}")
+        for sub_module, sub_dotted in _overrides(module_path, dotted):
+            if _wrap(sub_module, sub_dotted, factory):
+                attached.append(f"{sub_module}.{sub_dotted}")
     return attached
 
 
 def uninstall() -> None:
-    """Restore every patched attribute. Safe to call more than once."""
-    global _TRACE
+    """Release one install. Restores every attribute at the last one.
+
+    Safe to call more than once, and safe to call without a matching
+    install; the refcount floors at zero rather than going negative.
+    """
+    global _TRACE, _DEPTH
+    if _DEPTH > 1:
+        _DEPTH -= 1
+        return
+    _DEPTH = 0
     for owner, name, original in list(_PATCHED.values()):
         try:
             setattr(owner, name, original)
@@ -112,6 +189,38 @@ def _safe(action: Callable[[], Any]) -> None:
         action()
     except Exception:
         return
+
+
+@contextmanager
+def _fail_open(manager: Any) -> Any:
+    """Enter a recording context whose failures cannot reach the caller.
+
+    A bare ``with trace.model_call(...)`` is not fail-open: entering it
+    publishes the prompt artifact, and a full or read-only trace volume
+    then raises ``OSError`` *before* the wrapped model call ever runs.
+    That is precisely the instrumentation-takes-down-the-run failure this
+    module promises not to have. Both ends are guarded here; the body's
+    own exceptions still propagate unchanged.
+    """
+    try:
+        entered = manager.__enter__()
+    except Exception:
+        yield ModelCall(purpose="")
+        return
+    try:
+        yield entered
+    except BaseException as exc:
+        try:
+            if manager.__exit__(type(exc), exc, exc.__traceback__):
+                return
+        except Exception:
+            pass
+        raise
+    else:
+        try:
+            manager.__exit__(None, None, None)
+        except Exception:
+            return
 
 
 # --------------------------------------------------------------- model calls
@@ -135,6 +244,11 @@ def _chat_wrapper(original: Any) -> Any:
         purpose = str(kwargs.get("purpose", "model:unknown"))
         config = getattr(self, "config", None)
         usage_before = len(getattr(self, "usage", ()) or ())
+        # ``usage`` grows only on an HTTP success, so it undercounts a call
+        # that failed the network and succeeded on its retry. The adapter's
+        # own request counter increments once per attempt, which is the
+        # quantity "how many tries did this cost?" actually asks for.
+        requests_before = getattr(self, "_request_count", None)
         params = {
             "temperature": getattr(config, "temperature", None),
             "seed": getattr(config, "seed", None),
@@ -148,12 +262,14 @@ def _chat_wrapper(original: Any) -> Any:
             for part in (kwargs.get("system"), kwargs.get("user"))
             if isinstance(part, str)
         )
-        with trace.model_call(
-            purpose,
-            provider="ollama",
-            model=str(getattr(config, "model", "")),
-            prompt=prompt or None,
-            params=params,
+        with _fail_open(
+            trace.model_call(
+                purpose,
+                provider="ollama",
+                model=str(getattr(config, "model", "")),
+                prompt=prompt or None,
+                params=params,
+            )
         ) as call:
             started = perf_counter_ns()
             try:
@@ -162,7 +278,11 @@ def _chat_wrapper(original: Any) -> Any:
                 call.latency_ns = perf_counter_ns() - started
                 usage = list(getattr(self, "usage", ()) or ())
                 fresh = usage[usage_before:]
-                call.attempt = max(len(fresh), 1)
+                requests_after = getattr(self, "_request_count", None)
+                attempts = None
+                if isinstance(requests_before, int) and isinstance(requests_after, int):
+                    attempts = requests_after - requests_before
+                call.attempt = max(attempts or len(fresh), 1)
                 call.prompt_tokens = sum(int(u.get("prompt_tokens", 0)) for u in fresh)
                 call.completion_tokens = sum(
                     int(u.get("completion_tokens", 0)) for u in fresh
@@ -170,12 +290,15 @@ def _chat_wrapper(original: Any) -> Any:
                 exchange = getattr(self, "last_exchange", None) or {}
                 response = exchange.get("response") or {}
                 call.stop_reason = response.get("done_reason")
-                _safe(
-                    lambda: trace.model_response(
-                        response.get("content") or response.get("detail"),
-                        purpose=purpose,
-                    )
+                # An HTTP error records ``detail``; a URLError or timeout
+                # records only ``error``, which is the commonest transient
+                # failure and was landing as an empty response body.
+                body = (
+                    response.get("content")
+                    or response.get("detail")
+                    or response.get("error")
                 )
+                _safe(lambda: trace.model_response(body, purpose=purpose))
         return result
 
     return _chat
@@ -229,33 +352,67 @@ def _discard_wrapper(original: Any) -> Any:
 
     def discard(self: Any, workspace: Any, *args: Any, **kwargs: Any) -> Any:
         trace = _TRACE
-        if trace is not None:
-            _safe(lambda: _retain_workspace(trace, self, workspace))
-        return original(self, workspace, *args, **kwargs)
+        if trace is None:
+            return original(self, workspace, *args, **kwargs)
+        # The read must happen before the call — after it the worktree is
+        # gone — but the event must not, because ``discard`` refuses a
+        # frozen candidate and both callers swallow that error. Emitting
+        # first labelled a successful candidate as a deleted rejection.
+        diff = ""
+        try:
+            diff = _read_workspace_diff(workspace)
+        except Exception:
+            diff = ""
+        result = original(self, workspace, *args, **kwargs)
+        _safe(lambda: _retain_workspace(trace, workspace, diff))
+        return result
 
     return discard
 
 
-def _retain_workspace(trace: AgentTrace, service: Any, workspace: Any) -> None:
-    """Capture the diff and changed sources of a doomed worktree."""
+def _read_workspace_diff(workspace: Any) -> str:
+    """The full diff of a doomed worktree, new files included.
+
+    ``git diff`` alone does not see untracked files, so this captured a
+    rejected proposal only when ``validate`` had already run ``git add
+    -N`` for its own reasons. On the path where applying the edit raises,
+    validation never runs and an agent-invented *new file* was destroyed
+    with no record — the exact data loss this wrapper exists to prevent.
+    The intent-to-add is harmless: the worktree is about to be deleted,
+    and it is what ``WorkspaceService.changed_paths`` does anyway.
+    """
     import subprocess
 
     worktree = getattr(workspace, "worktree", None)
     if worktree is None:
-        return
-    diff = ""
-    try:
+        return ""
+
+    def git(*args: str) -> tuple[int, str]:
         completed = subprocess.run(
-            ["git", "diff", "HEAD"],
+            ["git", *args],
             cwd=str(worktree),
             capture_output=True,
             text=True,
             timeout=20,
         )
-        if completed.returncode == 0:
-            diff = completed.stdout
-    except Exception:
-        diff = ""
+        return completed.returncode, completed.stdout
+
+    code, listed = git("ls-files", "--others", "--exclude-standard", "-z")
+    if code == 0:
+        untracked = [path for path in listed.split("\0") if path]
+        if untracked:
+            git("add", "-N", "--", *untracked)
+    # Diff against the workspace's own base commit, so the retained patch
+    # is comparable with ``WorkspaceService.normalized_patch``.
+    base = str(getattr(workspace, "base_commit", "") or "HEAD")
+    code, diff = git("diff", "--no-ext-diff", base, "--")
+    if code != 0:
+        code, diff = git("diff", "--no-ext-diff", "HEAD", "--")
+    return diff if code == 0 else ""
+
+
+def _retain_workspace(trace: AgentTrace, workspace: Any, diff: str) -> None:
+    """Record the deletion of a rejected worktree, with its diff."""
     trace.gate(
         "workspace-discarded",
         verdict="fail",
@@ -346,12 +503,22 @@ def _budget_wrapper(kind: str) -> Callable[[Any], Any]:
     def factory(original: Any) -> Any:
         def record(self: Any, *args: Any, **kwargs: Any) -> Any:
             trace = _TRACE
-            status = original(self, *args, **kwargs)
-            if trace is not None:
+            if trace is None:
+                return original(self, *args, **kwargs)
+            granted = True
+            try:
+                status = original(self, *args, **kwargs)
+            except BaseException:
+                # A denial is the one budget fact that answers whether the
+                # budget was the binding constraint, and recording only
+                # after a successful return dropped exactly that event.
+                granted = False
+                raise
+            finally:
                 _safe(
                     lambda: trace.budget(
                         purpose=str(kwargs.get("purpose", "")),
-                        kind=kind,
+                        kind=kind if granted else f"{kind}-denied",
                         amounts=dict(kwargs.get("amounts", {}) or {}),
                     )
                 )
@@ -386,9 +553,13 @@ def _record_step(trace: AgentTrace, agent: Any, step: Any) -> None:
     parents = getattr(directive, "parent_ids", None) or getattr(
         directive, "parents", ()
     )
-    campaign_id = ""
+    # ``AgentTools`` holds a campaign, and the ledger hangs off that; there
+    # has never been a ``tools.ledger``. Reading it gave every lineage edge
+    # an empty campaign id, collapsing the genealogy of every campaign in a
+    # warehouse into one anonymous DAG.
     tools = getattr(agent, "tools", None)
-    ledger = getattr(tools, "ledger", None)
+    campaign = getattr(tools, "campaign", None)
+    ledger = getattr(campaign, "ledger", None) or getattr(tools, "ledger", None)
     campaign_id = str(getattr(ledger, "campaign_id", "") or "")
     trace.lineage(
         campaign_id=campaign_id,

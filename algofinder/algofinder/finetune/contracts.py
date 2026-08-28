@@ -140,8 +140,40 @@ class CorpusManifest:
                 raise ContractError(f"campaign {campaign_id!r} has tier {tier!r}; only A and B may train a checkpoint")
         to_json_value(self.selection)
 
+    @property
+    def evidence_digest(self) -> str:
+        """A digest over what the corpus *is*, with no identity and no clock.
+
+        ``digest`` covers the whole record, including ``id`` and
+        ``created_at``, so two corpora built from one immutable ledger by one
+        version of this code disagree on it — the shards are byte-identical and
+        the digests are not.  That makes the digest able to prove two corpora
+        differ but never that they match, which is the direction a checkpoint's
+        provenance actually needs: rebuilding a corpus from the recorded
+        evidence has to be able to show it reproduced the training set.
+        """
+        return learning_digest({
+            "kind": "finetune_corpus_evidence",
+            "schema_id": SCHEMA_ID,
+            "schema_version": SCHEMA_VERSION,
+            "corpus_kind": self.corpus_kind,
+            "example_count": self.example_count,
+            "shards": [
+                {"examples": int(item.get("examples", 0)), "sha256": str(item.get("sha256", ""))}
+                for item in self.shards
+            ],
+            "role_census": dict(self.role_census),
+            "profile_census": dict(self.profile_census),
+            "campaign_census": dict(self.campaign_census),
+            "eligibility_digest": self.eligibility_digest,
+            "reward_source": self.reward_source,
+            "selection": self.selection,
+            "exclusions": dict(self.exclusions),
+        })
+
     def to_mapping(self) -> dict[str, Any]:
         return _record("finetune_corpus", self.corpus_id, {
+            "evidence_digest": self.evidence_digest,
             "corpus_kind": self.corpus_kind,
             "example_count": self.example_count,
             "shards": [dict(item) for item in self.shards],

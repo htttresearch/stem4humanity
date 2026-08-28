@@ -21,11 +21,13 @@ from algofinder.agents.genome import (
     GenomeDialect,
     GenomeError,
     GenomeVocabulary,
+    MAX_EXPRESSION_DEPTH,
     TypedEdit,
     TypedGenome,
     compile_condition,
     compile_expression,
     default_feature_expression,
+    expression_depth,
     expression_features,
     expression_shape,
     magnitude_bucket,
@@ -267,6 +269,21 @@ def apply_edit(genome: TspGenome, edit: HIREdit) -> TspGenome:
     return TspGenome.from_mapping(mapping)
 
 
+def _wrappable_score(expression: dict[str, Any]) -> dict[str, Any]:
+    """The subtree to nest one level deeper, shortened if it is already at the cap.
+
+    The two growing mutations put the current ``edge_score`` under a new root,
+    which costs one level.  An expression already at ``max_depth`` cannot pay
+    it, and building the oversized tree anyway made ``mutate`` raise
+    ``GenomeError`` on a genome it had produced itself -- a raise that no
+    caller between the pool screen and the campaign loop catches, so a lineage
+    that drifted deep took the whole campaign down with it.  Growing from the
+    distilled baseline instead keeps the branch's intent and keeps ``mutate``
+    total, which is its contract.
+    """
+    return expression if expression_depth(expression) < MAX_EXPRESSION_DEPTH else default_feature_expression("distance")
+
+
 def mutate_genome(genome: TspGenome, *, seed: int) -> TspGenome:
     """One deterministic, type-safe non-LLM mutation for high-volume search."""
     rng = random.Random(seed)
@@ -304,14 +321,14 @@ def mutate_genome(genome: TspGenome, *, seed: int) -> TspGenome:
     elif choice == 5:
         mapping["edge_score"] = {
             "kind": "binary", "op": rng.choice(("add", "sub", "mul", "min", "max")),
-            "left": mapping["edge_score"],
+            "left": _wrappable_score(mapping["edge_score"]),
             "right": {"kind": "binary", "op": "mul", "left": {"kind": "constant", "value": round(rng.uniform(0.01, 0.3), 3)}, "right": {"kind": "feature", "name": rng.choice(sorted(_FEATURES - {"distance"}))}},
         }
     else:
         mapping["edge_score"] = {
             "kind": "if",
             "condition": {"op": "gt", "left": {"kind": "feature", "name": "normalized_rank"}, "right": {"kind": "constant", "value": 0.5}},
-            "then": mapping["edge_score"],
+            "then": _wrappable_score(mapping["edge_score"]),
             "otherwise": {
                 "kind": "binary", "op": "mul",
                 "left": {"kind": "feature", "name": "mean_distance"},

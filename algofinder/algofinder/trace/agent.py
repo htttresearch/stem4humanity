@@ -146,7 +146,13 @@ class AgentTrace:
         """Store one text body by content hash; return its reference.
 
         Returns ``None`` in production so callers can build the argument
-        unconditionally without paying for it.
+        unconditionally without paying for it, and ``None`` again if the
+        store refuses the write. That second case is load-bearing: this
+        is the only unguarded disk write on the agent-capture path, and
+        every caller already handles ``None``. A full or read-only trace
+        volume must cost evidence, never the campaign — an ``OSError``
+        raised from here surfaced inside ``model_call.__enter__`` and
+        killed the model call it was supposed to be observing.
         """
         if not self.enabled or text is None:
             return None
@@ -158,7 +164,10 @@ class AgentTrace:
             except (TypeError, ValueError):
                 text = repr(text)
         clean = self.redactor(text) if self.redactor else text
-        ref = self.recorder._publish("artifacts", {"kind": kind, "text": clean})
+        try:
+            ref = self.recorder._publish("artifacts", {"kind": kind, "text": clean})
+        except Exception:
+            return None
         return Body(
             sha256=ref.sha256,
             bytes=ref.bytes,

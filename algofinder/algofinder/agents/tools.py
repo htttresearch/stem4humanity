@@ -19,6 +19,7 @@ from algofinder.agents.contracts import (
     Hypothesis,
     new_id,
 )
+from algofinder.agents.feedback import FeedbackPolicy
 from algofinder.agents.ledger import LedgerError
 from algofinder.agents.workspace import CandidateWorkspace, WorkspaceError, WorkspaceService
 
@@ -32,9 +33,17 @@ class AgentTools:
 
     api_version = "algofinder-agent-tools@3"
 
-    def __init__(self, campaign: Campaign, workspaces: WorkspaceService) -> None:
+    def __init__(
+        self,
+        campaign: Campaign,
+        workspaces: WorkspaceService,
+        feedback: FeedbackPolicy | None = None,
+    ) -> None:
         self.campaign = campaign
         self.workspaces = workspaces
+        # The same policy object the evaluator-to-agent boundary uses, so the
+        # archive path cannot drift away from it again.
+        self.feedback = feedback or FeedbackPolicy()
 
     # Read tools ---------------------------------------------------------
     def catalog_problems(self) -> list[dict[str, Any]]:
@@ -173,15 +182,31 @@ class AgentTools:
         return {"candidates": sorted(wanted), "evaluations": rows}
 
     def _evaluation_summary(self, item: dict[str, Any]) -> dict[str, Any]:
+        """One evaluation as an agent may see it, redacted by its own zone.
+
+        Challenge-zone redaction is delegated to :class:`FeedbackPolicy` rather
+        than restated here.  The two used to disagree: this path applied only a
+        *type* filter, keeping every scalar at full precision and keeping
+        private keys such as ``seed`` that the policy strips.  Exact
+        floating-point aggregates are what make adaptive probing of individual
+        hidden instances possible, and ``archive_query`` and ``runs_compare``
+        are callable from the research layer as often as an agent likes -- so
+        the loosest of the three zones was reachable through the path that was
+        supposed to be the most restricted.
+        """
         zone = item["zone"]
         metric_vector = item.get("metric_vector", {})
         paired_baselines = item.get("paired_baselines", {})
         if zone == "challenge":
-            metric_vector = {
-                key: value
-                for key, value in metric_vector.items()
-                if isinstance(value, (int, float, bool)) or value is None
-            } if isinstance(metric_vector, dict) else {}
+            redacted = self.feedback.redact(
+                {
+                    "gate": item.get("gate", "blocked"),
+                    "metric_vector": metric_vector if isinstance(metric_vector, dict) else {},
+                },
+                "challenge",
+            )
+            aggregate = redacted.get("aggregate", {})
+            metric_vector = aggregate if isinstance(aggregate, dict) else {}
             paired_baselines = {}
         return {
             "id": item.get("id"),

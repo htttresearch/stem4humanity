@@ -243,7 +243,7 @@ def finalize_comparison(
         raise EvaluationError("only a planned comparison can be finalized")
     rows = [dict(item) for item in outcomes]
     planned = {str(item["arm_key"]): item for item in plan.arms}
-    _validate_outcomes(planned, rows)
+    _validate_outcomes(planned, rows, plan.decision_rule)
 
     by_unit: dict[str, dict[str, dict[str, Any]]] = {}
     for row in rows:
@@ -289,7 +289,17 @@ def finalize_comparison(
     )
 
 
-def _validate_outcomes(planned: Mapping[str, Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]) -> None:
+#: Decision-rule bounds and the outcome field each one is measured from.  A
+#: rule that names a bound has preregistered it, so an outcome set that cannot
+#: supply the measurement cannot be finalized against that rule.
+_COST_BOUNDS = (("max_token_ratio", "tokens"), ("max_wall_ratio", "wall_seconds"))
+
+
+def _validate_outcomes(
+    planned: Mapping[str, Mapping[str, Any]],
+    rows: Sequence[Mapping[str, Any]],
+    rule: Mapping[str, Any] | None = None,
+) -> None:
     keys = [str(row.get("arm_key")) for row in rows]
     if len(keys) != len(set(keys)):
         raise EvaluationError("outcomes contain duplicate arm keys")
@@ -310,6 +320,20 @@ def _validate_outcomes(planned: Mapping[str, Mapping[str, Any]], rows: Sequence[
         value = row.get("metric_value")
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
             raise EvaluationError(f"arm {key} has no finite metric value")
+        for bound, field in _COST_BOUNDS:
+            if rule is None or rule.get(bound) is None:
+                continue
+            cost = row.get(field)
+            if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(float(cost)):
+                # Without this the ratio is ``None``, ``_decide`` skips the
+                # bound, and a comparison the cost rule would have refused is
+                # reported as ``tuned_better`` with an empty reason list --
+                # the preregistered rule silently degrading to a weaker one
+                # because a field was left out of the measurement.
+                raise EvaluationError(
+                    f"arm {key} has no finite {field!r}, but the preregistered rule bounds "
+                    f"{bound}={rule[bound]}; a cost bound that cannot be measured cannot be waived"
+                )
 
 
 def _unit_delta(

@@ -748,6 +748,46 @@ class VrpHIRCandidateSolver(Solver):
     def _singleton_routes(model: RouteModel) -> list[list[int]]:
         return [[customer] for customer in range(1, model.node_count)]
 
+    @staticmethod
+    def _respect_fleet(model: RouteModel, routes: list[list[int]]) -> list[list[int]]:
+        """Merge the cheapest-joining routes until the fleet limit is met.
+
+        Every rung of the construction ladder can leave more routes than
+        vehicles, and none of them reduces the route *count*: savings stops
+        when no positive saving remains, and singletons maximize exactly the
+        quantity that is binding.  Without this the solver refuses instances it
+        can plainly serve -- and a CVRPLIB name like ``A-n32-k5`` declares the
+        best-known fleet, so the tight regime is the normal one, not an edge
+        case.  Concatenation preserves the served customer set, so only
+        capacity and time feasibility have to be rechecked.
+        """
+        if model.vehicles is None:
+            return routes
+        routes = [list(route) for route in routes if route]
+        while len(routes) > model.vehicles:
+            best: tuple[float, int, int, list[int]] | None = None
+            for i in range(len(routes)):
+                for j in range(len(routes)):
+                    if i == j:
+                        continue
+                    candidate = routes[i] + routes[j]
+                    if not model.feasible(candidate):
+                        continue
+                    delta = (
+                        model.route_cost(candidate)
+                        - model.route_cost(routes[i])
+                        - model.route_cost(routes[j])
+                    )
+                    if best is None or delta < best[0]:
+                        best = (delta, i, j, candidate)
+            if best is None:
+                break
+            _delta, i, j, candidate = best
+            routes = [
+                route for index, route in enumerate(routes) if index not in (i, j)
+            ] + [candidate]
+        return routes
+
     @classmethod
     def _savings_routes(
         cls, model: RouteModel, neighbours: list[list[int]], mean_distance: float
@@ -957,11 +997,11 @@ class VrpHIRCandidateSolver(Solver):
 
         mean_distance = self._mean_distance(model)
         neighbours = self._neighbour_lists(model, mean_distance)
-        routes = self._construct(problem, model, neighbours, mean_distance)
+        routes = self._respect_fleet(model, self._construct(problem, model, neighbours, mean_distance))
         if not self._serves_every_customer(model, routes) or not model.fleet_feasible(routes):
-            routes = self._savings_routes(model, neighbours, mean_distance)
+            routes = self._respect_fleet(model, self._savings_routes(model, neighbours, mean_distance))
         if not self._serves_every_customer(model, routes) or not model.fleet_feasible(routes):
-            routes = self._singleton_routes(model)
+            routes = self._respect_fleet(model, self._singleton_routes(model))
         if not self._serves_every_customer(model, routes) or not model.fleet_feasible(routes):
             raise InapplicableError("no feasible routing could be constructed under this fleet")
 

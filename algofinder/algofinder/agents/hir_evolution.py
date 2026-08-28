@@ -9,7 +9,7 @@ Euclidean-TSP binding so existing campaigns are unaffected.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import random
 from typing import Any, Iterable
 
@@ -107,6 +107,23 @@ class EvolutionaryGenomeModel:
                 continue
             seen.add(identity)
             proposals.append(proposal)
+        if len(proposals) < count:
+            # Some operators are deterministic given a parent -- ``distill``
+            # takes no RNG at all -- so dedup starves them at width one while
+            # the model arm still samples at ``count``.  A comparison between
+            # arms of different sampling width measures the budget, not the
+            # guidance, which is precisely what this method exists to rule out.
+            # Variation of the same evaluator-selected parent tops the pool up.
+            filler = replace(directive, operator="mutate")
+            for _ in range(count * 4):
+                if len(proposals) >= count:
+                    break
+                proposal = self.propose(context, filler)
+                identity = proposal.template_values.get("edit_json", "")
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                proposals.append(proposal)
         return tuple(proposals)
 
     def analyze(
