@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from algofinder.problems.vrp import FEASIBILITY_TOLERANCE
 from algofinder.solvers.vrp.model import RouteModel
 
 
@@ -148,13 +149,28 @@ def _join(
 
 
 def _respect_fleet(model: RouteModel, routes: list[list[int]]) -> list[list[int]]:
-    """Merge the cheapest-to-merge routes until the fleet limit is met.
+    """Reduce the route count to the fleet limit: merge, then repack.
 
     Savings merges stop when no positive saving remains, which can leave
-    more routes than vehicles.  Rather than fail, greedily concatenate the
-    pair whose join costs least until the count fits or no feasible join
-    remains; the caller then sees an honestly infeasible fleet only when
-    the instance really is that tight.
+    more routes than vehicles.  Stage one greedily concatenates the pair
+    whose join costs least, until the count fits or no feasible join
+    remains.
+
+    Concatenation alone is *not* a feasibility test for the fleet, and
+    believing that it was is what this function used to claim.  Merging
+    only ever unions two whole routes, so it stalls wherever the fix needs
+    a different partition: capacity 10, demands 6/6/4/4 and a fleet of two
+    ends at three routes (``6``, ``6``, ``4+4``) with every remaining join
+    over capacity, while ``{6,4} {6,4}`` fits exactly.  Stage two therefore
+    repacks the customers from scratch, first-fit-decreasing by demand into
+    the fleet, ordering each bin by nearest neighbour from the depot; the
+    result is accepted only if every route passes the model's own
+    feasibility rules, so it is a construction and not an assumption.
+
+    Both stages are heuristics, so a caller can still be handed more routes
+    than vehicles.  What it may *not* conclude from that is that the
+    instance is infeasible -- only that this construction did not find a
+    routing.
     """
     if model.vehicles is None:
         return routes
@@ -183,7 +199,64 @@ def _respect_fleet(model: RouteModel, routes: list[list[int]]) -> list[list[int]
         ]
         merged.append(candidate)
         routes = merged
+    if len(routes) > model.vehicles:
+        repacked = _repack_into_fleet(model, routes)
+        if repacked is not None:
+            return repacked
     return routes
+
+
+def _repack_into_fleet(
+    model: RouteModel, routes: list[list[int]]
+) -> list[list[int]] | None:
+    """First-fit-decreasing repartition of every customer into the fleet.
+
+    Returns ``None`` unless the repack both fits the fleet and passes
+    :meth:`RouteModel.feasible` on every route, so a VRPTW instance whose
+    time windows the repartition breaks keeps the merged routing untouched.
+    Only runs when merging has already stalled, so no routing that the
+    construction previously produced can change.
+    """
+    fleet = model.vehicles
+    if fleet is None:
+        return None
+    customers = [node for route in routes for node in route]
+    if not customers:
+        return None
+    order = sorted(customers, key=lambda node: -model.demands[node])
+    bins: list[list[int]] = []
+    loads: list[float] = []
+    for node in order:
+        demand = model.demands[node]
+        for index, load in enumerate(loads):
+            if load + demand <= model.capacity + FEASIBILITY_TOLERANCE:
+                bins[index].append(node)
+                loads[index] = load + demand
+                break
+        else:
+            if len(bins) >= fleet:
+                return None
+            bins.append([node])
+            loads.append(demand)
+    packed = [_nearest_neighbour_order(model, bin_) for bin_ in bins if bin_]
+    if len(packed) > fleet:
+        return None
+    if not all(model.feasible(route) for route in packed):
+        return None
+    return packed
+
+
+def _nearest_neighbour_order(model: RouteModel, customers: list[int]) -> list[int]:
+    """Cheap visiting order for one bin: nearest neighbour out of the depot."""
+    remaining = list(customers)
+    route: list[int] = []
+    current = 0
+    while remaining:
+        nxt = min(remaining, key=lambda node: model.distances[current][node])
+        remaining.remove(nxt)
+        route.append(nxt)
+        current = nxt
+    return route
 
 
 __all__ = ["clarke_wright", "savings_list"]

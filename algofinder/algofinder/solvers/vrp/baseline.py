@@ -29,6 +29,7 @@ model, before it is handed back.
 
 from __future__ import annotations
 
+import math
 from time import perf_counter
 from typing import Any
 
@@ -84,6 +85,31 @@ def _deadline(budget_seconds: float | None, started: float):
         return lambda: False
     limit = started + float(budget_seconds)
     return lambda: perf_counter() >= limit
+
+
+def _fleet_refusal(model: RouteModel) -> str:
+    """Why a construction could not fit the fleet, without overclaiming.
+
+    A construction that fails to fit the declared fleet has *not* shown the
+    instance infeasible: ``savings._respect_fleet`` merges and repacks
+    heuristically, and both stages can stall on an instance that a different
+    partition serves.  Only the trivial demand/capacity ratio is a proof, so
+    that is the only case this message calls infeasible.
+    """
+    fleet = model.vehicles
+    total = sum(model.demands)
+    needed = int(math.ceil(total / model.capacity - 1e-9)) if model.capacity > 0 else 0
+    if fleet is not None and needed > fleet:
+        return (
+            f"the declared fleet of {fleet} vehicles is provably too small: "
+            f"total demand {total:g} over capacity {model.capacity:g} needs at "
+            f"least {needed}"
+        )
+    return (
+        f"no savings construction fitted the declared fleet of {fleet} "
+        "vehicles; the fleet is not proven infeasible, the construction "
+        "simply did not find a routing within it"
+    )
 
 
 @register_solver
@@ -189,6 +215,14 @@ class VRPSavingsLocalSearchSolver(Solver):
                 model, routes, neighbour_lists, deadline=expired
             )
         cost = model.solution_cost(routes)
+        if not model.fleet_feasible(routes):
+            # The same situation the multi-start solver below reports as
+            # inapplicable.  Falling through to ``assert_matches_state``
+            # turned it into an AssertionError here, so the two arms of
+            # every candidate-versus-control comparison reported the same
+            # fleet stall as an error in one arm and a clean refusal in the
+            # other.
+            raise InapplicableError(_fleet_refusal(model))
         assert_matches_state(model, vrp, routes)
         if trace.enabled:
             trace.event(
@@ -336,13 +370,14 @@ class VRPIteratedLocalSearchSolver(Solver):
             if expired():
                 break
         if best is None:
-            # No start produced a routing within the declared fleet.  That
-            # is a real property of the instance, not an error, so report
-            # it as inapplicable rather than returning an invalid solution.
-            raise InapplicableError(
-                "no savings construction fits the declared fleet of "
-                f"{model.vehicles} vehicles"
-            )
+            # No start produced a routing within the declared fleet.  This
+            # used to be reported as "a real property of the instance"; it
+            # is not.  Every start goes through the same heuristic fleet
+            # repair, and a stall there says nothing about the instance --
+            # capacity 10 with demands 6/6/4/4 and a fleet of two stalled at
+            # three routes while {6,4} {6,4} fits exactly.  Refuse, but say
+            # what was actually established.
+            raise InapplicableError(_fleet_refusal(model))
 
         construction_cost = best_cost
         current = [list(route) for route in best]
