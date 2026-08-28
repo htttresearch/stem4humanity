@@ -4,21 +4,45 @@ HIR is deliberately data, never generated Python.  It is expressive enough to
 vary the decisions relevant to a local-search heuristic while allowing the
 authority to compile a deterministic solver and reject malformed proposals
 before a candidate worktree exists.
+
+The grammar, edit envelope, and dialect interface are shared with every other
+problem class through :mod:`algofinder.agents.genome`; what remains here is the
+Euclidean-TSP vocabulary itself and :class:`TspHIRDialect`, the reference
+implementation of :class:`~algofinder.agents.genome.GenomeDialect`.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
-import math
 import random
-from typing import Any, Mapping
+from typing import Any, ClassVar
 
-from algofinder.trace.serialize import canonical_dumps
+from algofinder.agents.genome import (
+    GenomeDialect,
+    GenomeError,
+    GenomeVocabulary,
+    TypedEdit,
+    TypedGenome,
+    compile_condition,
+    compile_expression,
+    default_feature_expression,
+    expression_features,
+    expression_shape,
+    magnitude_bucket,
+    register_dialect,
+    require_finite,
+    require_integer,
+    require_kind,
+    require_mapping,
+)
+from algofinder.agents.genome import validate_condition as _validate_condition
+from algofinder.agents.genome import validate_expression as _validate_expression
 
 
-class HIRError(ValueError):
-    """Raised when a genome, expression, or edit is not type-safe HIR."""
+#: Retained name for the shared typed-genome error.  Existing campaign code
+#: catches ``HIRError``; aliasing rather than subclassing keeps every shared
+#: validator's failure inside the same except clause.
+HIRError = GenomeError
 
 
 _FEATURES = frozenset({"distance", "normalized_rank", "angular_offset", "mean_distance", "n"})
@@ -31,142 +55,32 @@ _EDIT_OPERATORS = frozenset({"replace_component", "set_parameter", "replace_expr
 _COMPONENTS = frozenset(
     {"constructor", "edge_generator", "move_schedule", "acceptance", "diversification", "adaptation"}
 )
+_COMPONENT_ORDER: tuple[str, ...] = (
+    "constructor", "edge_generator", "edge_score", "move_schedule",
+    "acceptance", "diversification", "adaptation",
+)
 
-
-def _mapping(value: object, label: str) -> dict[str, Any]:
-    if not isinstance(value, Mapping):
-        raise HIRError(f"{label} must be an object")
-    return dict(value)
-
-
-def _finite(value: object, label: str, *, low: float | None = None, high: float | None = None) -> float:
-    if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(float(value)):
-        raise HIRError(f"{label} must be a finite number")
-    number = float(value)
-    if low is not None and number < low or high is not None and number > high:
-        raise HIRError(f"{label} must be in [{low}, {high}]")
-    return number
-
-
-def _integer(value: object, label: str, *, low: int, high: int) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
-        raise HIRError(f"{label} must be an integer in [{low}, {high}]")
-    return value
-
-
-def _kind(mapping: Mapping[str, Any], allowed: frozenset[str], label: str) -> str:
-    value = mapping.get("kind")
-    if not isinstance(value, str) or value not in allowed:
-        raise HIRError(f"{label}.kind must be one of {sorted(allowed)}")
-    return value
+_mapping = require_mapping
+_finite = require_finite
+_integer = require_integer
+_kind = require_kind
 
 
 def default_expression() -> dict[str, Any]:
-    return {"kind": "feature", "name": "distance"}
+    return default_feature_expression("distance")
 
 
 def validate_expression(value: object, *, depth: int = 0) -> dict[str, Any]:
     """Validate a numeric expression tree and return its canonical mapping."""
-    if depth > 6:
-        raise HIRError("edge_score expression exceeds maximum depth 6")
-    node = _mapping(value, "edge_score expression")
-    kind = node.get("kind")
-    if kind == "feature":
-        name = node.get("name")
-        if name not in _FEATURES or set(node) != {"kind", "name"}:
-            raise HIRError(f"edge_score feature must be one of {sorted(_FEATURES)}")
-        return {"kind": "feature", "name": name}
-    if kind == "constant":
-        if set(node) != {"kind", "value"}:
-            raise HIRError("edge_score constant must contain only kind and value")
-        return {"kind": "constant", "value": _finite(node["value"], "edge_score constant", low=-10_000, high=10_000)}
-    if kind == "unary":
-        if set(node) != {"kind", "op", "value"} or node.get("op") not in {"neg", "abs"}:
-            raise HIRError("edge_score unary expression requires neg or abs")
-        return {"kind": "unary", "op": node["op"], "value": validate_expression(node["value"], depth=depth + 1)}
-    if kind == "binary":
-        if set(node) != {"kind", "op", "left", "right"} or node.get("op") not in {"add", "sub", "mul", "div", "min", "max"}:
-            raise HIRError("edge_score binary expression has an unsupported operator")
-        op = str(node["op"])
-        left = validate_expression(node["left"], depth=depth + 1)
-        right = validate_expression(node["right"], depth=depth + 1)
-        if left == right and op in {"min", "max"}:
-            return left
-        if op == "sub" and left == right:
-            return {"kind": "constant", "value": 0.0}
-        if op in {"add", "sub"} and _constant_value(right) == 0.0:
-            return left
-        if op == "add" and _constant_value(left) == 0.0:
-            return right
-        if op == "mul" and _constant_value(right) == 1.0:
-            return left
-        if op == "mul" and _constant_value(left) == 1.0:
-            return right
-        if op == "mul" and (_constant_value(left) == 0.0 or _constant_value(right) == 0.0):
-            return {"kind": "constant", "value": 0.0}
-        return {"kind": "binary", "op": op, "left": left, "right": right}
-    if kind == "if":
-        if set(node) != {"kind", "condition", "then", "otherwise"}:
-            raise HIRError("edge_score if expression has invalid fields")
-        condition = validate_condition(node["condition"], depth=depth + 1)
-        then = validate_expression(node["then"], depth=depth + 1)
-        otherwise = validate_expression(node["otherwise"], depth=depth + 1)
-        if then == otherwise:
-            return then
-        return {"kind": "if", "condition": condition, "then": then, "otherwise": otherwise}
-    raise HIRError("edge_score expression kind must be feature, constant, unary, binary, or if")
-
-
-def _constant_value(value: Mapping[str, Any]) -> float | None:
-    if value.get("kind") != "constant":
-        return None
-    number = value.get("value")
-    return float(number) if isinstance(number, (int, float)) and not isinstance(number, bool) else None
+    return _validate_expression(value, features=_FEATURES, label="edge_score", depth=depth)
 
 
 def validate_condition(value: object, *, depth: int = 0) -> dict[str, Any]:
-    node = _mapping(value, "edge_score condition")
-    if set(node) != {"op", "left", "right"} or node.get("op") not in {"lt", "lte", "gt", "gte"}:
-        raise HIRError("edge_score condition requires lt, lte, gt, or gte")
-    return {
-        "op": node["op"],
-        "left": validate_expression(node["left"], depth=depth + 1),
-        "right": validate_expression(node["right"], depth=depth + 1),
-    }
-
-
-def compile_expression(value: Mapping[str, Any]) -> str:
-    """Compile validated HIR to a parenthesized numeric expression string."""
-    kind = value["kind"]
-    if kind == "feature":
-        return str(value["name"])
-    if kind == "constant":
-        return repr(float(value["value"]))
-    if kind == "unary":
-        operand = compile_expression(value["value"])
-        return f"(-({operand}))" if value["op"] == "neg" else f"abs({operand})"
-    if kind == "binary":
-        left = compile_expression(value["left"])
-        right = compile_expression(value["right"])
-        symbols = {"add": "+", "sub": "-", "mul": "*", "div": "/"}
-        if value["op"] in symbols:
-            if value["op"] == "div":
-                return f"(({left}) / (1e-12 + abs({right})))"
-            return f"(({left}) {symbols[value['op']]} ({right}))"
-        return f"{value['op']}(({left}), ({right}))"
-    if kind == "if":
-        condition = compile_condition(value["condition"])
-        return f"(({compile_expression(value['then'])}) if ({condition}) else ({compile_expression(value['otherwise'])}))"
-    raise HIRError(f"cannot compile expression kind {kind!r}")
-
-
-def compile_condition(value: Mapping[str, Any]) -> str:
-    symbols = {"lt": "<", "lte": "<=", "gt": ">", "gte": ">="}
-    return f"({compile_expression(value['left'])} {symbols[value['op']]} {compile_expression(value['right'])})"
+    return _validate_condition(value, features=_FEATURES, label="edge_score", depth=depth)
 
 
 @dataclass(frozen=True)
-class TspGenome:
+class TspGenome(TypedGenome):
     """A fully typed, compilable Euclidean-TSP heuristic proposal."""
 
     constructor: dict[str, Any]
@@ -177,6 +91,8 @@ class TspGenome:
     diversification: dict[str, Any]
     adaptation: dict[str, Any]
     schema_version: str = "tsp-hir-v1"
+
+    components: ClassVar[tuple[str, ...]] = _COMPONENT_ORDER
 
     def __post_init__(self) -> None:
         if self.schema_version != "tsp-hir-v1":
@@ -202,6 +118,8 @@ class TspGenome:
 
     @classmethod
     def from_json(cls, value: str) -> "TspGenome":
+        import json
+
         try:
             return cls.from_mapping(json.loads(value))
         except json.JSONDecodeError as exc:
@@ -218,9 +136,6 @@ class TspGenome:
             "diversification": self.diversification,
             "adaptation": self.adaptation,
         }
-
-    def to_json(self) -> str:
-        return canonical_dumps(self.to_mapping())
 
     @property
     def score_python(self) -> str:
@@ -328,46 +243,12 @@ def _validate_adaptation(value: object) -> dict[str, Any]:
     }
 
 
-@dataclass(frozen=True)
-class HIREdit:
-    operator: str
-    target: str
-    value: dict[str, Any]
-    hypothesis: str
+class HIREdit(TypedEdit):
+    """One typed model proposal against a :class:`TspGenome`."""
 
-    def __post_init__(self) -> None:
-        if self.operator not in _EDIT_OPERATORS:
-            raise HIRError(f"HIR edit operator must be one of {sorted(_EDIT_OPERATORS)}")
-        if not isinstance(self.target, str) or not self.target:
-            raise HIRError("HIR edit target must be a non-empty string")
-        if not isinstance(self.value, dict):
-            raise HIRError("HIR edit value must be an object")
-        if not isinstance(self.hypothesis, str) or not self.hypothesis.strip() or len(self.hypothesis) > 600:
-            raise HIRError("HIR edit hypothesis must be a non-empty string of at most 600 characters")
-        if self.operator == "replace_component" and self.target not in _COMPONENTS:
-            raise HIRError("replace_component target must be a genome component")
-        if self.operator == "replace_expression" and self.target != "edge_score":
-            raise HIRError("replace_expression target must be edge_score")
-        if self.operator == "set_parameter":
-            component, separator, field = self.target.partition(".")
-            if not separator or component not in _COMPONENTS or not field:
-                raise HIRError("set_parameter target must use component.field")
-
-    @classmethod
-    def from_mapping(cls, value: object) -> "HIREdit":
-        mapping = _mapping(value, "HIR edit")
-        if set(mapping) != {"operator", "target", "value", "hypothesis"}:
-            raise HIRError("HIR edit requires operator, target, value, and hypothesis")
-        return cls(
-            operator=mapping["operator"], target=mapping["target"],
-            value=_mapping(mapping["value"], "HIR edit value"), hypothesis=mapping["hypothesis"],
-        )
-
-    def to_mapping(self) -> dict[str, Any]:
-        return {"operator": self.operator, "target": self.target, "value": self.value, "hypothesis": self.hypothesis}
-
-    def to_json(self) -> str:
-        return canonical_dumps(self.to_mapping())
+    edit_operators: ClassVar[frozenset[str]] = _EDIT_OPERATORS
+    components: ClassVar[frozenset[str]] = _COMPONENTS
+    expression_component: ClassVar[str] = "edge_score"
 
 
 def apply_edit(genome: TspGenome, edit: HIREdit) -> TspGenome:
@@ -452,9 +333,7 @@ def crossover_genomes(left: TspGenome, right: TspGenome, *, seed: int) -> TspGen
     rng = random.Random(seed)
     left_map, right_map = left.to_mapping(), right.to_mapping()
     result = {"schema_version": "tsp-hir-v1"}
-    for component in (
-        "constructor", "edge_generator", "edge_score", "move_schedule", "acceptance", "diversification", "adaptation",
-    ):
+    for component in _COMPONENT_ORDER:
         result[component] = (left_map if rng.random() < 0.5 else right_map)[component]
     return TspGenome.from_mapping(result)
 
@@ -470,10 +349,7 @@ def edit_between_genomes(
     child_map = child.to_mapping()
     changed = [
         component
-        for component in (
-            "constructor", "edge_generator", "edge_score", "move_schedule",
-            "acceptance", "diversification", "adaptation",
-        )
+        for component in _COMPONENT_ORDER
         if parent_map[component] != child_map[component]
     ]
     if len(changed) != 1:
@@ -489,21 +365,243 @@ def edit_between_genomes(
     )
 
 
-def _json(value: str, label: str) -> object:
-    try:
-        return json.loads(value)
-    except json.JSONDecodeError as exc:
-        raise HIRError(f"{label} is not JSON: {exc.msg}") from exc
-
-
 def parse_edit_json(value: str) -> HIREdit:
-    if not isinstance(value, str) or len(value.encode("utf-8")) > 8_000:
-        raise HIRError("HIR edit JSON must be a string of at most 8 KiB")
-    return HIREdit.from_mapping(_json(value, "HIR edit"))
+    return HIREdit.from_json(value)
+
+
+_HIR_EDIT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "operator": {
+            "type": "string",
+            "enum": ["replace_component", "set_parameter", "replace_expression"],
+        },
+        "target": {"type": "string", "maxLength": 80},
+        "value": {"type": "object"},
+        "hypothesis": {"type": "string", "minLength": 1, "maxLength": 600},
+    },
+    "required": ["operator", "target", "value", "hypothesis"],
+    "additionalProperties": False,
+}
+
+# Property order is load-bearing for a structured-output schema: the model
+# emits keys in the order the schema declares them.  Tam et al. 2024 traced
+# most of the measured "JSON hurts reasoning" effect to schemas that put the
+# answer before the rationale, and JSONSchemaBench (2501.10868) found that a
+# reasoning-first schema makes constrained decoding *beat* unconstrained at 8B.
+# The pooled item therefore states its hypothesis before it commits to an edit.
+# The single-edit schema above keeps its historical order so that campaigns
+# already pinned to it do not change behavior silently.
+_HIR_POOL_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "hypothesis": {"type": "string", "minLength": 1, "maxLength": 600},
+        "operator": {
+            "type": "string",
+            "enum": ["replace_component", "set_parameter", "replace_expression"],
+        },
+        "target": {"type": "string", "maxLength": 80},
+        "value": {"type": "object"},
+    },
+    "required": ["hypothesis", "operator", "target", "value"],
+    "additionalProperties": False,
+}
+
+_HIR_RULES = (
+    "Return no source code. `replace_component` targets one of constructor, "
+    "edge_generator, move_schedule, acceptance, diversification, adaptation; "
+    "its value is a partial object merged into that component. `set_parameter` "
+    "targets component.field and uses value {\"value\": number}. "
+    "`replace_expression` targets edge_score and its value is a typed tree: "
+    "feature {kind:feature,name:distance|normalized_rank|angular_offset|mean_distance|n}; "
+    "constant {kind:constant,value:number}; binary {kind:binary,op:add|sub|mul|div|min|max,left:<expr>,right:<expr>}; "
+    "or if {kind:if,condition:{op:lt|lte|gt|gte,left:<expr>,right:<expr>},then:<expr>,otherwise:<expr>}. "
+    "Component kinds: constructor nearest_neighbor|regret_insertion|multi_fragment; "
+    "edge_generator k_nearest|angular|reciprocal|union; move_schedule two_opt|or_opt|mixed|bounded_three_opt; "
+    "acceptance first|best|threshold|annealed; diversification none|double_bridge|ruin_recreate|restart. "
+    "When selecting bounded_three_opt, also set three_opt_trials to a positive value. "
+    "When selecting ruin_recreate, set ruin_fraction deliberately. "
+    "The edit is applied to the first selected parent's exact genome shown in "
+    "the evidence. For mutate, tune, repair, or distill, change that genome "
+    "causally and do not repeat its current value. For recombine, copy one "
+    "useful component or parameter from the second parent into the first. "
+    "Use public evaluator outcomes and stratum summaries when present; never "
+    "invent a missing score."
+)
+
+
+class TspHIRDialect(GenomeDialect):
+    """The reference dialect: Euclidean TSP local-search heuristics."""
+
+    dialect_id: ClassVar[str] = "tsp-hir-v1"
+    problem_id: ClassVar[str] = "tsp"
+    strata: ClassVar[tuple[str, ...]] = ("tsp:euclidean", "tsp:clustered")
+    components: ClassVar[tuple[str, ...]] = _COMPONENT_ORDER
+    expression_component: ClassVar[str] = "edge_score"
+    features: ClassVar[frozenset[str]] = _FEATURES
+    descriptor_prefix: ClassVar[str] = "hir"
+    algorithm_family: ClassVar[str] = "typed-hir"
+    runtime_class: ClassVar[str] = "compiled-local-search"
+    solution_description: ClassVar[str] = "an evaluator-verified feasible TSP tour"
+
+    def default_genome(self) -> TspGenome:
+        return default_genome()
+
+    def genome_from_mapping(self, value: object) -> TspGenome:
+        return TspGenome.from_mapping(value)
+
+    def genome_from_json(self, value: str) -> TspGenome:
+        return TspGenome.from_json(value)
+
+    def parse_edit_json(self, value: str) -> HIREdit:
+        return parse_edit_json(value)
+
+    def edit_from_mapping(self, value: object) -> HIREdit:
+        return HIREdit.from_mapping(value)
+
+    def apply_edit(self, genome: TspGenome, edit: HIREdit) -> TspGenome:
+        return apply_edit(genome, edit)
+
+    def mutate(self, genome: TspGenome, *, seed: int) -> TspGenome:
+        return mutate_genome(genome, seed=seed)
+
+    def crossover(self, left: TspGenome, right: TspGenome, *, seed: int) -> TspGenome:
+        return crossover_genomes(left, right, seed=seed)
+
+    def edit_between(self, parent: TspGenome, child: TspGenome, *, hypothesis: str) -> HIREdit:
+        return edit_between_genomes(parent, child, hypothesis=hypothesis)
+
+    def crossover_one_component(
+        self, left: TspGenome, right: TspGenome, rng: random.Random
+    ) -> tuple[TspGenome, str]:
+        left_map = left.to_mapping()
+        right_map = right.to_mapping()
+        differing = [
+            component
+            for component in _COMPONENT_ORDER
+            if left_map[component] != right_map[component]
+        ]
+        if not differing:
+            child = mutate_genome(left, seed=rng.randrange(2**31))
+            changed = next(
+                component
+                for component in _COMPONENT_ORDER
+                if left_map[component] != child.to_mapping()[component]
+            )
+            return child, changed
+        component = rng.choice(sorted(differing))
+        left_map[component] = right_map[component]
+        return TspGenome.from_mapping(left_map), component
+
+    def tune_one_parameter(
+        self, genome: TspGenome, rng: random.Random
+    ) -> tuple[TspGenome, str]:
+        mapping = genome.to_mapping()
+        choices = ["edge_generator.top_k", "move_schedule.max_iterations", "adaptation.stagnation_limit"]
+        if mapping["diversification"]["kind"] != "none":
+            choices.append("diversification.restarts")
+        target = rng.choice(choices)
+        component, _, field = target.partition(".")
+        values = dict(mapping[component])
+        current = int(values[field])
+        bounds = {
+            "edge_generator.top_k": (2, 32, 2),
+            "move_schedule.max_iterations": (20, 20_000, 200),
+            "adaptation.stagnation_limit": (1, 1_000, 4),
+            "diversification.restarts": (0, 48, 1),
+        }
+        low, high, step = bounds[target]
+        direction = -1 if current >= high else (1 if current <= low else rng.choice((-1, 1)))
+        values[field] = max(low, min(high, current + direction * step))
+        mapping[component] = values
+        return TspGenome.from_mapping(mapping), target
+
+    def distill_one_component(self, genome: TspGenome) -> tuple[TspGenome, str]:
+        mapping = genome.to_mapping()
+        distance = {"kind": "feature", "name": "distance"}
+        if mapping["edge_score"] != distance:
+            mapping["edge_score"] = distance
+            return TspGenome.from_mapping(mapping), "edge_score"
+        if mapping["move_schedule"]["kind"] != "two_opt":
+            mapping["move_schedule"] = {
+                **mapping["move_schedule"],
+                "kind": "two_opt",
+                "or_opt_segment": 1,
+                "three_opt_trials": 0,
+            }
+            return TspGenome.from_mapping(mapping), "move_schedule"
+        diversification = dict(mapping["diversification"])
+        if diversification["kind"] != "none":
+            diversification["restarts"] = max(0, int(diversification["restarts"]) // 2)
+            if diversification["restarts"] == 0:
+                diversification["kind"] = "none"
+            mapping["diversification"] = diversification
+            return TspGenome.from_mapping(mapping), "diversification"
+        edge = dict(mapping["edge_generator"])
+        if int(edge["top_k"]) > 2:
+            edge["top_k"] = int(edge["top_k"]) - 1
+        elif edge["kind"] != "k_nearest":
+            edge["kind"] = "k_nearest"
+            edge["angular_sectors"] = 1
+        else:
+            moves = dict(mapping["move_schedule"])
+            moves["max_iterations"] = max(20, int(moves["max_iterations"]) - 200)
+            if moves["max_iterations"] == mapping["move_schedule"]["max_iterations"]:
+                moves["max_iterations"] = 21
+            mapping["move_schedule"] = moves
+            return TspGenome.from_mapping(mapping), "move_schedule"
+        mapping["edge_generator"] = edge
+        return TspGenome.from_mapping(mapping), "edge_generator"
+
+    def describe(self, genome: TspGenome) -> dict[str, Any]:
+        mapping = genome.to_mapping()
+        edge = mapping["edge_generator"]
+        move = mapping["move_schedule"]
+        diversification = mapping["diversification"]
+        niche = "|".join((
+            f"c:{mapping['constructor']['kind']}",
+            f"e:{edge['kind']}:nn{int(edge['nearest_neighbors']) // 4}:a{int(edge['angular_sectors']) // 4}:k{int(edge['top_k']) // 2}",
+            f"s:{expression_shape(mapping['edge_score'])}",
+            f"m:{move['kind']}:i{magnitude_bucket(int(move['max_iterations']))}",
+            f"a:{mapping['acceptance']['kind']}",
+            f"d:{diversification['kind']}:r{int(diversification['restarts']) // 2}",
+        ))
+        return {
+            "edge_score_features": expression_features(mapping["edge_score"]),
+            "hir_niche": niche,
+            "hir_constructor": mapping["constructor"]["kind"],
+            "hir_edge_generator": mapping["edge_generator"]["kind"],
+            "hir_move_schedule": mapping["move_schedule"]["kind"],
+            "hir_diversification": mapping["diversification"]["kind"],
+        }
+
+    def vocabulary(self) -> GenomeVocabulary:
+        return GenomeVocabulary(
+            rules=_HIR_RULES,
+            edit_schema=_HIR_EDIT_SCHEMA,
+            pool_item_schema=_HIR_POOL_ITEM_SCHEMA,
+            proposal_head_single=(
+                "Propose exactly one typed edit to a trusted Euclidean-TSP heuristic genome. "
+            ),
+            proposal_head_pool=(
+                "Propose {limit} different typed edits to a trusted Euclidean-TSP heuristic genome, "
+                "as a JSON array under `edits`. Every edit is applied independently to the same parent "
+                "genome, so the edits must target different components or clearly different values; "
+                "near-duplicates are wasted. "
+            ),
+            single_purpose="model:hir-edit",
+            pool_purpose="model:hir-edit-pool",
+            predicted_tradeoffs="typed HIR component change under the fixed resource envelope",
+            falsification_test="paired public benchmark against the distance-ranked control",
+        )
+
+
+TSP_HIR_DIALECT = register_dialect(TspHIRDialect())
 
 
 __all__ = [
-    "HIREdit", "HIRError", "TspGenome", "apply_edit", "compile_expression", "crossover_genomes",
-    "default_expression", "default_genome", "edit_between_genomes", "mutate_genome",
-    "parse_edit_json", "validate_expression",
+    "HIREdit", "HIRError", "TSP_HIR_DIALECT", "TspGenome", "TspHIRDialect", "apply_edit",
+    "compile_expression", "compile_condition", "crossover_genomes", "default_expression",
+    "default_genome", "edit_between_genomes", "mutate_genome", "parse_edit_json",
+    "validate_condition", "validate_expression",
 ]

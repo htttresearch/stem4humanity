@@ -5,17 +5,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 import math
-import re
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from algofinder.agents.campaign import Campaign
 from algofinder.agents.candidate_templates import (
-    TSP_EDGE_FORMULA_TEMPLATE,
+    FormulaTemplateBackend,
+    GenomeTemplateBackend,
+    TemplateBackend,
     TemplateError,
+    template_backend,
     validate_values,
 )
+from algofinder.agents.genome import GenomeDialect, GenomeError
 from algofinder.agents.learning.normalization import NormalizationError, normalize_formula
 from algofinder.agents.research import (
     AnalysisDraft,
@@ -26,12 +29,32 @@ from algofinder.agents.research import (
     SearchDirective,
     TEMPLATE_METHOD_PROMPT,
 )
-from algofinder.agents.tsp_hir import HIREdit, HIRError
+from algofinder.agents.tsp_hir import TSP_HIR_DIALECT
 
 
-def _repair_formula_aliases(expression: str) -> str:
-    """Repair narrow, semantics-preserving vocabulary slips from small models."""
-    return re.sub(r"\bangle\b", "angular_offset", expression.strip())
+# The typed-edit schemas and the formula pool schema now belong to the template
+# that owns them, which is what lets a second problem class supply its own.
+# These names are retained so anything pinned to the historical TSP schemas
+# keeps resolving to the exact same objects.
+_TSP_FORMULA_SCHEMA: dict[str, Any] = template_backend("tsp-edge-formula-v1").pool_schema
+_TSP_HIR_EDIT_SCHEMA: dict[str, Any] = TSP_HIR_DIALECT.vocabulary().edit_schema
+_TSP_HIR_POOL_ITEM_SCHEMA: dict[str, Any] = TSP_HIR_DIALECT.vocabulary().pool_item_schema
+_TSP_HIR_EDIT_POOL_SCHEMA: dict[str, Any] = TSP_HIR_DIALECT.vocabulary().pool_schema()
+
+
+def _lane(template_id: str | None) -> TemplateBackend | None:
+    """Resolve a campaign's declared candidate template to its lane backend.
+
+    The model adapter branches on the *representation* a lane uses, never on
+    which problem it searches, so a newly registered template is served without
+    a new branch here.
+    """
+    if not template_id:
+        return None
+    try:
+        return template_backend(template_id)
+    except TemplateError:
+        return None
 
 
 _PROPOSAL_SCHEMA: dict[str, Any] = {
@@ -64,73 +87,6 @@ _PROPOSAL_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
-_TSP_FORMULA_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "priority_expressions": {
-            "type": "array",
-            "items": {"type": "string", "maxLength": 240},
-            "minItems": 6,
-            "maxItems": 8,
-            "uniqueItems": True,
-        },
-    },
-    "required": ["priority_expressions"],
-    "additionalProperties": False,
-}
-
-_TSP_HIR_EDIT_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "operator": {
-            "type": "string",
-            "enum": ["replace_component", "set_parameter", "replace_expression"],
-        },
-        "target": {"type": "string", "maxLength": 80},
-        "value": {"type": "object"},
-        "hypothesis": {"type": "string", "minLength": 1, "maxLength": 600},
-    },
-    "required": ["operator", "target", "value", "hypothesis"],
-    "additionalProperties": False,
-}
-
-# Property order is load-bearing for a structured-output schema: the model
-# emits keys in the order the schema declares them.  Tam et al. 2024 traced
-# most of the measured "JSON hurts reasoning" effect to schemas that put the
-# answer before the rationale, and JSONSchemaBench (2501.10868) found that a
-# reasoning-first schema makes constrained decoding *beat* unconstrained at 8B.
-# The pooled item therefore states its hypothesis before it commits to an edit.
-# The single-edit schema above keeps its historical order so that campaigns
-# already pinned to it do not change behavior silently.
-_TSP_HIR_POOL_ITEM_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "hypothesis": {"type": "string", "minLength": 1, "maxLength": 600},
-        "operator": {
-            "type": "string",
-            "enum": ["replace_component", "set_parameter", "replace_expression"],
-        },
-        "target": {"type": "string", "maxLength": 80},
-        "value": {"type": "object"},
-    },
-    "required": ["hypothesis", "operator", "target", "value"],
-    "additionalProperties": False,
-}
-
-_TSP_HIR_EDIT_POOL_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "edits": {
-            "type": "array",
-            "items": _TSP_HIR_POOL_ITEM_SCHEMA,
-            "minItems": 2,
-            "maxItems": 8,
-        },
-    },
-    "required": ["edits"],
-    "additionalProperties": False,
-}
-
 _ANALYSIS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -145,6 +101,31 @@ _ANALYSIS_SCHEMA: dict[str, Any] = {
 }
 
 
+_BASE_BEHAVIOR_KEYS: tuple[str, ...] = (
+    "edge_score_features", "distance_monotonicity", "rank_monotonicity",
+    "uses_angular_offset", "hir_constructor", "hir_edge_generator",
+    "hir_move_schedule", "hir_diversification", "hir_niche",
+)
+
+
+def _behavior_descriptor_keys(mapping: dict[str, Any]) -> tuple[str, ...]:
+    """Behavior descriptors worth showing the model for the campaign's lane.
+
+    The historical TSP keys stay first and unchanged; a lane whose dialect
+    publishes other descriptors -- vehicle routing does -- has them appended so
+    the model still sees its parent's real behavior instead of nothing.
+    """
+    lane = _lane(mapping.get("candidate_template"))
+    dialect = lane.dialect if lane is not None else None
+    if dialect is None:
+        return _BASE_BEHAVIOR_KEYS
+    extra = tuple(
+        key for key in dialect.describe(dialect.default_genome())
+        if key not in _BASE_BEHAVIOR_KEYS
+    )
+    return _BASE_BEHAVIOR_KEYS + extra
+
+
 def _template_research_evidence(
     mapping: dict[str, Any], directive: SearchDirective
 ) -> dict[str, Any]:
@@ -155,6 +136,7 @@ def _template_research_evidence(
     instead receives the selected parent's exact authority-derived template
     state, its public score, and a few scored archive exemplars.
     """
+    behavior_keys = _behavior_descriptor_keys(mapping)
     candidates = [item for item in mapping.get("candidates", []) if isinstance(item, dict)]
     by_id = {str(item.get("id")): item for item in candidates if item.get("id")}
     evaluations: dict[str, list[dict[str, Any]]] = {}
@@ -185,13 +167,7 @@ def _template_research_evidence(
             "hypothesis": hypothesis.get("mechanism") if isinstance(hypothesis, dict) else None,
             "template_state": descriptors.get("template_state"),
             "behavior": {
-                key: descriptors[key]
-                for key in (
-                    "edge_score_features", "distance_monotonicity", "rank_monotonicity",
-                    "uses_angular_offset", "hir_constructor", "hir_edge_generator",
-                    "hir_move_schedule", "hir_diversification", "hir_niche",
-                )
-                if key in descriptors
+                key: descriptors[key] for key in behavior_keys if key in descriptors
             },
             "public_result": public_result(str(candidate.get("id"))),
         }
@@ -306,10 +282,11 @@ class OllamaResearchModel:
 
     def propose(self, context: ResearchContext, directive: SearchDirective) -> CandidateProposal:
         mapping = context.to_mapping()
-        if context.candidate_template == "tsp-edge-formula-v1":
-            return self._propose_tsp_formula(mapping, directive)
-        if context.candidate_template == "tsp-hir-v1":
-            return self._propose_tsp_hir(mapping, directive)
+        lane = _lane(context.candidate_template)
+        if isinstance(lane, FormulaTemplateBackend):
+            return self._propose_formula(mapping, directive, str(context.candidate_template), lane)
+        if isinstance(lane, GenomeTemplateBackend):
+            return self._propose_genome(mapping, directive, lane.dialect)
         allowed_paths = mapping.get("campaign", {}).get("allowed_paths", [])
         repair = mapping.get("prior_validation_failure")
         repair_instruction = ""
@@ -379,17 +356,21 @@ class OllamaResearchModel:
         except (KeyError, TypeError, ValueError) as exc:
             raise ResearchError(f"invalid structured Ollama proposal: {exc}") from exc
 
-    def _propose_tsp_formula(
+    def _propose_formula(
         self,
         mapping: dict[str, Any],
         directive: SearchDirective,
+        template_id: str,
+        backend: FormulaTemplateBackend,
     ) -> CandidateProposal:
-        pool = self._formula_pool(mapping, directive, limit=1)
+        pool = self._formula_pool(
+            mapping, directive, limit=1, template_id=template_id, backend=backend
+        )
         if not pool:
             raise ResearchError(
                 "formula pool contained no valid behaviorally novel expression"
             )
-        return _formula_proposal(pool[0])
+        return _formula_proposal(pool[0], backend)
 
     def _formula_pool(
         self,
@@ -397,6 +378,8 @@ class OllamaResearchModel:
         directive: SearchDirective,
         *,
         limit: int,
+        template_id: str,
+        backend: FormulaTemplateBackend,
     ) -> list[str]:
         """Return validated, mutually distinct expressions in model-emitted order.
 
@@ -479,27 +462,8 @@ class OllamaResearchModel:
                     "the recommended behavior is already listed as evaluated."
                 )
         prompt = (
-            "Return a ranked pool of six to eight Euclidean TSP candidate-edge ranking expressions. The trusted "
-            "scaffold already owns the solver class, IDs, file path, tour construction, "
-            "2-opt loop, and all imports. You must return only `priority_expressions`: "
-            "a JSON array of short Python numeric expressions, best hypothesis first. "
-            "Smaller values select edges first. Every pool member must be mutually "
-            "behaviorally distinct; vary mechanisms and coefficients, not whitespace. "
-            "The only allowed variables are `distance`, `normalized_rank`, "
-            "`angular_offset`, `mean_distance`, and `n`; the only allowed calls are "
-            "`abs`, `min`, and `max`. Use the exact name `angular_offset`, never "
-            "the alias `angle`. Because `normalized_rank` increases with `distance`, "
-            "a positive distance/rank mixture alone is control-equivalent; include "
-            "an angular interaction or another term that can actually change ordering. "
-            "Do not return a diff, class, import, function, "
-            "assignment, explanation in the expression, or code fences. A valid simple "
-            "example is `distance + 0.05 * mean_distance * normalized_rank`. "
-            "Use the evaluator-authored evidence below. For mutate, tune, repair, or "
-            "distill, make one explicit causal change to the selected parent's exact "
-            "priority_expression; do not return it unchanged. For recombine, preserve "
-            "one identifiable term from each selected parent. Do not infer or invent "
-            "scores that are absent from the evidence.\n\n"
-            f"Assigned operator: {directive.operator}\n"
+            backend.prompt_rules
+            + f"Assigned operator: {directive.operator}\n"
             f"Selection rationale: {directive.rationale}\n"
             f"Research focus: {directive.focus}"
             + warm_start_note
@@ -512,9 +476,9 @@ class OllamaResearchModel:
         data = self._chat(
             system=TEMPLATE_METHOD_PROMPT,
             user=prompt,
-            schema=_TSP_FORMULA_SCHEMA,
+            schema=backend.pool_schema,
             max_tokens=self.config.proposal_tokens,
-            purpose="model:formula-proposal",
+            purpose=backend.pool_purpose,
         )
         # The formula schema already asks for six to eight expressions, so its
         # configured budget is a pool budget and does not scale with ``limit``.
@@ -527,9 +491,9 @@ class OllamaResearchModel:
             if len(selected) >= limit:
                 break
             try:
-                repaired = _repair_formula_aliases(str(raw_expression))
+                repaired = backend.repair(str(raw_expression))
                 checked = validate_values(
-                    TSP_EDGE_FORMULA_TEMPLATE.template_id,
+                    template_id,
                     {"priority_expression": repaired},
                 )["priority_expression"]
                 behavior = normalize_formula(checked).probe_behavior_digest
@@ -543,15 +507,16 @@ class OllamaResearchModel:
             selected.append(checked)
         return selected
 
-    def _propose_tsp_hir(
+    def _propose_genome(
         self,
         mapping: dict[str, Any],
         directive: SearchDirective,
+        dialect: GenomeDialect,
     ) -> CandidateProposal:
-        pool = self._hir_pool(mapping, directive, limit=1)
+        pool = self._genome_pool(mapping, directive, limit=1, dialect=dialect)
         if not pool:
             raise ResearchError("invalid structured Ollama HIR edit: no parsable edit was returned")
-        return _hir_proposal(pool[0])
+        return _genome_proposal(pool[0], dialect)
 
     def _pool_tokens(self, limit: int) -> int:
         """Scale the completion budget with the pool width, within the context.
@@ -565,37 +530,14 @@ class OllamaResearchModel:
         ceiling = max(self.config.proposal_tokens, self.config.context_tokens // 2)
         return min(self.config.proposal_tokens * limit, ceiling)
 
-    def _hir_rules(self) -> str:
-        """The typed-edit contract shared by the single and pooled prompts."""
-        return (
-            "Return no source code. `replace_component` targets one of constructor, "
-            "edge_generator, move_schedule, acceptance, diversification, adaptation; "
-            "its value is a partial object merged into that component. `set_parameter` "
-            "targets component.field and uses value {\"value\": number}. "
-            "`replace_expression` targets edge_score and its value is a typed tree: "
-            "feature {kind:feature,name:distance|normalized_rank|angular_offset|mean_distance|n}; "
-            "constant {kind:constant,value:number}; binary {kind:binary,op:add|sub|mul|div|min|max,left:<expr>,right:<expr>}; "
-            "or if {kind:if,condition:{op:lt|lte|gt|gte,left:<expr>,right:<expr>},then:<expr>,otherwise:<expr>}. "
-            "Component kinds: constructor nearest_neighbor|regret_insertion|multi_fragment; "
-            "edge_generator k_nearest|angular|reciprocal|union; move_schedule two_opt|or_opt|mixed|bounded_three_opt; "
-            "acceptance first|best|threshold|annealed; diversification none|double_bridge|ruin_recreate|restart. "
-            "When selecting bounded_three_opt, also set three_opt_trials to a positive value. "
-            "When selecting ruin_recreate, set ruin_fraction deliberately. "
-            "The edit is applied to the first selected parent's exact genome shown in "
-            "the evidence. For mutate, tune, repair, or distill, change that genome "
-            "causally and do not repeat its current value. For recombine, copy one "
-            "useful component or parameter from the second parent into the first. "
-            "Use public evaluator outcomes and stratum summaries when present; never "
-            "invent a missing score."
-        )
-
-    def _hir_pool(
+    def _genome_pool(
         self,
         mapping: dict[str, Any],
         directive: SearchDirective,
         *,
         limit: int,
-    ) -> list[HIREdit]:
+        dialect: GenomeDialect,
+    ) -> list[Any]:
         """Draw ``limit`` typed HIR edits, using one pooled call when limit > 1.
 
         Emission order is a sampling order.  Nothing here scores an edit; the
@@ -622,22 +564,18 @@ class OllamaResearchModel:
             if screen_errors else ""
         )
         evidence = _template_research_evidence(mapping, directive)
+        vocabulary = dialect.vocabulary()
         if limit <= 1:
-            head = "Propose exactly one typed edit to a trusted Euclidean-TSP heuristic genome. "
-            schema = _TSP_HIR_EDIT_SCHEMA
-            purpose = "model:hir-edit"
+            head = vocabulary.proposal_head_single
+            schema = vocabulary.edit_schema
+            purpose = vocabulary.single_purpose
         else:
-            head = (
-                f"Propose {limit} different typed edits to a trusted Euclidean-TSP heuristic genome, "
-                "as a JSON array under `edits`. Every edit is applied independently to the same parent "
-                "genome, so the edits must target different components or clearly different values; "
-                "near-duplicates are wasted. "
-            )
-            schema = _TSP_HIR_EDIT_POOL_SCHEMA
-            purpose = "model:hir-edit-pool"
+            head = vocabulary.proposal_head_pool.format(limit=limit)
+            schema = vocabulary.pool_schema()
+            purpose = vocabulary.pool_purpose
         prompt = (
             head
-            + self._hir_rules()
+            + vocabulary.rules
             + "\n\n"
             + f"Assigned operator: {directive.operator}\n"
             + f"Selection rationale: {directive.rationale}\n"
@@ -657,14 +595,14 @@ class OllamaResearchModel:
         raw_edits = [data] if limit <= 1 else data.get("edits")
         if not isinstance(raw_edits, list):
             raise ResearchError("invalid structured Ollama HIR edit: edits must be a list")
-        edits: list[HIREdit] = []
+        edits: list[Any] = []
         seen: set[str] = set()
         for raw in raw_edits:
             if len(edits) >= limit:
                 break
             try:
-                edit = HIREdit.from_mapping(raw)
-            except (HIRError, KeyError, TypeError, ValueError):
+                edit = dialect.edit_from_mapping(raw)
+            except (GenomeError, KeyError, TypeError, ValueError):
                 # One malformed sibling must not discard the rest of the pool.
                 continue
             identity = edit.to_json()
@@ -691,10 +629,20 @@ class OllamaResearchModel:
         if count < 1:
             raise ResearchError("pool count must be positive")
         mapping = context.to_mapping()
-        if context.candidate_template == "tsp-edge-formula-v1":
-            return tuple(_formula_proposal(item) for item in self._formula_pool(mapping, directive, limit=count))
-        if context.candidate_template == "tsp-hir-v1":
-            return tuple(_hir_proposal(item) for item in self._hir_pool(mapping, directive, limit=count))
+        lane = _lane(context.candidate_template)
+        if isinstance(lane, FormulaTemplateBackend):
+            return tuple(
+                _formula_proposal(item, lane)
+                for item in self._formula_pool(
+                    mapping, directive, limit=count,
+                    template_id=str(context.candidate_template), backend=lane,
+                )
+            )
+        if isinstance(lane, GenomeTemplateBackend):
+            return tuple(
+                _genome_proposal(item, lane.dialect)
+                for item in self._genome_pool(mapping, directive, limit=count, dialect=lane.dialect)
+            )
         return (self.propose(context, directive),)
 
     def analyze(
@@ -834,30 +782,31 @@ class OllamaResearchModel:
         raise last_error or ResearchError("Ollama response did not contain structured JSON")
 
 
-def _formula_proposal(expression: str) -> CandidateProposal:
+def _formula_proposal(expression: str, backend: FormulaTemplateBackend) -> CandidateProposal:
     return CandidateProposal(
-        mechanism=f"candidate-edge priority: {expression}",
-        affected_strata=("tsp:euclidean", "tsp:clustered"),
-        predicted_tradeoffs="alters candidate-edge ordering while retaining the fixed construction and local-search budget",
-        falsification_test="paired public benchmark against the distance-ranked control",
-        expected_result="an evaluator-verified feasible TSP tour",
+        mechanism=f"{backend.mechanism_prefix}{expression}",
+        affected_strata=backend.strata,
+        predicted_tradeoffs=backend.predicted_tradeoffs,
+        falsification_test=backend.falsification_test,
+        expected_result=backend.solution_description,
         template_values={"priority_expression": expression},
-        descriptors={"algorithm_family": "candidate-edge-formula", "runtime_class": "fixed-2opt"},
+        descriptors=backend.proposal_descriptors(),
         confidence=0.5,
     )
 
 
-def _hir_proposal(edit: HIREdit) -> CandidateProposal:
+def _genome_proposal(edit: Any, dialect: GenomeDialect) -> CandidateProposal:
+    vocabulary = dialect.vocabulary()
     return CandidateProposal(
         mechanism=edit.hypothesis,
-        affected_strata=("tsp:euclidean", "tsp:clustered"),
-        predicted_tradeoffs="typed HIR component change under the fixed resource envelope",
-        falsification_test="paired public benchmark against the distance-ranked control",
-        expected_result="an evaluator-verified feasible TSP tour",
+        affected_strata=dialect.strata,
+        predicted_tradeoffs=vocabulary.predicted_tradeoffs,
+        falsification_test=vocabulary.falsification_test,
+        expected_result=dialect.solution_description,
         template_values={"edit_json": edit.to_json()},
         descriptors={
-            "algorithm_family": "typed-hir",
-            "runtime_class": "compiled-local-search",
+            "algorithm_family": dialect.algorithm_family,
+            "runtime_class": dialect.runtime_class,
             "hir_operator": edit.operator,
             "hir_target": edit.target,
         },

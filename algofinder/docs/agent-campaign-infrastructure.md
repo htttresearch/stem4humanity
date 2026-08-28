@@ -83,6 +83,32 @@ also intentionally distinct from the future RSI layer: these policies optimize
 solver candidates, never their own prompts, code, or selection hyperparameters
 during an active campaign.
 
+## Problem-agnostic candidate templates
+
+A campaign searches whatever problem its templates declare. A
+`CandidateTemplate` names a `problem_id` registered in
+`algofinder.problems.registry` and the exact `"<problem>:<subproblem>"` strata
+its compiled solver applies to, and `algofinder.agents.candidate_templates` is
+a registry rather than a fixed pair. Three lanes are registered:
+
+| template | problem | strata | representation |
+| --- | --- | --- | --- |
+| `tsp-edge-formula-v1` | `tsp` | `tsp:euclidean`, `tsp:clustered` | formula |
+| `tsp-hir-v1` | `tsp` | `tsp:euclidean`, `tsp:clustered` | typed genome |
+| `vrp-hir-v1` | `vrp` | `vrp:cvrp`, `vrp:vrptw` | typed genome |
+
+`templates_for_scope` answers which templates a campaign's `problem_scope`
+admits, and `require_template_in_scope` enforces it. `WorkspaceService.create`
+resolves the template against the campaign spec before a worktree exists, so a
+VRP campaign cannot open a TSP candidate and the reverse. A campaign that
+declares no `problem_scope` keeps the historical permissive behavior.
+
+`register_template(template, backend)` adds a lane. A `TemplateBackend` owns
+rendering, validation, description, and the zero-execution screen for one
+representation; the screen, the evolutionary proposal backend, the model
+adapter, and the benchmark adapter all dispatch through it and name no problem
+of their own.
+
 ## Typed HIR lane for weak local models
 
 `tsp-edge-formula-v1` remains the smallest pipeline canary. The broader
@@ -92,10 +118,17 @@ neighborhood, acceptance policy, diversification, and adaptation schedule.
 The authority compiles that data into an immutable candidate module. A model
 cannot edit the class, imports, solver identity, evaluator, or resource limits.
 
-`algofinder.agents.tsp_hir` owns parsing, type checking, deterministic
-compilation, numeric mutation, type-compatible crossover, and application of
-one model-proposed edit. The model records an HIR edit and its hypothesis; it
-never supplies Python source.
+`algofinder.agents.genome` owns the shared machinery: the numeric expression
+grammar, the typed edit envelope, and the `GenomeDialect` interface that binds
+one problem's component vocabulary to the operations search needs -- default,
+apply-edit, mutate, crossover, tune, distill, identity, descriptors, and the
+model-facing contract text. `algofinder.agents.tsp_hir` is the reference
+implementation; `algofinder.agents.vrp_hir` is the second, over savings /
+insertion / sweep construction, a ranked route-score expression, a VND move
+schedule, and ruin-and-recreate diversification. Its compiled scaffold defers
+every capacity, time-window, and fleet question to `CVRPState`'s own strict
+verifier and asserts the optimizer and problem agree before returning. The
+model records a typed edit and its hypothesis; it never supplies Python source.
 
 ```bash
 # Model-guided typed HIR

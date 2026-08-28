@@ -10,10 +10,14 @@ survivor the archive keeps.
 Three properties are load-bearing and are asserted by the tests:
 
 * **The screen never executes.**  It applies pure, type-checked functions
-  (:func:`algofinder.agents.tsp_hir.apply_edit`,
+  (a :class:`~algofinder.agents.genome.GenomeDialect`'s ``apply_edit``,
   :func:`algofinder.agents.learning.normalization.normalize_formula`) to data
   already inside a :class:`~algofinder.agents.research.ResearchContext`.  It
   reads no challenge instance, runs no benchmark, and writes no score.
+* **The screen is problem-agnostic.**  Which values are legal, what a no-op
+  looks like, and what counts as the control arm all come from the registered
+  candidate template's backend, so a new problem class arrives as a
+  registration rather than a new branch here.
 * **The model never ranks.**  Selection among evaluated survivors uses only the
   primary metric recorded by :class:`~algofinder.agents.evaluation.EvaluationAuthority`.
   Pool order from the model is treated as an arbitrary sampling order.
@@ -26,15 +30,15 @@ Three properties are load-bearing and are asserted by the tests:
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Any, Literal, Protocol, Sequence, runtime_checkable
+from typing import Any, Literal, Protocol, Sequence, cast, runtime_checkable
 
 from algofinder.agents.candidate_templates import (
-    TSP_EDGE_FORMULA_TEMPLATE,
-    TSP_HIR_TEMPLATE,
+    CandidateTemplate,
+    TemplateBackend,
     TemplateError,
-    validate_values,
+    get_template,
+    template_backend,
 )
-from algofinder.agents.learning.normalization import NormalizationError, normalize_formula
 from algofinder.agents.research import (
     AIDETreeResearchAgent,
     CandidateProposal,
@@ -53,7 +57,6 @@ from algofinder.agents.research import (
     primary_metric_value,
 )
 from algofinder.agents.tools import ToolError
-from algofinder.agents.tsp_hir import HIRError, TspGenome, apply_edit, default_genome, parse_edit_json
 from algofinder.agents.workspace import WorkspaceError
 
 SCREENING_POLICY_VERSION = "pooled-screen-verifier-select@1"
@@ -150,17 +153,25 @@ class PoolingResearchModel(Protocol):
 
 
 class TemplateProposalScreen:
-    """Static screen for the two typed template lanes.
+    """Static screen for any registered typed template lane.
 
-    Both lanes give the screen an exact, compilable state: the HIR lane a typed
-    genome, the formula lane a normalizable expression.  That is what makes a
-    free filter possible at all, and it is the concrete payoff of constraining
-    the action space rather than accepting free-form Python.
+    A typed lane gives the screen an exact, compilable state: a genome lane a
+    typed genome, a formula lane a normalizable expression.  That is what makes
+    a free filter possible at all, and it is the concrete payoff of
+    constraining the action space rather than accepting free-form Python.  The
+    lane-specific parts -- how to read a recorded state, what identity means,
+    and which behaviors are the control arm -- belong to the template backend,
+    so this class works unchanged for TSP, VRP, or a later problem class.
     """
 
     def __init__(self, template_id: str, *, require_novelty: bool = True) -> None:
-        if template_id not in {TSP_HIR_TEMPLATE.template_id, TSP_EDGE_FORMULA_TEMPLATE.template_id}:
-            raise ResearchError(f"no static screen is defined for template {template_id!r}")
+        try:
+            self.template: CandidateTemplate = get_template(template_id)
+            self.backend: TemplateBackend = template_backend(template_id)
+        except TemplateError as exc:
+            raise ResearchError(
+                f"no static screen is defined for template {template_id!r}"
+            ) from exc
         self.template_id = template_id
         self.require_novelty = require_novelty
 
@@ -172,37 +183,20 @@ class TemplateProposalScreen:
             identity = self._record_identity(record)
             if identity is not None:
                 identities.add(identity)
-        if self.template_id == TSP_EDGE_FORMULA_TEMPLATE.template_id:
-            # ``distance`` is the campaign's control arm, never a discovery.
-            identities.add(_formula_identity("distance"))
+        # A lane's control behavior is the campaign's baseline, never a
+        # discovery, so it is seeded as already seen.
+        identities |= self.backend.control_identities()
         return identities
 
     def _record_identity(self, record: dict[str, Any]) -> str | None:
-        descriptors = record.get("descriptors")
-        if not isinstance(descriptors, dict):
+        state = _template_state(record)
+        if state is None:
             return None
-        state = descriptors.get("template_state")
-        if not isinstance(state, dict):
-            return None
-        if self.template_id == TSP_HIR_TEMPLATE.template_id:
-            genome = state.get("genome")
-            if not isinstance(genome, dict):
-                return None
-            try:
-                return _genome_identity(TspGenome.from_mapping(genome))
-            except HIRError:
-                return None
-        expression = state.get("priority_expression")
-        if not isinstance(expression, str):
-            return None
-        try:
-            return _formula_identity(expression)
-        except NormalizationError:
-            return None
+        return self.backend.state_identity(state)
 
     def parent_state(
         self, context: ResearchContext, directive: SearchDirective
-    ) -> tuple[TspGenome | None, str | None]:
+    ) -> tuple[Any | None, str | None]:
         """Return the first selected parent's exact state and its identity."""
         if not directive.parent_ids:
             return None, None
@@ -210,26 +204,10 @@ class TemplateProposalScreen:
         for record in _candidate_records(context):
             if record.get("id") != wanted:
                 continue
-            descriptors = record.get("descriptors")
-            state = descriptors.get("template_state") if isinstance(descriptors, dict) else None
-            if not isinstance(state, dict):
+            state = _template_state(record)
+            if state is None:
                 return None, None
-            if self.template_id == TSP_HIR_TEMPLATE.template_id:
-                genome = state.get("genome")
-                if not isinstance(genome, dict):
-                    return None, None
-                try:
-                    parsed = TspGenome.from_mapping(genome)
-                except HIRError:
-                    return None, None
-                return parsed, _genome_identity(parsed)
-            expression = state.get("priority_expression")
-            if not isinstance(expression, str):
-                return None, None
-            try:
-                return None, _formula_identity(expression)
-            except NormalizationError:
-                return None, None
+            return self.backend.parse_state(state)
         return None, None
 
     # -- the screen itself -------------------------------------------------
@@ -244,64 +222,23 @@ class TemplateProposalScreen:
     ) -> ScreenVerdict:
         if not proposal.template_values or proposal.patch.strip():
             return ScreenVerdict(False, "not_a_template_proposal", "a typed lane accepts no source patch")
-        if self.template_id == TSP_HIR_TEMPLATE.template_id:
-            return self._screen_hir(proposal, context=context, directive=directive, seen=seen)
-        return self._screen_formula(proposal, context=context, directive=directive, seen=seen)
-
-    def _screen_hir(
-        self,
-        proposal: CandidateProposal,
-        *,
-        context: ResearchContext,
-        directive: SearchDirective,
-        seen: set[str],
-    ) -> ScreenVerdict:
-        raw = proposal.template_values.get("edit_json")
-        if not isinstance(raw, str):
-            return ScreenVerdict(False, "malformed_edit", "proposal carries no edit_json")
-        try:
-            edit = parse_edit_json(raw)
-        except HIRError as exc:
-            return ScreenVerdict(False, "malformed_edit", str(exc))
         parent, parent_identity = self.parent_state(context, directive)
-        base = parent if parent is not None else default_genome()
-        try:
-            child = apply_edit(base, edit)
-        except HIRError as exc:
-            # A type-rejected edit is the most common weak-model failure; it is
-            # caught here for free instead of after a worktree and a build.
-            return ScreenVerdict(False, "type_rejected", str(exc))
-        identity = _genome_identity(child)
-        if directive.operator != "invent" and parent_identity is not None and identity == parent_identity:
-            return ScreenVerdict(False, "no_op_edit", "the edit reproduces the selected parent genome")
-        return self._novelty(identity, seen, {"genome": child.to_mapping()})
-
-    def _screen_formula(
-        self,
-        proposal: CandidateProposal,
-        *,
-        context: ResearchContext,
-        directive: SearchDirective,
-        seen: set[str],
-    ) -> ScreenVerdict:
-        raw = proposal.template_values.get("priority_expression")
-        if not isinstance(raw, str):
-            return ScreenVerdict(False, "malformed_edit", "proposal carries no priority_expression")
-        try:
-            checked = validate_values(self.template_id, {"priority_expression": raw})["priority_expression"]
-        except TemplateError as exc:
-            return ScreenVerdict(False, "type_rejected", str(exc))
-        try:
-            identity = _formula_identity(checked)
-        except NormalizationError as exc:
-            return ScreenVerdict(False, "type_rejected", str(exc))
-        _, parent_identity = self.parent_state(context, directive)
-        if directive.operator != "invent" and parent_identity is not None and identity == parent_identity:
-            return ScreenVerdict(False, "no_op_edit", "the expression is behavior-identical to its parent")
-        control = _formula_identity("distance")
-        if identity == control:
-            return ScreenVerdict(False, "control_equivalent", "the expression reorders nothing against the control")
-        return self._novelty(identity, seen, {"priority_expression": checked})
+        outcome = self.backend.screen(
+            self.template,
+            proposal.template_values,
+            parent=parent,
+            parent_identity=parent_identity,
+            operator=directive.operator,
+        )
+        if not outcome.admitted:
+            return ScreenVerdict(
+                False,
+                cast(ScreenReason, outcome.reason),
+                outcome.detail,
+                outcome.identity,
+            )
+        assert outcome.identity is not None
+        return self._novelty(outcome.identity, seen, outcome.projected_state)
 
     def _novelty(
         self, identity: str, seen: set[str], projected: dict[str, Any]
@@ -740,14 +677,13 @@ def _candidate_records(context: ResearchContext) -> list[dict[str, Any]]:
     return records
 
 
-def _genome_identity(genome: TspGenome) -> str:
-    # The HIR compiler is deterministic, so a canonical genome is an exact
-    # behavior identity: two equal genomes compile to byte-identical sources.
-    return f"hir:{genome.to_json()}"
-
-
-def _formula_identity(expression: str) -> str:
-    return f"formula:{normalize_formula(expression).probe_behavior_digest}"
+def _template_state(record: dict[str, Any]) -> dict[str, Any] | None:
+    """Return one candidate record's authority-derived template state."""
+    descriptors = record.get("descriptors")
+    if not isinstance(descriptors, dict):
+        return None
+    state = descriptors.get("template_state")
+    return state if isinstance(state, dict) else None
 
 
 __all__ = [

@@ -25,6 +25,7 @@ from algofinder.agents.candidate_templates import (
     describe_rendered_template,
     get_template,
     render_template,
+    require_template_in_scope,
     template_relative_path,
     validate_rendered_template,
     validate_values,
@@ -169,8 +170,11 @@ class WorkspaceService:
         candidate_id = candidate_id or new_id("candidate")
         parents = tuple(parent_ids)
         if template_id is not None:
+            # Resolve the template against the campaign's declared problem
+            # scope rather than assuming which problem is being searched. An
+            # undeclared scope keeps the historical permissive behavior.
             try:
-                get_template(template_id)
+                require_template_in_scope(template_id, self._campaign_problem_scope())
             except TemplateError as exc:
                 raise WorkspaceError(str(exc)) from exc
         target = self.ledger.root / "workspaces" / candidate_id
@@ -219,6 +223,13 @@ class WorkspaceService:
             self._git("worktree", "remove", "--force", str(target), cwd=self.source_root, check=False)
             raise
         return workspace
+
+    def _campaign_problem_scope(self) -> tuple[str, ...]:
+        try:
+            scope = self.ledger.campaign().get("problem_scope", ())
+        except LedgerError:
+            return ()
+        return tuple(item for item in scope if isinstance(item, str)) if isinstance(scope, (list, tuple)) else ()
 
     def load(self, candidate_id: str) -> CandidateWorkspace:
         """Open an existing immutable candidate workspace for authority-only replay."""

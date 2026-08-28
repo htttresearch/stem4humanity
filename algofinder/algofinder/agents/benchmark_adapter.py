@@ -7,6 +7,11 @@ from pathlib import Path
 import sys
 from typing import Any, Literal
 
+from algofinder.agents.candidate_templates import (
+    TemplateError,
+    require_template_in_scope,
+    trusted_template_ids,
+)
 from algofinder.agents.contracts import Candidate, ExperimentSpec
 from algofinder.agents.sandbox import SandboxError, SandboxPolicy, SandboxRunner
 from algofinder.agents.workspace import CandidateWorkspace
@@ -32,12 +37,16 @@ class PublicBenchmarkAdapter:
         allow_trusted_local: bool = False,
         baseline_solver_ids: tuple[str, ...] = (),
         cell_timeout_seconds: float | None = None,
+        problem_scope: tuple[str, ...] = (),
     ) -> None:
         self.authority_package_root = Path(authority_package_root).resolve()
         self.runner = runner or SandboxRunner()
         self.allow_trusted_local = allow_trusted_local
         self.baseline_solver_ids = baseline_solver_ids
         self.cell_timeout_seconds = cell_timeout_seconds
+        # The problem is resolved from the campaign spec, never assumed. An
+        # empty scope means the campaign declared none and stays permissive.
+        self.problem_scope = tuple(problem_scope)
 
     def evaluate(
         self,
@@ -52,8 +61,17 @@ class PublicBenchmarkAdapter:
     ) -> dict[str, Any]:
         if experiment.stage not in {"gate_1", "gate_2"}:
             raise BenchmarkAdapterError("local benchmark adapter only runs gate_1 or gate_2")
-        trusted_templates = {"tsp-edge-formula-v1", "tsp-hir-v1"}
-        if zone != "public" and candidate.descriptors.get("candidate_template") not in trusted_templates:
+        # Trust follows registration: a registered template's Python is
+        # authority-rendered scaffold text with one verified model gap, whatever
+        # problem class it searches.
+        trusted_templates = trusted_template_ids()
+        declared_template = candidate.descriptors.get("candidate_template")
+        if isinstance(declared_template, str) and declared_template in trusted_templates:
+            try:
+                require_template_in_scope(declared_template, self.problem_scope)
+            except TemplateError as exc:
+                raise BenchmarkAdapterError(str(exc)) from exc
+        if zone != "public" and declared_template not in trusted_templates:
             raise BenchmarkAdapterError(
                 "arbitrary candidate code may not share a process or filesystem with a sealed manifest"
             )
@@ -62,7 +80,7 @@ class PublicBenchmarkAdapter:
         manifest = Path(manifest_path).resolve()
         if not manifest.is_file():
             raise BenchmarkAdapterError(f"public suite manifest not found: {manifest}")
-        if candidate.descriptors.get("candidate_template") not in trusted_templates:
+        if declared_template not in trusted_templates:
             try:
                 manifest_rows = json.loads(manifest.read_text(encoding="utf-8"))
             except json.JSONDecodeError as exc:
