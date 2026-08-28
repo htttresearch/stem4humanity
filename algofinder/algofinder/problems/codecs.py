@@ -161,12 +161,90 @@ class VRPCodec(_BaseCodec):
         return encoded
 
 
+@register_codec("poly-arith")
+class PolyArithCodec(_BaseCodec):
+    """The immutable state is the modulus, the task band, and the timing protocol.
+
+    The reference *answers* are a deterministic function of the tasks and are
+    recomputed by the state, so they are not snapshotted; the timing protocol
+    (``repeats``, ``warmup``) is, because it is part of what a reported cost
+    means.
+    """
+
+    schema_id = "poly-arith-state/v1"
+
+    def encode_state(self, state: object) -> dict:
+        return {
+            "variant": str(state.subproblem),
+            "modulus": int(state.modulus),
+            "tasks": to_json_value(list(state.tasks)),
+            "repeats": int(state.repeats),
+            "warmup": int(state.warmup),
+        }
+
+
+@register_codec("disjunctive")
+class DisjunctiveCodec(_BaseCodec):
+    """One codec for all three views of class 4.
+
+    The immutable solver-visible state is the operation list plus the machine
+    assignment; for ``parallel-dag`` it is the node durations plus the
+    precedence relation.  Durations are integers by construction (the makespan
+    objective is exact), so the snapshot is integer too.
+    """
+
+    schema_id = "disjunctive-state/v1"
+
+    def encode_state(self, state: object) -> dict:
+        variant = getattr(state, "subproblem", "job-shop")
+        if variant == "parallel-dag":
+            return {
+                "variant": variant,
+                "node_count": int(state.node_count),
+                "machines": int(state.machines),
+                "durations": _matrices(state.durations),
+                "successors": [list(row) for row in state.successors],
+            }
+        encoded = {
+            "variant": variant,
+            "n_jobs": int(state.n_jobs),
+            "n_machines": int(state.n_machines),
+            "operations": to_json_value(
+                [[list(step) for step in job_ops] for job_ops in state.operations]
+            ),
+        }
+        if variant == "flow-shop":
+            encoded["processing_times"] = _matrices(state.times)
+        return encoded
+
+
+@register_codec("sparse-reorder")
+class SparseReorderCodec(_BaseCodec):
+    """The sparsity pattern is the whole immutable state.
+
+    ``nnz(L)`` is a function of the pattern alone, so the pattern is exactly
+    what has to be content-addressed for a run to be reproducible.
+    """
+
+    schema_id = "sparse-reorder-state/v1"
+
+    def encode_state(self, state: object) -> dict:
+        return {
+            "n": int(state.n),
+            "indptr": _matrices(state.indptr),
+            "indices": _matrices(state.indices),
+        }
+
+
 __all__ = [
     "BinPackingCodec",
+    "DisjunctiveCodec",
     "KnapsackCodec",
     "ParallelSchedulingCodec",
+    "PolyArithCodec",
     "SchedulingCodec",
     "ShortestPathCodec",
+    "SparseReorderCodec",
     "TSPCodec",
     "UnitCommitmentCodec",
     "VRPCodec",

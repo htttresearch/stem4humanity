@@ -412,6 +412,7 @@ def generate_vrp_manifests(
     output_dir: str = "public/data",
     *,
     best_known_budget_seconds: float | None = None,
+    bound_budget_seconds: float | None = 3.0,
 ) -> None:
     """Write a small train/test manifest spanning every declared family.
 
@@ -421,6 +422,13 @@ def generate_vrp_manifests(
     Leaving ``best_known`` unset is the honest state — a heuristic's own
     incumbent must never be recorded as a reference optimum, or every gap
     reported against it is measured from a moving point.
+
+    Every instance does, however, get a **certified lower bound** attached
+    (:mod:`algofinder.benchmark.vrp_bound`).  Without one a VRP run produces a
+    cost with no scale at all, which is the hole ``docs/problem-class-lineup.md``
+    §7 names as class 1's first remaining task.  The bound is computed here,
+    once, at generation time, so it never competes with solvers for the run
+    budget; pass ``bound_budget_seconds=None`` to skip it.
     """
     del best_known_budget_seconds
     instances: list[Instance] = []
@@ -450,6 +458,12 @@ def generate_vrp_manifests(
                 windowed_fraction=0.5,
                 split="train",
             )
+        )
+    if bound_budget_seconds is not None:
+        from algofinder.benchmark.vrp_bound import annotate as annotate_bounds
+
+        instances = annotate_bounds(
+            instances, budget_seconds=bound_budget_seconds, max_iterations=1500
         )
     save_manifest(instances, f"{output_dir}/vrp_manifests.json")
 

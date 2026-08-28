@@ -34,11 +34,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 MANIFEST_GENERATORS = [
     ("algofinder.instances.bin_packing", "generate_bin_packing_manifests"),
+    ("algofinder.instances.disjunctive", "generate_disjunctive_manifests"),
     ("algofinder.instances.knapsack", "generate_knapsack_manifests"),
     ("algofinder.instances.euclidean_tsp", "generate_tsp_manifests"),
     ("algofinder.instances.general_tsp", "generate_general_tsp_manifests"),
     ("algofinder.instances.parallel_scheduling", "generate_parallel_scheduling_manifests"),
+    ("algofinder.instances.polyarith", "generate_polyarith_manifests"),
     ("algofinder.instances.shortest_path", "generate_shortest_path_manifests"),
+    ("algofinder.instances.sparse_reorder", "generate_sparse_reorder_manifests"),
     ("algofinder.instances.scheduling", "generate_scheduling_manifests"),
     ("algofinder.instances.unit_commitment", "generate_unit_commitment_manifests"),
     ("algofinder.instances.vrp", "generate_vrp_manifests"),

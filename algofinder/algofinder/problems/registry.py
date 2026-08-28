@@ -14,10 +14,17 @@ import numpy as np
 
 from algofinder.problems.base import Instance, Problem, ProblemState
 from algofinder.problems.bin_packing import BinPackingState
+from algofinder.problems.disjunctive import (
+    DisjunctiveState,
+    ParallelDagState,
+    PermutationFlowShopState,
+)
 from algofinder.problems.knapsack import KnapsackState
 from algofinder.problems.parallel_scheduling import ParallelSchedulingState
+from algofinder.problems import polyarith as _polyarith
 from algofinder.problems.scheduling import FlowShopState, JobShopState
 from algofinder.problems.shortest_path import ShortestPathState
+from algofinder.problems.sparse_reorder import SparseReorderState
 from algofinder.problems.tsp import (
     EuclideanTravellingSalespersonProblem,
     TravellingSalespersonProblem,
@@ -139,6 +146,95 @@ class VRPProblem(Problem):
                 **common,
             )
         raise ValueError(f"unknown vrp subproblem: {instance.subproblem}")
+
+
+@register_problem
+class PolyArithProblem(Problem):
+    """Class 2 of the problem lineup: polynomial and modular arithmetic.
+
+    The objective is **wall time to a bit-exact answer**, integrated over a size
+    band, not an operation count -- ``docs/problem-class-lineup.md`` §3.2 is
+    explicit that an operation-count objective would optimize the wrong thing
+    ("there is no longer any clear connection between operation counts and FFT
+    speed").  A solution is therefore a *dispatch plan*, and the state owns the
+    kernels, the reference answers and the stopwatch, so a solver can never
+    report its own timing as authoritative.
+    """
+
+    id = "poly-arith"
+    display = "Polynomial & Modular Arithmetic (multiply / NTT / eval / gcd)"
+    subproblems = ("multiply", "ntt", "multipoint-eval", "gcd")
+
+    def build_state(self, instance: Instance) -> ProblemState:
+        if instance.subproblem not in self.subproblems:
+            raise ValueError(f"unknown poly-arith subproblem: {instance.subproblem}")
+        return _polyarith.build_state(instance)
+
+
+@register_problem
+class DisjunctiveSchedulingProblem(Problem):
+    """Class 4 of the problem lineup: one objective, one verifier, three views.
+
+    ``job-shop`` is primary; ``flow-shop`` is the permutation flow shop (close
+    to saturated in the literature, so secondary); ``parallel-dag`` is the old
+    ``parallel-scheduling:general`` folded in.  See
+    ``docs/problem-class-lineup.md`` §3.4.3 and §6.
+    """
+
+    id = "disjunctive"
+    display = "Disjunctive Scheduling (job shop / flow shop / parallel DAG)"
+    subproblems = ("job-shop", "flow-shop", "parallel-dag")
+
+    def build_state(self, instance: Instance) -> ProblemState:
+        data = instance.data
+        subproblem = instance.subproblem
+        if subproblem == "job-shop":
+            return DisjunctiveState(
+                instance.name,
+                int(data["n_jobs"]),
+                int(data["n_machines"]),
+                data["operations"],
+            )
+        if subproblem == "flow-shop":
+            return PermutationFlowShopState(
+                instance.name, data["processing_times"]
+            )
+        if subproblem == "parallel-dag":
+            return ParallelDagState(
+                instance.name,
+                int(data["node_count"]),
+                int(data["machines"]),
+                data["times"],
+                data["predecessors"],
+            )
+        raise ValueError(f"unknown disjunctive subproblem: {subproblem}")
+
+
+@register_problem
+class SparseReorderProblem(Problem):
+    """Class 3 of the problem lineup: fill-reducing sparse matrix reordering.
+
+    ``precondition-solve`` is deliberately absent.  ``docs/problem-class-lineup.md``
+    §3.3 defers it: a residual tolerance is not a proof, and its labelling budget
+    is dominated by the configurations you do not want.
+    """
+
+    id = "sparse-reorder"
+    display = "Sparse Matrix Reordering (fill-reducing)"
+    subproblems = ("fill-reducing",)
+
+    def build_state(self, instance: Instance) -> ProblemState:
+        if instance.subproblem != "fill-reducing":
+            raise ValueError(
+                f"unknown sparse-reorder subproblem: {instance.subproblem}"
+            )
+        data = instance.data
+        return SparseReorderState(
+            instance.name,
+            int(data["n"]),
+            data["indptr"],
+            data["indices"],
+        )
 
 
 @register_problem
