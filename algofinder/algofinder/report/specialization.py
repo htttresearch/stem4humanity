@@ -82,6 +82,19 @@ def paired_delta(
         raise ValueError("paired comparison needs one cost per instance in both arms")
     if baseline.size == 0:
         raise ValueError("no instances to compare")
+    # A percent improvement over a baseline cost of zero is undefined, and
+    # dividing anyway produced a silent nan that survived every downstream
+    # check: ``nan >= minimum_headroom`` is False, so the caller was told
+    # "a human specialist does not credibly beat the general baseline" --
+    # a confident verdict about the data when the truth is a divide by zero.
+    degenerate = np.flatnonzero(~(baseline > 0.0))
+    if degenerate.size:
+        raise ValueError(
+            f"{label}: baseline cost is not positive on instance index(es) "
+            f"{degenerate[:8].tolist()}"
+            f"{' ...' if degenerate.size > 8 else ''}; a paired percent "
+            "improvement over a zero or negative baseline is undefined"
+        )
     per_instance = 100.0 * (baseline - candidate) / baseline
 
     rng = np.random.default_rng(seed)
@@ -188,15 +201,35 @@ def specialization_recovery(
     usable = (
         headroom.mean_percent >= minimum_headroom and headroom.ci_low > 0.0
     )
+    recovery_resamples_kept = None
     if usable and found_delta is not None:
         recovery = found_delta.mean_percent / headroom.mean_percent
         rng = np.random.default_rng(seed + 1)
         numerator = 100.0 * (general - np.asarray(found_costs, dtype=float)) / general
         denominator = 100.0 * (general - specialist) / general
         draws = rng.integers(0, general.size, size=(bootstrap, general.size))
-        ratios = numerator[draws].mean(axis=1) / denominator[draws].mean(axis=1)
+        numerator_means = numerator[draws].mean(axis=1)
+        denominator_means = denominator[draws].mean(axis=1)
+        # The ``usable`` gate above protects only the point estimate: each
+        # bootstrap resample gets its *own* denominator, and a resample whose
+        # headroom nearly vanishes (or goes negative, flipping the sign)
+        # yields an arbitrarily large finite ratio that the old
+        # ``isfinite`` filter happily kept.  That is exactly the noise
+        # amplification this module's contract says it refuses, so a
+        # resample has to clear the same credible-headroom threshold the
+        # point estimate does.
+        keep = (
+            np.isfinite(numerator_means)
+            & np.isfinite(denominator_means)
+            & (denominator_means >= minimum_headroom)
+        )
+        ratios = numerator_means[keep] / denominator_means[keep]
         ratios = ratios[np.isfinite(ratios)]
-        if ratios.size:
+        recovery_resamples_kept = int(ratios.size)
+        # Refusing the interval outright when most resamples were discarded
+        # keeps the stated coverage honest: quantiles of a heavily filtered
+        # sample are not a 95% interval over the original resampling.
+        if recovery_resamples_kept >= max(1, bootstrap // 2):
             tail = (1.0 - confidence) / 2.0
             low, high = np.quantile(ratios, [tail, 1.0 - tail])
             recovery_ci = (float(low), float(high))
@@ -225,6 +258,8 @@ def specialization_recovery(
         verdict=verdict,
         metadata={
             "minimum_credible_headroom_percent": minimum_headroom,
+            "recovery_ci_resamples": bootstrap if recovery is not None else None,
+            "recovery_ci_resamples_kept": recovery_resamples_kept,
             "specialist": headroom.to_mapping(),
             "found": found_delta.to_mapping() if found_delta else None,
         },

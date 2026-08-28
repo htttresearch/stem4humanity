@@ -19,7 +19,8 @@ from algofinder.features import FEATURE_SETS, instance_id
 from algofinder.features.storage import read_feature_set
 from algofinder.harness.benchmark import BenchmarkRun
 from algofinder.harness.leaderboard import summarize
-from algofinder.problems.base import Instance
+from algofinder.problems.base import Instance, Problem
+from algofinder.problems.registry import get_problem
 
 
 def _flatten(values: dict[str, Any], prefix: str = "") -> dict[str, float]:
@@ -32,6 +33,33 @@ def _flatten(values: dict[str, Any], prefix: str = "") -> dict[str, float]:
         elif isinstance(value, (int, float)) and not isinstance(value, bool):
             flat[name] = float(value)
     return flat
+
+
+class _MinimizingFallback(Problem):
+    """Stand-in for a run whose problem id is not in the registry."""
+
+    id = "_unknown"
+    minimize = True
+
+    def build_state(self, instance: Instance) -> Any:  # pragma: no cover
+        raise NotImplementedError
+
+
+_FALLBACK_PROBLEM = _MinimizingFallback()
+
+
+def _problem_for(problem_id: str) -> Problem:
+    """The registered problem, or a minimizing stand-in for an unknown id.
+
+    Every direction decision in this module goes through here rather than
+    assuming ``min``: knapsack (and any future maximization problem) reports
+    a *higher* objective as better, so picking the virtual best with ``min``
+    silently crowns the worst solver and gives it every win.
+    """
+    try:
+        return get_problem(problem_id)
+    except ValueError:
+        return _FALLBACK_PROBLEM
 
 
 def portfolio(
@@ -47,18 +75,31 @@ def portfolio(
     for run in ok:
         per_instance[run.instance].append(run)
 
+    # The virtual best is the *best* cost on an instance, which is the minimum
+    # only for a minimization problem.  All cells for one instance share the
+    # same problem, so the direction is read off the first of them.
+    problem_by_instance: dict[str, Problem] = {
+        instance: _problem_for(cells[0].problem)
+        for instance, cells in per_instance.items()
+    }
     virtual_best: dict[str, float] = {}
     for instance, cells in per_instance.items():
-        virtual_best[instance] = min(float(cell.cost) for cell in cells)
+        costs = [float(cell.cost) for cell in cells]
+        virtual_best[instance] = (
+            min(costs) if problem_by_instance[instance].minimize else max(costs)
+        )
 
     wins: dict[str, set[str]] = defaultdict(set)
     regret_by_solver: dict[str, list[float]] = defaultdict(list)
     gap_by_split: dict[str, list[float]] = defaultdict(list)
     for instance, cells in sorted(per_instance.items()):
         best = virtual_best[instance]
+        problem = problem_by_instance[instance]
         for cell in cells:
             cost = float(cell.cost)
-            gap = (cost - best) / best * 100.0 if best != 0.0 else (0.0 if cost == 0.0 else float("inf"))
+            # ``Problem.gap_percent`` normalizes direction: zero is best and
+            # positive is worse for both minimization and maximization.
+            gap = problem.gap_percent(cost, best)
             regret_by_solver[cell.solver].append(gap)
             gap_by_split[cell.split or "test"].append(gap)
             if gap <= 0.0:

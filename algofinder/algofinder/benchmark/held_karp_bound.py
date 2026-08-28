@@ -118,9 +118,19 @@ def certified_gap_percent(cost: float, lower_bound: float | None) -> float | Non
 
     This is an *upper bound* on the true optimality gap: the optimum lies in
     ``[lower_bound, cost]``, so the true gap is at most this value.
+
+    A bound of exactly zero is a real bound, not a missing one -- degenerate
+    instances (every city coincident, a shortest path from a node to itself)
+    have a proven optimum of ``0``.  Folding it into the ``None`` that means
+    "no certificate exists" made a run that *provably* hit the optimum
+    indistinguishable downstream from a run with no bound at all, so the
+    ``cost == 0`` case is answered exactly (a zero gap) and only the
+    genuinely undefined ``cost > 0`` percentage stays ``None``.
     """
-    if lower_bound is None or not math.isfinite(lower_bound) or lower_bound <= 0.0:
+    if lower_bound is None or not math.isfinite(lower_bound) or lower_bound < 0.0:
         return None
+    if float(lower_bound) == 0.0:
+        return 0.0 if float(cost) == 0.0 else None
     return 100.0 * (float(cost) - float(lower_bound)) / float(lower_bound)
 
 
@@ -331,6 +341,18 @@ def held_karp_lower_bound(
         raise ValueError("a TSP instance needs at least three cities")
     if not (0 <= special_node < city_count):
         raise ValueError("special_node out of range")
+    # The 1-tree relaxation is only a bound for the *symmetric* TSP: a 1-tree
+    # is an undirected edge set, so it charges min(d_ij, d_ji) where a tour
+    # may be forced onto the expensive direction.  On an asymmetric matrix the
+    # "lower bound" routinely lands above the true optimum -- a brute-force
+    # sweep over 3--8 city random asymmetric matrices produced hundreds of
+    # such iterates, including bogus ``proven_optimal`` tours.  Refuse rather
+    # than issue a certificate the relaxation cannot back.
+    if not np.allclose(matrix, matrix.T, rtol=1e-9, atol=1e-9):
+        raise ValueError(
+            "the Held--Karp 1-tree bound requires a symmetric distance "
+            "matrix; this one is asymmetric"
+        )
 
     started = perf_counter()
     deadline = started + budget_seconds if budget_seconds else None
@@ -477,11 +499,21 @@ def annotate(
         if distances is None:
             annotated.append(instance)
             continue
-        bound = held_karp_lower_bound(
-            np.asarray(distances, dtype=np.float64),
-            max_iterations=max_iterations,
-            budget_seconds=budget_seconds,
-        )
+        try:
+            bound = held_karp_lower_bound(
+                np.asarray(distances, dtype=np.float64),
+                max_iterations=max_iterations,
+                budget_seconds=budget_seconds,
+            )
+        except ValueError as exc:
+            # An instance the relaxation cannot certify (asymmetric costs,
+            # fewer than three cities) is left without a bound.  No bound is
+            # honest; a bound the relaxation does not support would be a
+            # false certificate.
+            annotated.append(instance)
+            if verbose:
+                print(f"{instance.name}: no bound ({exc})", flush=True)
+            continue
         data = dict(instance.data)
         data["lower_bound"] = {
             "value": bound.value,

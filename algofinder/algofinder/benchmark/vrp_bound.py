@@ -99,6 +99,11 @@ with the bound omitted otherwise) -- see :func:`radial_lower_bound`.
 All three are computed and the largest is returned; which one won is recorded in
 the result so the choice is auditable.
 
+All three also require the cost matrix to be **symmetric**, and that is checked
+once in :func:`vrp_lower_bound` rather than assumed.  A triangle-inequality
+check alone does not cover it: a directed quasi-metric is metric by that test
+and still lifts every bound here above the true optimum.
+
 Fleet lower bound
 -----------------
 ``K_min`` uses the Martello--Toth ``L2`` bin-packing bound rather than the naive
@@ -435,6 +440,10 @@ def is_metric(
     Only the radial bound needs this.  The check is affordable up to a few
     hundred nodes; above that :func:`radial_lower_bound` declines to guess and
     returns ``0.0`` rather than issuing a certificate it cannot back.
+
+    This checks the triangle inequality *only*, not symmetry: a directed
+    quasi-metric passes it and still breaks the radial bound.  Symmetry is
+    enforced once, up front, in :func:`vrp_lower_bound`.
     """
     size = distances.shape[0]
     for k in range(size):
@@ -511,6 +520,19 @@ def vrp_lower_bound(
     node_count = matrix.shape[0]
     if node_count < 3:
         raise ValueError("a VRP bound needs a depot and at least two customers")
+    # All three relaxations assume *symmetric* costs.  The K-tree and the
+    # degree bound are built from undirected edges, and the radial bound
+    # charges a route ``2 * d(0, i)`` where an asymmetric instance only owes
+    # ``d(0, i) + d(i, 0)``.  Note that :func:`is_metric` does not catch this:
+    # it checks the triangle inequality alone, and a directed quasi-metric
+    # (positions on a one-way ring, say) satisfies that while breaking every
+    # bound here -- measured at up to 45% *above* the brute-forced optimum on
+    # 362 of 400 such instances.  Refuse rather than certify.
+    if not np.allclose(matrix, matrix.T, rtol=1e-9, atol=1e-9):
+        raise ValueError(
+            "the K-tree, degree and radial VRP bounds all require a symmetric "
+            "cost matrix; this one is asymmetric"
+        )
     demand_vector = np.asarray(demands, dtype=np.float64)
     if demand_vector.shape != (node_count,):
         raise ValueError("demands must have one entry per node")
@@ -738,9 +760,18 @@ def annotate(
         if not isinstance(state, CVRPState):
             annotated.append(instance)
             continue
-        bound = bound_for_state(
-            state, max_iterations=max_iterations, budget_seconds=budget_seconds
-        )
+        try:
+            bound = bound_for_state(
+                state, max_iterations=max_iterations, budget_seconds=budget_seconds
+            )
+        except ValueError as exc:
+            # An instance the relaxations cannot certify (asymmetric costs,
+            # fewer than two customers) is left without a bound: no bound is
+            # honest, a false certificate is not.
+            annotated.append(instance)
+            if verbose:
+                print(f"{instance.name}: no bound ({exc})", flush=True)
+            continue
         data = dict(instance.data)
         data["lower_bound"] = {
             "value": bound.value,

@@ -26,6 +26,7 @@ from algofinder.features import FEATURE_SETS, instance_id
 from algofinder.features.storage import read_feature_set
 from algofinder.harness.benchmark import BenchmarkRun
 from algofinder.instances.base import load_manifest
+from algofinder.problems.registry import get_problem
 from algofinder.store.canonical import find_instances_manifests
 
 SCENARIO_NAME = "algofinder"
@@ -53,6 +54,26 @@ def _flatten(values: dict[str, Any], prefix: str = "") -> list[tuple[str, float]
     return flat
 
 
+def _minimized_cost(run: BenchmarkRun) -> float:
+    """The run's cost expressed so that *smaller is better*, always.
+
+    ``scenario.txt`` declares a single ``performance_measure =
+    minimized_solution_quality`` for the whole corpus, but the corpus mixes
+    minimization problems with maximization ones (knapsack packs *value*, so
+    a bigger number is a better solver).  Emitting the raw cost made every
+    knapsack row tell an ASlib consumer the opposite of the truth, and an
+    algorithm selector trained on the scenario would pick the worst knapsack
+    solver on purpose.  Negating the maximized objectives keeps the single
+    declared measure honest for every row.
+    """
+    cost = float(run.cost)
+    try:
+        minimize = get_problem(run.problem).minimize
+    except ValueError:
+        minimize = True
+    return cost if minimize else -cost
+
+
 def export_aslib(
     runs: Iterable[BenchmarkRun],
     instances_dir: str | Path,
@@ -74,9 +95,10 @@ def export_aslib(
         name: {solver: None for solver in algorithms} for name in instance_names
     }
     for run in ok:
-        performance[run.instance][run.solver] = float(run.cost)
+        performance[run.instance][run.solver] = _minimized_cost(run)
 
     feature_columns: list[tuple[str, str]] = []
+    seen_columns: set[str] = set()
     feature_values: dict[str, dict[str, float | None]] = {
         name: {} for name in instance_names
     }
@@ -90,7 +112,14 @@ def export_aslib(
                 continue
             for key, value in _flatten(record.get("values", {}), f"{feature_set.id}."):
                 column = f"f_{key}"
-                feature_columns.append((column, "NUMERIC"))
+                # One ARFF attribute per distinct feature, not one per record:
+                # appending unconditionally declared the same attribute once
+                # for every instance, producing a file with duplicate
+                # ``@attribute`` names (which ARFF parsers reject) and a
+                # ``number_of_features`` inflated by the record count.
+                if column not in seen_columns:
+                    seen_columns.add(column)
+                    feature_columns.append((column, "NUMERIC"))
                 feature_values[name][column] = value
     column_names = [name for name, _ in feature_columns]
 
@@ -157,6 +186,8 @@ def export_aslib(
     (output / "description.txt").write_text(
         "algofinder benchmark corpus: instance features (tier-0 params@1, "
         "tier-1 etsp-geometry@1) and minimized solution cost per algorithm. "
+        "Objectives that the problem maximizes (knapsack) are emitted negated, "
+        "so smaller is better in every column of algorithm_runs.arff. "
         "Folds are split-derived (0=train, 1=test) and never mix splits.\n",
         encoding="utf-8",
     )

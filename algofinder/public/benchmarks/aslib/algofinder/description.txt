@@ -1,1 +1,1 @@
-algofinder benchmark corpus: instance features (tier-0 params@1, tier-1 etsp-geometry@1) and minimized solution cost per algorithm. Folds are split-derived (0=train, 1=test) and never mix splits.
+algofinder benchmark corpus: instance features (tier-0 params@1, tier-1 etsp-geometry@1) and minimized solution cost per algorithm. Objectives that the problem maximizes (knapsack) are emitted negated, so smaller is better in every column of algorithm_runs.arff. Folds are split-derived (0=train, 1=test) and never mix splits.
