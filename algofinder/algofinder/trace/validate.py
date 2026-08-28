@@ -4,6 +4,20 @@ Checks that a run directory contains a strict-JSON invocation, a
 readable event stream with contiguous sequence numbers and a valid
 state-reference chain, and an authoritative outcome. Used by tests and
 as a post-hoc audit tool; the parent outcome remains authoritative.
+
+Beyond structure it checks the two claims that make a trace usable as
+evidence rather than as decoration:
+
+**Sampling accounting balances.** For every event name, the policy
+report's ``seen`` must equal what it says it emitted, digested, counted,
+and suppressed. If those disagree, events went missing without anyone
+recording that they did, and the trace cannot be trusted to say what did
+not happen.
+
+**Completeness is not overclaimed.** A summary may not report
+``complete`` while also reporting a reduced event, an achieved profile
+below the requested one, or a recorder error. This is the check that
+keeps a sampled run out of a corpus labelled full-coverage.
 """
 
 from __future__ import annotations
@@ -86,6 +100,13 @@ def validate_run(run_dir: Path) -> dict[str, Any]:
     if not isinstance(outcome, dict) or "status" not in outcome:
         raise TraceValidationError("outcome.json is malformed")
 
+    summary = outcome.get("trace") or {}
+    sampling = summary.get("sampling") or {}
+    if sampling:
+        check_sampling(sampling)
+    if summary:
+        check_completeness(summary, sampling)
+
     return {
         "run_id": invocation["run_id"],
         "valid": True,
@@ -93,11 +114,100 @@ def validate_run(run_dir: Path) -> dict[str, Any]:
         "event_count": len(events),
         "last_seq": events[-1]["seq"] if events else -1,
         "status": outcome["status"],
-        "trace_complete": bool(
-            outcome.get("trace") and outcome["trace"].get("complete")
-        ),
+        "trace_complete": bool(summary.get("complete")),
+        "achieved_profile": summary.get("achieved_profile"),
+        "reduced_events": int(sampling.get("reduced_events", 0)) if sampling else 0,
         "state_refs": len(known_refs),
     }
 
 
-__all__ = ["TraceValidationError", "read_events", "validate_run"]
+def check_sampling(sampling: dict[str, Any]) -> None:
+    """Every event the policy saw must be accounted for exactly once."""
+    for name, counts in (sampling.get("by_name") or {}).items():
+        if not isinstance(counts, dict):
+            raise TraceValidationError(f"malformed counter for {name!r}")
+        accounted = (
+            int(counts.get("emitted", 0))
+            + int(counts.get("digested", 0))
+            + int(counts.get("counted", 0))
+            + int(counts.get("suppressed", 0))
+        )
+        seen = int(counts.get("seen", 0))
+        if accounted != seen:
+            raise TraceValidationError(
+                f"sampling accounting for {name!r} does not balance: "
+                f"saw {seen}, accounted for {accounted}"
+            )
+    totals = sampling.get("totals") or {}
+    reduced = (
+        int(totals.get("digested", 0))
+        + int(totals.get("counted", 0))
+        + int(totals.get("suppressed", 0))
+    )
+    if sampling.get("lossless") and reduced:
+        raise TraceValidationError(
+            f"policy reports lossless but reduced {reduced} events"
+        )
+
+
+def check_completeness(summary: dict[str, Any], sampling: dict[str, Any]) -> None:
+    """A trace may not claim completeness it did not achieve."""
+    if not summary.get("complete"):
+        return
+    if summary.get("error"):
+        raise TraceValidationError(
+            f"trace claims complete but recorded an error: {summary['error']}"
+        )
+    requested = summary.get("requested_profile")
+    achieved = summary.get("achieved_profile")
+    if requested and achieved and requested != achieved:
+        raise TraceValidationError(
+            f"trace claims complete but achieved {achieved} for requested {requested}"
+        )
+    if sampling and int(sampling.get("reduced_events", 0)) > 0:
+        raise TraceValidationError(
+            "trace claims complete but the capture policy reduced "
+            f"{sampling['reduced_events']} events"
+        )
+
+
+def validate_session(session_dir: Path) -> dict[str, Any]:
+    """Validate every run in a session; collect failures rather than raise.
+
+    A session-wide audit should report all the broken runs, not stop at
+    the first, so the result carries per-run problems and the counts a
+    caller needs to decide whether the session is usable.
+    """
+    session_dir = Path(session_dir)
+    runs_dir = session_dir / "runs"
+    results: list[dict[str, Any]] = []
+    problems: list[dict[str, str]] = []
+    if runs_dir.is_dir():
+        for run_dir in sorted(runs_dir.iterdir()):
+            if not run_dir.is_dir():
+                continue
+            try:
+                results.append(validate_run(run_dir))
+            except TraceValidationError as exc:
+                problems.append({"run": run_dir.name, "error": str(exc)})
+    return {
+        "session_id": session_dir.name,
+        "runs": len(results) + len(problems),
+        "valid": len(results),
+        "invalid": len(problems),
+        "partial": sum(1 for item in results if item["partial"]),
+        "complete_traces": sum(1 for item in results if item["trace_complete"]),
+        "sampled_traces": sum(1 for item in results if item["reduced_events"]),
+        "problems": problems,
+        "ok": not problems,
+    }
+
+
+__all__ = [
+    "TraceValidationError",
+    "check_completeness",
+    "check_sampling",
+    "read_events",
+    "validate_run",
+    "validate_session",
+]

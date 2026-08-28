@@ -26,7 +26,13 @@ from pathlib import Path
 from typing import Any
 
 from algofinder.trace.artifacts import ArtifactStore
-from algofinder.trace.model import Invocation, TraceConfig, TraceSummary
+from algofinder.trace.model import (
+    Invocation,
+    TraceConfig,
+    TraceSummary,
+    autotrace_default,
+    policy_default,
+)
 from algofinder.trace.serialize import strict_dumps
 
 SESSIONS_ROOT = Path(__file__).resolve().parents[2] / "private" / "sessions"
@@ -72,11 +78,24 @@ class DevSession:
         byte_limit: int | None = None,
         fail_on_limit: bool = True,
         label: str = "session",
+        policy: dict[str, Any] | None = None,
+        autotrace: bool | None = None,
+        autotrace_stride: int = 1,
     ) -> None:
         self.profile = profile
         self.event_limit = event_limit
         self.byte_limit = byte_limit
         self.fail_on_limit = fail_on_limit
+        #: Capture policy, as a mapping so it survives the fork to the
+        #: worker; ``None`` means the profile's default policy.
+        self.policy = policy if policy is not None else policy_default()
+        #: Mechanical capture for solvers that declare no contract.
+        #: Defaults from the environment so it can be switched on for one
+        #: session without touching shared runtime configuration.
+        self.autotrace = (
+            autotrace_default() if autotrace is None else bool(autotrace)
+        )
+        self.autotrace_stride = autotrace_stride
         base = Path(root) if root is not None else SESSIONS_ROOT
         base.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -99,6 +118,9 @@ class DevSession:
             "event_limit": self.event_limit,
             "byte_limit": self.byte_limit,
             "fail_on_limit": self.fail_on_limit,
+            "policy": self.policy,
+            "autotrace": self.autotrace,
+            "autotrace_stride": self.autotrace_stride,
             "code": _code_identity(),
             "runtime": _runtime_identity(),
         }
@@ -117,6 +139,9 @@ class DevSession:
             event_limit=self.event_limit,
             byte_limit=self.byte_limit,
             fail_on_limit=self.fail_on_limit,
+            policy=self.policy,
+            autotrace=self.autotrace,
+            autotrace_stride=self.autotrace_stride,
         )
 
     def start_run(

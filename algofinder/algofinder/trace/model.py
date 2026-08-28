@@ -7,6 +7,7 @@ JSON-safe.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -30,6 +31,17 @@ class TraceConfig:
     byte_limit: int | None = None
     artifact_threshold: int = 4096
     fail_on_limit: bool = True
+    #: Capture policy as a mapping (picklable across the fork boundary;
+    #: the worker rebuilds a live ``CapturePolicy`` from it). ``None``
+    #: means "the default policy for this profile".
+    policy: dict[str, Any] | None = None
+    #: Mechanically instrument solvers that declare no trace contract.
+    #: See :mod:`algofinder.trace.auto`; honest but non-semantic.
+    autotrace: bool = False
+    #: Sampling stride for mechanical instrumentation (1 = every call).
+    autotrace_stride: int = 1
+    #: Capture local variables at mechanical call boundaries.
+    autotrace_locals: bool = True
 
     @property
     def full(self) -> bool:
@@ -38,6 +50,49 @@ class TraceConfig:
     @property
     def decisions(self) -> bool:
         return self.profile in ("full", "decisions")
+
+    def capture_policy(self) -> Any:
+        """Build the live :class:`CapturePolicy` for this configuration."""
+        from algofinder.trace.policy import CapturePolicy, for_profile
+
+        if self.policy is None:
+            return for_profile(self.profile)
+        return CapturePolicy.from_mapping(self.policy)
+
+
+def policy_default() -> dict[str, Any] | None:
+    """Environment override for the capture policy, as a mapping.
+
+    ``ALGOFINDER_TRACE_POLICY`` accepts a preset name or inline JSON, so
+    an operator can bound a runaway session's volume without editing the
+    shared configuration or the runner.
+    """
+    raw = os.environ.get("ALGOFINDER_TRACE_POLICY", "").strip()
+    if not raw:
+        return None
+    if raw.startswith("{"):
+        import json
+
+        try:
+            value = json.loads(raw)
+        except ValueError:
+            return None
+        return value if isinstance(value, dict) else None
+    return {"name": raw}
+
+
+def autotrace_default() -> bool:
+    """Environment default for mechanical instrumentation.
+
+    Kept out of ``config.py`` so the capture layer can be switched on for
+    one session without editing shared runtime configuration.
+    """
+    return os.environ.get("ALGOFINDER_TRACE_AUTO", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
 
 
 @dataclass
@@ -79,6 +134,13 @@ class TraceSummary:
     opaque_components: list[str] = field(default_factory=list)
     termination: str = ""
     error: str | None = None
+    #: Capture-policy accounting: what was reduced, and by which rule.
+    #: A trace with a non-empty reduction is never reported lossless.
+    sampling: dict[str, Any] | None = None
+    #: Observer cost: nanoseconds this run spent serializing and writing.
+    overhead_ns: int = 0
+    #: Bytes of prompt/response/state bodies deduplicated into artifacts.
+    artifact_bytes: int = 0
 
     def to_mapping(self) -> dict[str, Any]:
         return {
@@ -93,11 +155,16 @@ class TraceSummary:
             "opaque_components": self.opaque_components,
             "termination": self.termination,
             "error": self.error,
+            "sampling": self.sampling,
+            "overhead_ns": self.overhead_ns,
+            "artifact_bytes": self.artifact_bytes,
         }
 
 
 __all__ = [
     "CoverageScope",
+    "autotrace_default",
+    "policy_default",
     "Invocation",
     "Status",
     "TraceConfig",

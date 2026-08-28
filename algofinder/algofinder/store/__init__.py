@@ -10,6 +10,12 @@ Three-tier discipline:
 3. ``indexer``/``queries`` — the query layer: a gitignored DuckDB file
    holding *views* over the canonical files plus regenerable Parquet
    caches. The DB never owns data; it references canonical bytes.
+
+``traces`` and ``trajectory`` extend tier 3 to the event streams under
+``private/sessions`` and the campaign ledgers under ``private/campaigns``:
+``traces`` projects them into a queryable ``trace`` schema, and
+``trajectory`` exports episodes as a versioned, digest-verified dataset.
+Both are derived caches; the JSONL and the ledger remain the record.
 """
 
 from algofinder.store.canonical import (
@@ -57,8 +63,41 @@ __all__ = [
     "sha256_file",
     "write_kind",
     "discovery_report",
+    "export_trajectories",
+    "ingest_traces",
+    "trace_overview",
+    "trace_query",
+    "verify_trajectories",
     "ingest_warehouse",
     "warehouse_overview",
     "reproject_warehouse",
     "verify_warehouse",
 ]
+
+
+# The trace index and the trajectory export are resolved lazily. Both are
+# runnable as ``python -m algofinder.store.traces`` / ``...trajectory``,
+# and importing them here eagerly would leave the module in
+# ``sys.modules`` before ``runpy`` executes it, which emits a
+# RuntimeWarning about unpredictable behaviour on every CLI invocation.
+_LAZY = {
+    "ingest_traces": ("algofinder.store.traces", "ingest"),
+    "trace_overview": ("algofinder.store.traces", "overview"),
+    "trace_query": ("algofinder.store.traces", "query"),
+    "export_trajectories": ("algofinder.store.trajectory", "export"),
+    "verify_trajectories": ("algofinder.store.trajectory", "verify"),
+}
+
+
+def __getattr__(name: str):
+    target = _LAZY.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module = __import__(target[0], fromlist=[target[1]])
+    value = getattr(module, target[1])
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(_LAZY))
