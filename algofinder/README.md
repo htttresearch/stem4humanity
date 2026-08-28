@@ -10,6 +10,19 @@ Part of stem4humanity step 0.0.1: a running environment that generates
 instances, trains per-problem ML solvers, benchmarks every solver, and
 reports results.
 
+## What this is for
+
+The leaderboard below is infrastructure, not the goal. AlgoFinder's actual
+target is **distributional specialization**: automatically producing a solver
+that beats the general baseline on *one declared deployment distribution* —
+one city's delivery routes, not Euclidean TSP in general. Beating a general
+benchmark is explicitly not the aim; a win on a single distribution is a win.
+
+Read [`docs/thesis-distributional-specialization.md`](docs/thesis-distributional-specialization.md)
+before the agent docs. It explains why overfitting to a deployment
+distribution is the product rather than the bug, why the models used here are
+deliberately small, and which kind of overfitting is still fatal.
+
 ## Problems
 
 | Problem | Variants | Instances |
