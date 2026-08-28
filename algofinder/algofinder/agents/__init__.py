@@ -9,6 +9,7 @@ from .learning.recorder import EpisodeRecorder
 from .ollama_model import OllamaModelConfig, OllamaResearchModel
 from .quality_diversity import QualityDiversitySearch
 from .research import AIDETreeResearchAgent, QualityDiversityResearchAgent
+from .screening import ScreenedResearchAgent, ScreeningConfig, TemplateProposalScreen
 from .tsp_hir import HIREdit, TspGenome
 
 __all__ = [
@@ -32,5 +33,8 @@ __all__ = [
     "QualityDiversitySearch",
     "LearningRun",
     "ResearchAttempt",
+    "ScreenedResearchAgent",
+    "ScreeningConfig",
+    "TemplateProposalScreen",
     "TspGenome",
 ]

@@ -75,6 +75,35 @@ class EvolutionaryHIRModel:
             confidence=0.5,
         )
 
+    def propose_pool(
+        self,
+        context: ResearchContext,
+        directive: SearchDirective,
+        *,
+        count: int,
+    ) -> tuple[CandidateProposal, ...]:
+        """Draw several independent variations of the same evaluator-selected parent.
+
+        The matched control must sample at the same width as the model arm, or a
+        screened-pool comparison measures sampling budget rather than the value
+        of model guidance.  Duplicates are dropped so the pool width is a count
+        of distinct typed edits, exactly as it is on the model side.
+        """
+        if count < 1:
+            raise ValueError("pool count must be positive")
+        proposals: list[CandidateProposal] = []
+        seen: set[str] = set()
+        for _ in range(count * 4):
+            if len(proposals) >= count:
+                break
+            proposal = self.propose(context, directive)
+            identity = proposal.template_values.get("edit_json", "")
+            if identity in seen:
+                continue
+            seen.add(identity)
+            proposals.append(proposal)
+        return tuple(proposals)
+
     def analyze(
         self,
         context: ResearchContext,

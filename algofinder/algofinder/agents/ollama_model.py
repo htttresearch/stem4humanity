@@ -94,6 +94,43 @@ _TSP_HIR_EDIT_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+# Property order is load-bearing for a structured-output schema: the model
+# emits keys in the order the schema declares them.  Tam et al. 2024 traced
+# most of the measured "JSON hurts reasoning" effect to schemas that put the
+# answer before the rationale, and JSONSchemaBench (2501.10868) found that a
+# reasoning-first schema makes constrained decoding *beat* unconstrained at 8B.
+# The pooled item therefore states its hypothesis before it commits to an edit.
+# The single-edit schema above keeps its historical order so that campaigns
+# already pinned to it do not change behavior silently.
+_TSP_HIR_POOL_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "hypothesis": {"type": "string", "minLength": 1, "maxLength": 600},
+        "operator": {
+            "type": "string",
+            "enum": ["replace_component", "set_parameter", "replace_expression"],
+        },
+        "target": {"type": "string", "maxLength": 80},
+        "value": {"type": "object"},
+    },
+    "required": ["hypothesis", "operator", "target", "value"],
+    "additionalProperties": False,
+}
+
+_TSP_HIR_EDIT_POOL_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "edits": {
+            "type": "array",
+            "items": _TSP_HIR_POOL_ITEM_SCHEMA,
+            "minItems": 2,
+            "maxItems": 8,
+        },
+    },
+    "required": ["edits"],
+    "additionalProperties": False,
+}
+
 _ANALYSIS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -347,6 +384,27 @@ class OllamaResearchModel:
         mapping: dict[str, Any],
         directive: SearchDirective,
     ) -> CandidateProposal:
+        pool = self._formula_pool(mapping, directive, limit=1)
+        if not pool:
+            raise ResearchError(
+                "formula pool contained no valid behaviorally novel expression"
+            )
+        return _formula_proposal(pool[0])
+
+    def _formula_pool(
+        self,
+        mapping: dict[str, Any],
+        directive: SearchDirective,
+        *,
+        limit: int,
+    ) -> list[str]:
+        """Return validated, mutually distinct expressions in model-emitted order.
+
+        The order is a sampling order, not a ranking.  A small model is a poor
+        judge of its own proposals, so callers that can afford several
+        measurements should evaluate the whole pool and let the authority rank
+        it; only the single-proposal path keeps the first survivor.
+        """
         repair = mapping.get("prior_validation_failure")
         previous = (
             repair.get("previous_template_values", {}).get("priority_expression")
@@ -357,6 +415,14 @@ class OllamaResearchModel:
             "\nPrevious rejected expression: " + json.dumps(previous)
             + ". Return a corrected expression, not source code."
             if isinstance(previous, str) else ""
+        )
+        screen_errors = (
+            repair.get("errors") if isinstance(repair, dict) and isinstance(repair.get("errors"), list) else None
+        )
+        screen_note = (
+            "\nThe previous proposals were rejected before evaluation for these exact reasons; "
+            "do not repeat them: " + json.dumps(screen_errors[:8], ensure_ascii=False)
+            if screen_errors else ""
         )
         existing_expressions = sorted({
             str(state["priority_expression"])
@@ -438,6 +504,7 @@ class OllamaResearchModel:
             f"Research focus: {directive.focus}"
             + warm_start_note
             + repair_note
+            + screen_note
             + novelty_note
             + "\n\nEvaluator-authored research evidence (JSON):\n"
             + json.dumps(evidence, ensure_ascii=False, sort_keys=True)
@@ -449,65 +516,58 @@ class OllamaResearchModel:
             max_tokens=self.config.proposal_tokens,
             purpose="model:formula-proposal",
         )
-        try:
-            raw_pool = data["priority_expressions"]
-            if not isinstance(raw_pool, list):
-                raise TypeError("priority_expressions must be a list")
-            selected_expression: str | None = None
-            seen_pool_behaviors: set[str] = set()
-            for raw_expression in raw_pool:
-                try:
-                    repaired = _repair_formula_aliases(str(raw_expression))
-                    checked = validate_values(
-                        TSP_EDGE_FORMULA_TEMPLATE.template_id,
-                        {"priority_expression": repaired},
-                    )["priority_expression"]
-                    behavior = normalize_formula(checked).probe_behavior_digest
-                except (TypeError, ValueError, TemplateError, NormalizationError):
-                    # A ranked pool is useful only if one malformed suggestion
-                    # cannot discard its valid siblings.
-                    continue
-                if behavior in existing_behaviors or behavior in seen_pool_behaviors:
-                    continue
-                seen_pool_behaviors.add(behavior)
-                selected_expression = checked
+        # The formula schema already asks for six to eight expressions, so its
+        # configured budget is a pool budget and does not scale with ``limit``.
+        raw_pool = data.get("priority_expressions")
+        if not isinstance(raw_pool, list):
+            raise ResearchError("invalid structured Ollama formula proposal: priority_expressions must be a list")
+        selected: list[str] = []
+        seen_pool_behaviors: set[str] = set()
+        for raw_expression in raw_pool:
+            if len(selected) >= limit:
                 break
-            if selected_expression is None:
-                raise ResearchError(
-                    "formula pool contained no valid behaviorally novel expression"
-                )
-            return CandidateProposal(
-                mechanism=f"candidate-edge priority: {selected_expression}",
-                affected_strata=("tsp:euclidean", "tsp:clustered"),
-                predicted_tradeoffs="alters candidate-edge ordering while retaining the fixed construction and local-search budget",
-                falsification_test="paired public benchmark against the distance-ranked control",
-                expected_result="an evaluator-verified feasible TSP tour",
-                template_values={"priority_expression": selected_expression},
-                descriptors={"algorithm_family": "candidate-edge-formula", "runtime_class": "fixed-2opt"},
-                confidence=0.5,
-            )
-        except (KeyError, TypeError, ValueError, TemplateError, NormalizationError) as exc:
-            raise ResearchError(f"invalid structured Ollama formula proposal: {exc}") from exc
+            try:
+                repaired = _repair_formula_aliases(str(raw_expression))
+                checked = validate_values(
+                    TSP_EDGE_FORMULA_TEMPLATE.template_id,
+                    {"priority_expression": repaired},
+                )["priority_expression"]
+                behavior = normalize_formula(checked).probe_behavior_digest
+            except (TypeError, ValueError, TemplateError, NormalizationError):
+                # A ranked pool is useful only if one malformed suggestion
+                # cannot discard its valid siblings.
+                continue
+            if behavior in existing_behaviors or behavior in seen_pool_behaviors:
+                continue
+            seen_pool_behaviors.add(behavior)
+            selected.append(checked)
+        return selected
 
     def _propose_tsp_hir(
         self,
         mapping: dict[str, Any],
         directive: SearchDirective,
     ) -> CandidateProposal:
-        repair = mapping.get("prior_validation_failure")
-        previous = (
-            repair.get("previous_template_values", {}).get("edit_json")
-            if isinstance(repair, dict) and isinstance(repair.get("previous_template_values"), dict)
-            else None
-        )
-        repair_note = (
-            "\nThe prior edit was rejected. Return one corrected typed edit, not Python: "
-            + str(previous)[:1_500]
-            if isinstance(previous, str) else ""
-        )
-        evidence = _template_research_evidence(mapping, directive)
-        prompt = (
-            "Propose exactly one typed edit to a trusted Euclidean-TSP heuristic genome. "
+        pool = self._hir_pool(mapping, directive, limit=1)
+        if not pool:
+            raise ResearchError("invalid structured Ollama HIR edit: no parsable edit was returned")
+        return _hir_proposal(pool[0])
+
+    def _pool_tokens(self, limit: int) -> int:
+        """Scale the completion budget with the pool width, within the context.
+
+        A truncated pool silently loses its later members, which would bias the
+        pool toward whatever the model emitted first -- exactly the ordering
+        dependence pooled sampling exists to remove.
+        """
+        if limit <= 1:
+            return self.config.proposal_tokens
+        ceiling = max(self.config.proposal_tokens, self.config.context_tokens // 2)
+        return min(self.config.proposal_tokens * limit, ceiling)
+
+    def _hir_rules(self) -> str:
+        """The typed-edit contract shared by the single and pooled prompts."""
+        return (
             "Return no source code. `replace_component` targets one of constructor, "
             "edge_generator, move_schedule, acceptance, diversification, adaptation; "
             "its value is a partial object merged into that component. `set_parameter` "
@@ -526,40 +586,116 @@ class OllamaResearchModel:
             "causally and do not repeat its current value. For recombine, copy one "
             "useful component or parameter from the second parent into the first. "
             "Use public evaluator outcomes and stratum summaries when present; never "
-            "invent a missing score.\n\n"
-            f"Assigned operator: {directive.operator}\n"
-            f"Selection rationale: {directive.rationale}\n"
-            f"Research focus: {directive.focus}"
+            "invent a missing score."
+        )
+
+    def _hir_pool(
+        self,
+        mapping: dict[str, Any],
+        directive: SearchDirective,
+        *,
+        limit: int,
+    ) -> list[HIREdit]:
+        """Draw ``limit`` typed HIR edits, using one pooled call when limit > 1.
+
+        Emission order is a sampling order.  Nothing here scores an edit; the
+        caller screens the pool statically and the authority ranks whatever
+        survives.
+        """
+        repair = mapping.get("prior_validation_failure")
+        previous = (
+            repair.get("previous_template_values", {}).get("edit_json")
+            if isinstance(repair, dict) and isinstance(repair.get("previous_template_values"), dict)
+            else None
+        )
+        repair_note = (
+            "\nThe prior edit was rejected. Return one corrected typed edit, not Python: "
+            + str(previous)[:1_500]
+            if isinstance(previous, str) else ""
+        )
+        screen_errors = (
+            repair.get("errors") if isinstance(repair, dict) and isinstance(repair.get("errors"), list) else None
+        )
+        screen_note = (
+            "\nThe previous edits were rejected before evaluation for these exact reasons; "
+            "do not repeat them: " + json.dumps(screen_errors[:8], ensure_ascii=False)
+            if screen_errors else ""
+        )
+        evidence = _template_research_evidence(mapping, directive)
+        if limit <= 1:
+            head = "Propose exactly one typed edit to a trusted Euclidean-TSP heuristic genome. "
+            schema = _TSP_HIR_EDIT_SCHEMA
+            purpose = "model:hir-edit"
+        else:
+            head = (
+                f"Propose {limit} different typed edits to a trusted Euclidean-TSP heuristic genome, "
+                "as a JSON array under `edits`. Every edit is applied independently to the same parent "
+                "genome, so the edits must target different components or clearly different values; "
+                "near-duplicates are wasted. "
+            )
+            schema = _TSP_HIR_EDIT_POOL_SCHEMA
+            purpose = "model:hir-edit-pool"
+        prompt = (
+            head
+            + self._hir_rules()
+            + "\n\n"
+            + f"Assigned operator: {directive.operator}\n"
+            + f"Selection rationale: {directive.rationale}\n"
+            + f"Research focus: {directive.focus}"
             + repair_note
+            + screen_note
             + "\n\nEvaluator-authored research evidence (JSON):\n"
             + json.dumps(evidence, ensure_ascii=False, sort_keys=True)
         )
         data = self._chat(
             system=TEMPLATE_METHOD_PROMPT,
             user=prompt,
-            schema=_TSP_HIR_EDIT_SCHEMA,
-            max_tokens=self.config.proposal_tokens,
-            purpose="model:hir-edit",
+            schema=schema,
+            max_tokens=self._pool_tokens(limit),
+            purpose=purpose,
         )
-        try:
-            edit = HIREdit.from_mapping(data)
-            return CandidateProposal(
-                mechanism=edit.hypothesis,
-                affected_strata=("tsp:euclidean", "tsp:clustered"),
-                predicted_tradeoffs="typed HIR component change under the fixed resource envelope",
-                falsification_test="paired public benchmark against the distance-ranked control",
-                expected_result="an evaluator-verified feasible TSP tour",
-                template_values={"edit_json": edit.to_json()},
-                descriptors={
-                    "algorithm_family": "typed-hir",
-                    "runtime_class": "compiled-local-search",
-                    "hir_operator": edit.operator,
-                    "hir_target": edit.target,
-                },
-                confidence=0.5,
-            )
-        except (HIRError, KeyError, TypeError, ValueError) as exc:
-            raise ResearchError(f"invalid structured Ollama HIR edit: {exc}") from exc
+        raw_edits = [data] if limit <= 1 else data.get("edits")
+        if not isinstance(raw_edits, list):
+            raise ResearchError("invalid structured Ollama HIR edit: edits must be a list")
+        edits: list[HIREdit] = []
+        seen: set[str] = set()
+        for raw in raw_edits:
+            if len(edits) >= limit:
+                break
+            try:
+                edit = HIREdit.from_mapping(raw)
+            except (HIRError, KeyError, TypeError, ValueError):
+                # One malformed sibling must not discard the rest of the pool.
+                continue
+            identity = edit.to_json()
+            if identity in seen:
+                continue
+            seen.add(identity)
+            edits.append(edit)
+        return edits
+
+    def propose_pool(
+        self,
+        context: ResearchContext,
+        directive: SearchDirective,
+        *,
+        count: int,
+    ) -> tuple[CandidateProposal, ...]:
+        """Draw several proposals for one directive from as few calls as possible.
+
+        Repeated sampling is the cheapest lever a weak model has, and the typed
+        lanes already emit a pool per call, so a screened step usually costs the
+        same tokens as the single-proposal step it replaces.  The unconstrained
+        full-code lane has no pooled schema and falls back to one proposal.
+        """
+        if count < 1:
+            raise ResearchError("pool count must be positive")
+        mapping = context.to_mapping()
+        if context.candidate_template == "tsp-edge-formula-v1":
+            return tuple(_formula_proposal(item) for item in self._formula_pool(mapping, directive, limit=count))
+        if context.candidate_template == "tsp-hir-v1":
+            return tuple(_hir_proposal(item) for item in self._hir_pool(mapping, directive, limit=count))
+        return (self.propose(context, directive),)
 
     def analyze(
         self,
@@ -696,6 +832,37 @@ class OllamaResearchModel:
                 continue
             return result
         raise last_error or ResearchError("Ollama response did not contain structured JSON")
+
+
+def _formula_proposal(expression: str) -> CandidateProposal:
+    return CandidateProposal(
+        mechanism=f"candidate-edge priority: {expression}",
+        affected_strata=("tsp:euclidean", "tsp:clustered"),
+        predicted_tradeoffs="alters candidate-edge ordering while retaining the fixed construction and local-search budget",
+        falsification_test="paired public benchmark against the distance-ranked control",
+        expected_result="an evaluator-verified feasible TSP tour",
+        template_values={"priority_expression": expression},
+        descriptors={"algorithm_family": "candidate-edge-formula", "runtime_class": "fixed-2opt"},
+        confidence=0.5,
+    )
+
+
+def _hir_proposal(edit: HIREdit) -> CandidateProposal:
+    return CandidateProposal(
+        mechanism=edit.hypothesis,
+        affected_strata=("tsp:euclidean", "tsp:clustered"),
+        predicted_tradeoffs="typed HIR component change under the fixed resource envelope",
+        falsification_test="paired public benchmark against the distance-ranked control",
+        expected_result="an evaluator-verified feasible TSP tour",
+        template_values={"edit_json": edit.to_json()},
+        descriptors={
+            "algorithm_family": "typed-hir",
+            "runtime_class": "compiled-local-search",
+            "hir_operator": edit.operator,
+            "hir_target": edit.target,
+        },
+        confidence=0.5,
+    )
 
 
 def unload_ollama_model(*, endpoint: str, model: str, timeout_seconds: float = 30.0) -> None:

@@ -493,15 +493,7 @@ class LineageTreeSearch:
         return branches
 
     def _objective(self) -> tuple[str, bool]:
-        objective = self.tools.campaign_snapshot()["campaign"].get("objective", {})
-        primary = str(objective.get("primary", "mean_gap_percent"))
-        direction = str(objective.get("direction", "")).lower()
-        if direction in {"min", "minimize", "lower"}:
-            return primary, True
-        if direction in {"max", "maximize", "higher"}:
-            return primary, False
-        minimize_tokens = ("gap", "regret", "loss", "time", "seconds", "rss", "memory", "cost")
-        return primary, any(token in primary.lower() for token in minimize_tokens)
+        return campaign_objective(self.tools)
 
 
 class QualityDiversityPolicy:
@@ -1223,6 +1215,33 @@ def _template_behavior_identity(descriptors: dict[str, Any]) -> str | None:
     return None
 
 
+def campaign_objective(tools: AgentTools) -> tuple[str, bool]:
+    """Return the campaign's primary metric name and whether lower is better.
+
+    The direction is read from the campaign snapshot rather than inferred by a
+    policy, so every consumer ranks authority-recorded evidence the same way.
+    """
+    objective = tools.campaign_snapshot()["campaign"].get("objective", {})
+    primary = str(objective.get("primary", "mean_gap_percent"))
+    direction = str(objective.get("direction", "")).lower()
+    if direction in {"min", "minimize", "lower"}:
+        return primary, True
+    if direction in {"max", "maximize", "higher"}:
+        return primary, False
+    minimize_tokens = ("gap", "regret", "loss", "time", "seconds", "rss", "memory", "cost")
+    return primary, any(token in primary.lower() for token in minimize_tokens)
+
+
+def primary_metric_value(evaluation: dict[str, Any] | None, primary: str) -> float | None:
+    """Read one authority-recorded metric from an evaluation mapping.
+
+    This is the only sanctioned way for a research policy to compare two
+    candidates: the number always originates in an :class:`Evaluation` written
+    by the authority, never in a model response.
+    """
+    return _metric_value(evaluation, primary)
+
+
 def _metric_value(evaluation: dict[str, Any] | None, primary: str) -> float | None:
     if evaluation is None:
         return None
@@ -1277,6 +1296,7 @@ __all__ = [
     "AnalysisDraft",
     "AuthorityEvaluator",
     "CandidateEvaluator",
+    "campaign_objective",
     "CandidateProposal",
     "DEFAULT_METHOD_PROMPT",
     "DEFAULT_METHOD_PROMPT_DIGEST",
@@ -1285,6 +1305,7 @@ __all__ = [
     "EvaluationBatch",
     "LineageTreeConfig",
     "LineageTreeSearch",
+    "primary_metric_value",
     "PublicEvaluationPlan",
     "QualityDiversityPolicy",
     "QualityDiversityResearchAgent",

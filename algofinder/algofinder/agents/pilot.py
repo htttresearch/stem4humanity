@@ -32,6 +32,11 @@ from algofinder.agents.research import (
     TEMPLATE_METHOD_PROMPT_DIGEST,
 )
 from algofinder.agents.hir_evolution import EvolutionaryHIRModel
+from algofinder.agents.screening import (
+    ScreenedResearchAgent,
+    ScreeningConfig,
+    TemplateProposalScreen,
+)
 from algofinder.agents.learning.recorder import EpisodeRecorder
 from algofinder.agents.learning.policy import load_learned_policy
 from algofinder.agents.learning.store import LearningArtifactStore
@@ -105,6 +110,8 @@ def run_pilot(
     distribution_profile_id: str | None = None,
     evidence_role: str = "public_learning",
     evidence_partition_id: str | None = None,
+    pool_size: int = 1,
+    max_evaluated_per_step: int = 1,
 ) -> dict[str, object]:
     campaign_started = perf_counter()
     repo_root = repo_root.resolve()
@@ -121,6 +128,11 @@ def run_pilot(
         raise ValueError("distribution_profile_id requires learning_root")
     if evidence_role not in {"public_learning", "outer_validation", "sealed"}:
         raise ValueError("invalid pilot evidence_role")
+    if pool_size < 1 or max_evaluated_per_step < 1:
+        raise ValueError("pool_size and max_evaluated_per_step must be positive")
+    screened = pool_size > 1 or max_evaluated_per_step > 1
+    if screened and representation == "full-code":
+        raise ValueError("screened pooling requires a typed representation")
     campaigns_root.mkdir(parents=True, exist_ok=True)
     try:
         candidate_template = REPRESENTATIONS[representation]
@@ -345,20 +357,41 @@ def run_pilot(
         )
         if learning_store is not None and learned_policy_id is not None else baseline_policy
     )
-    agent = QualityDiversityResearchAgent(
-        tools=tools,
-        model=model,
-        evaluator=evaluator,
-        search=search,
-        policy=runtime_policy,
-        source_paths=FULL_CODE_SOURCE_PATHS if representation == "full-code" else SOURCE_PATHS,
-        max_source_bytes=70_000,
-        max_validation_attempts=3,
-        producing_episode_id=episode.episode_id,
-        candidate_template=candidate_template,
-        record_model_analysis=True,
-        recorder=recorder,
-    )
+    if screened:
+        # Pooled sampling makes the model's own ordering irrelevant: the static
+        # screen removes what cannot be informative and the authority ranks the
+        # rest.  Analysis is left off here because each step now produces
+        # several measured siblings rather than one narrative to reflect on.
+        agent = ScreenedResearchAgent(
+            screen=TemplateProposalScreen(str(candidate_template)),
+            config=ScreeningConfig(
+                pool_size=pool_size,
+                max_evaluated=min(max_evaluated_per_step, pool_size),
+            ),
+            evaluator=evaluator,
+            tools=tools,
+            model=model,
+            policy=runtime_policy,
+            producing_episode_id=episode.episode_id,
+            candidate_template=candidate_template,
+            record_model_analysis=False,
+            recorder=recorder,
+        )
+    else:
+        agent = QualityDiversityResearchAgent(
+            tools=tools,
+            model=model,
+            evaluator=evaluator,
+            search=search,
+            policy=runtime_policy,
+            source_paths=FULL_CODE_SOURCE_PATHS if representation == "full-code" else SOURCE_PATHS,
+            max_source_bytes=70_000,
+            max_validation_attempts=3,
+            producing_episode_id=episode.episode_id,
+            candidate_template=candidate_template,
+            record_model_analysis=True,
+            recorder=recorder,
+        )
 
     steps: list[dict[str, object]] = []
     evaluated = 0
@@ -378,10 +411,15 @@ def run_pilot(
                 for item in step.feedback
             ],
         }
+        measured = getattr(step, "evaluated_candidate_ids", ())
+        if measured:
+            row["evaluated_candidate_ids"] = list(measured)
+            row["screen_report"] = getattr(step, "screen_report", {})
         steps.append(row)
         print(json.dumps(row, ensure_ascii=False, allow_nan=False), flush=True)
-        if step.candidate_id is not None:
-            evaluated += 1
+        # A screened step can measure several siblings, so budget accounting
+        # counts authority evaluations rather than steps.
+        evaluated += len(measured) if measured else (1 if step.candidate_id is not None else 0)
 
     model_usage = getattr(model, "usage", [])
     prompt_tokens = sum(
@@ -396,9 +434,19 @@ def run_pilot(
             "representation": representation,
             "backend": backend,
             "model_seed": model_seed,
+            "pool_size": pool_size,
+            "max_evaluated_per_step": max_evaluated_per_step,
         },
         produced_candidate_ids=tuple(
-            str(row["candidate_id"]) for row in steps if row.get("candidate_id") is not None
+            # A screened step freezes several siblings, so the run must claim
+            # every candidate it produced, not only the best-measured one.
+            candidate_id
+            for row in steps
+            for candidate_id in (
+                [str(item) for item in row["evaluated_candidate_ids"]]
+                if row.get("evaluated_candidate_ids")
+                else ([str(row["candidate_id"])] if row.get("candidate_id") is not None else [])
+            )
         ),
         token_cost=prompt_tokens + completion_tokens,
         terminal_outcome="completed",
@@ -770,6 +818,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--distribution-profile-id")
     parser.add_argument("--evidence-role", choices=("public_learning", "outer_validation", "sealed"), default="public_learning")
     parser.add_argument("--evidence-partition-id")
+    parser.add_argument("--pool-size", type=int, default=1)
+    parser.add_argument("--max-evaluated-per-step", type=int, default=1)
     return parser
 
 
@@ -796,6 +846,8 @@ def main(argv: list[str] | None = None) -> None:
         distribution_profile_id=args.distribution_profile_id,
         evidence_role=args.evidence_role,
         evidence_partition_id=args.evidence_partition_id,
+        pool_size=args.pool_size,
+        max_evaluated_per_step=args.max_evaluated_per_step,
     )
 
 
