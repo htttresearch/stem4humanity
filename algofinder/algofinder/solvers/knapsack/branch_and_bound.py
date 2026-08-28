@@ -8,9 +8,42 @@ import numpy as np
 
 from algofinder.problems.knapsack import KnapsackState
 from algofinder.solvers.base import Solver, SolverResult, register_solver
+from algofinder.trace.contract import trace_contract
 
 
 @register_solver
+@trace_contract(
+    version=1,
+    state_schema="knapsack.bnb-frame/v1",
+    atomic_steps={
+        "knapsack.bnb-node/v1": (
+            "pop one search-tree frame: depth in the density order, the "
+            "partial value accumulated, the frame's upper bound, and the "
+            "live stack size (the search frontier)"
+        ),
+        "knapsack.prune/v1": (
+            "discard a frame whose fractional-relaxation bound cannot "
+            "beat the incumbent"
+        ),
+        "knapsack.infeasible-branch/v1": (
+            "the include-branch of an item was not generated because some "
+            "dimension's remaining capacity would go negative"
+        ),
+        "knapsack.incumbent/v1": (
+            "a complete selection improved the best value"
+        ),
+        "knapsack.exhausted/v1": (
+            "search stopped early on the node limit or the time budget, so "
+            "the answer is a bound rather than an optimum"
+        ),
+    },
+    derived_state={
+        "selection": "replay of the include decisions on the path to a node",
+        "remaining": "capacities minus the weights of the selected items",
+        "order": "items sorted by max-dimension value density, in the checkpoint",
+    },
+    coverage_scope="algorithm",
+)
 class BranchAndBoundExact(Solver):
     id = "knapsack-bnb-exact"
     display = "Branch and bound with fractional relaxation (exact)"
@@ -23,8 +56,17 @@ class BranchAndBoundExact(Solver):
         self.max_nodes = max_nodes
 
     def solve(
-        self, state: KnapsackState, *, budget_seconds: float | None = None
+        self,
+        state: KnapsackState,
+        *,
+        budget_seconds: float | None = None,
+        context: object | None = None,
     ) -> SolverResult:
+        from algofinder.trace.recorder import NullTraceRecorder
+
+        trace = context.trace if context is not None else NullTraceRecorder()
+        sink = getattr(context, "incumbents", None) if context is not None else None
+        started = time.perf_counter()
         n = state.item_count
         weights = state.weights
         values = state.values
@@ -81,9 +123,19 @@ class BranchAndBoundExact(Solver):
         exhausted = ""
 
         # Frames: (item_index, value, remaining_capacities, node_upper, selection)
+        root_bound = upper_bound(capacities, 0)
         stack: list[tuple[int, float, np.ndarray, float, tuple[int, ...]]] = [
-            (0, 0.0, capacities.copy(), upper_bound(capacities, 0), ())
+            (0, 0.0, capacities.copy(), root_bound, ())
         ]
+        root_ref = None
+        if trace.enabled:
+            root_ref = trace.checkpoint(
+                {
+                    "order": [int(item) for item in order],
+                    "capacities": [float(cap) for cap in capacities],
+                    "root_bound": float(root_bound),
+                }
+            )
         while stack:
             nodes += 1
             if nodes > self.max_nodes:
@@ -94,18 +146,72 @@ class BranchAndBoundExact(Solver):
                 break
 
             i, value, remaining, node_upper, selection = stack.pop()
+            if trace.enabled:
+                if trace.full:
+                    trace.event(
+                        "transition",
+                        "knapsack.bnb-node/v1",
+                        before=root_ref,
+                        action={"depth": i, "selected": len(selection)},
+                        metrics={
+                            "nodes": nodes,
+                            "value": value,
+                            "bound": node_upper,
+                            "best": best_value,
+                            "frontier": len(stack),
+                        },
+                    )
+                else:
+                    # Not emitted below ``full``, but counted, so a
+                    # ``decisions`` trace still states how large the tree
+                    # was rather than looking like a small search.
+                    trace.count("knapsack.bnb-node/v1")
             if node_upper <= best_value + 1e-12:
+                if trace.enabled and trace.decisions:
+                    trace.event(
+                        "prune",
+                        "knapsack.prune/v1",
+                        metrics={
+                            "depth": i,
+                            "bound": node_upper,
+                            "best": best_value,
+                            "nodes": nodes,
+                        },
+                    )
+                else:
+                    trace.count("knapsack.prune/v1")
                 continue
             if i >= n:
                 if value > best_value:
                     best_value = value
                     best_selection = selection
+                    if trace.enabled:
+                        trace.event(
+                            "incumbent",
+                            "knapsack.incumbent/v1",
+                            outcome={
+                                "value": float(value),
+                                "items": len(selection),
+                                "nodes": nodes,
+                            },
+                        )
+                    if sink is not None:
+                        sink.emit(time.perf_counter() - started, selection)
                 continue
 
             item_weight = ordered_weights[i]
             item_value = float(ordered_values[i])
 
             included_remaining = remaining - item_weight
+            if not np.all(included_remaining >= -1e-9):
+                if trace.enabled and trace.decisions:
+                    trace.event(
+                        "prune",
+                        "knapsack.infeasible-branch/v1",
+                        metrics={"depth": i, "item": int(order[i]), "nodes": nodes},
+                    )
+                else:
+                    trace.count("knapsack.infeasible-branch/v1")
             if np.all(included_remaining >= -1e-9):
                 included_value = value + item_value
                 stack.append(
@@ -130,6 +236,12 @@ class BranchAndBoundExact(Solver):
 
         if best_selection is None:
             best_selection = ()
+        if exhausted and trace.enabled:
+            trace.event(
+                "diagnostic",
+                "knapsack.exhausted/v1",
+                outcome={"reason": exhausted, "nodes": nodes, "frontier": len(stack)},
+            )
         exact = not exhausted
         cost = float(state.objective_value(best_selection))
         return SolverResult(

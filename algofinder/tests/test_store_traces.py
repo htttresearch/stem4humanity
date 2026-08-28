@@ -1,9 +1,10 @@
 """Tests for the trace index and the trajectory export.
 
-These cover the two things that make the query side worth having: that a
-session round-trips into SQL without losing the honesty columns, and
-that an export refuses by default to put an untrustworthy run into a
-dataset someone might train on.
+These cover the things that make the query side worth having: that a
+session round-trips into SQL without losing the honesty columns, that an
+export refuses by default to put an untrustworthy run into a dataset
+someone might train on, and that neither property is lost when the same
+episodes are written as Parquet instead of JSONL.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from algofinder.store import traces, trajectory
+from algofinder.store import parquet, traces, trajectory
 from algofinder.trace.artifacts import ArtifactStore
 from algofinder.trace.model import TraceConfig
 from algofinder.trace.policy import preset
@@ -301,3 +302,125 @@ def test_reward_comes_from_the_harness_not_the_solver(tmp_path, indexed):
     assert episode["reward"]["objective"] == 100.0
     assert episode["reward"]["solver_reported"] == 999.0
     assert episode["reward"]["disagreement"] is True
+
+
+# ---------------------------------------------------------------- parquet
+
+
+def test_parquet_export_carries_the_same_episodes(tmp_path, indexed):
+    db, _ = indexed
+    jsonl_out = tmp_path / "jsonl"
+    parquet_out = tmp_path / "parquet"
+    jsonl = trajectory.export(db_path=db, out_dir=jsonl_out, splits=("train",))
+    columnar = trajectory.export(
+        db_path=db, out_dir=parquet_out, splits=("train",), format="parquet"
+    )
+    assert columnar["format"] == "parquet"
+    assert columnar["counts"]["episodes"] == jsonl["counts"]["episodes"]
+    assert columnar["counts"]["steps"] == jsonl["counts"]["steps"]
+    rows = parquet.read_episodes(parquet_out)
+    assert len(rows) == jsonl["counts"]["episodes"]
+    assert {row["episode_id"] for row in rows} == {
+        episode["episode_id"] for episode in trajectory.read_episodes(jsonl_out)
+    }
+
+
+def test_parquet_steps_are_their_own_table(tmp_path, indexed):
+    db, _ = indexed
+    out = tmp_path / "parquet"
+    manifest = trajectory.export(
+        db_path=db, out_dir=out, splits=("train",), format="parquet"
+    )
+    names = {entry["path"] for entry in manifest["shards"]}
+    assert any(name.endswith("episodes.parquet") for name in names)
+    assert any(name.endswith("steps.parquet") for name in names)
+    steps = duckdb.connect(":memory:").execute(
+        f"SELECT count(*) FROM read_parquet('{out}/*-steps.parquet')"
+    ).fetchone()[0]
+    assert steps == manifest["counts"]["steps"]
+
+
+def test_parquet_episodes_keep_the_reduction_accounting(tmp_path):
+    """A reduced trace must not become complete by changing file format."""
+    session = write_session(
+        tmp_path / "s", profile="full", policy=preset("summary").to_mapping()
+    )
+    db = tmp_path / "t.duckdb"
+    traces.ingest(db_path=db, sessions=[session])
+    out = tmp_path / "parquet"
+    trajectory.export(
+        db_path=db,
+        out_dir=out,
+        splits=("train",),
+        format="parquet",
+        require_trustworthy=False,
+    )
+    rows = parquet.read_episodes(out)
+    assert rows, "the loosened export should have produced episodes"
+    for row in rows:
+        assert row["trustworthy"] is False
+        assert row["requested_profile"] != row["achieved_profile"]
+        assert row["exclusion_reason"]
+        # The verbatim per-name accounting has to survive the flattening.
+        assert json.loads(row["sampling_json"])["by_name"]
+
+
+def test_parquet_verify_reports_an_unlisted_file(tmp_path, indexed):
+    db, _ = indexed
+    out = tmp_path / "parquet"
+    trajectory.export(
+        db_path=db, out_dir=out, splits=("train",), format="parquet"
+    )
+    assert trajectory.verify(out)["ok"] is True
+    (out / "smuggled.parquet").write_bytes(b"PAR1not-a-real-file")
+    result = trajectory.verify(out)
+    assert result["ok"] is False
+    assert result["unaccounted"] == ["smuggled.parquet"]
+
+
+def test_parquet_verify_detects_tampering(tmp_path, indexed):
+    db, _ = indexed
+    out = tmp_path / "parquet"
+    trajectory.export(
+        db_path=db, out_dir=out, splits=("train",), format="parquet"
+    )
+    shard = next(out.glob("*-steps.parquet"))
+    shard.write_bytes(shard.read_bytes() + b"\x00")
+    result = trajectory.verify(out)
+    assert result["ok"] is False
+    assert any("digest mismatch" in problem for problem in result["problems"])
+
+
+def test_materialize_copies_every_trace_table(tmp_path, indexed):
+    db, _ = indexed
+    out = tmp_path / "index-parquet"
+    manifest = parquet.materialize(db_path=db, out_dir=out)
+    assert manifest["row_counts"]["run"] == 2
+    assert manifest["row_counts"]["event"] > 0
+    assert manifest["trace_schema_version"] == traces.TRACE_SCHEMA_VERSION
+    events = duckdb.connect(":memory:").execute(
+        f"SELECT count(*) FROM read_parquet('{out}/event.parquet')"
+    ).fetchone()[0]
+    assert events == manifest["row_counts"]["event"]
+    assert parquet.verify_dataset(out)["ok"] is True
+
+
+def test_materialize_partitions_by_session(tmp_path, indexed):
+    db, _ = indexed
+    out = tmp_path / "index-parquet"
+    manifest = parquet.materialize(
+        db_path=db, out_dir=out, tables=("run", "event"), partition_by_session=True
+    )
+    assert any("session_id=" in entry["path"] for entry in manifest["files"])
+    assert parquet.verify_dataset(out)["ok"] is True
+
+
+def test_empty_selection_writes_no_parquet_shard(tmp_path, indexed):
+    db, _ = indexed
+    out = tmp_path / "parquet"
+    manifest = trajectory.export(
+        db_path=db, out_dir=out, splits=("validation",), format="parquet"
+    )
+    assert manifest["counts"]["episodes"] == 0
+    assert list(out.glob("*.parquet")) == []
+    assert not list(out.glob(".*.ndjson"))

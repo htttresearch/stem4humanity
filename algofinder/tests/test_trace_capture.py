@@ -3,8 +3,9 @@
 The properties under test are the ones that make a trace usable as
 evidence: that sampling is accounted for rather than silent, that a
 reduced trace cannot claim completeness, that instrumentation does not
-change what a solver computes, and that an exported dataset refuses to
-launder an untrustworthy run.
+change what a solver computes, that every incumbent a solver offers is
+either recorded or rejected under a named reason, and that an exported
+dataset refuses to launder an untrustworthy run.
 """
 
 from __future__ import annotations
@@ -21,9 +22,15 @@ from algofinder.trace.digest import digest_run, digest_session
 from algofinder.trace.model import TraceConfig
 from algofinder.trace.policy import CapturePolicy, Rule, preset, preset_names
 from algofinder.trace.recorder import TraceRecorder
+from algofinder.trace.incumbent import (
+    IncumbentRejected,
+    NullIncumbentSink,
+    ValidatedIncumbentSink,
+)
 from algofinder.trace.validate import (
     TraceValidationError,
     check_completeness,
+    check_incumbents,
     check_sampling,
     validate_run,
 )
@@ -432,3 +439,300 @@ def test_mechanical_capture_does_not_change_the_answer(tmp_path):
     assert tuple(traced.solution) == tuple(untraced.solution)
     assert traced.exact == untraced.exact
     assert summary.event_count > 1, "mechanical capture produced no events"
+
+
+# ------------------------------------------------------- the incumbent sink
+
+
+class _FakeState:
+    """A problem state with an arbitrary (non-permutation) solution type."""
+
+    def __init__(self, minimize: bool = True, feasible=lambda s: True) -> None:
+        self._feasible = feasible
+        self.minimize = minimize
+
+    def verify(self, solution):
+        return self._feasible(solution)
+
+    def objective_value(self, solution):
+        return float(sum(len(part) for part in solution))
+
+
+def test_sink_records_a_nested_solution_that_is_not_a_permutation():
+    """The TSP-shaped sink raised on these; the general one records them."""
+    sink = ValidatedIncumbentSink(_FakeState(), problem_id="bin-packing")
+    sink.emit(0.1, [[0], [1], [2], [3], [4]])
+    sink.emit(0.2, [[0, 1], [2], [3]])
+    summary = sink.summary()
+    assert summary["accepted"] == 2
+    assert summary["codec"] == "bin-packing-state/v1"
+    assert summary["best"]["cost"] == 4.0
+    assert summary["unencodable"] == 0
+    assert len(set(summary["solution_ids"])) == 2
+
+
+def test_sink_reads_the_improvement_direction_from_the_problem():
+    """Knapsack maximizes; a minimizing sink discards its best answers."""
+    maximizing = ValidatedIncumbentSink(_FakeState(), problem_id="knapsack")
+    maximizing.emit(0.1, [[0]])
+    maximizing.emit(0.2, [[0, 1, 2]])
+    assert maximizing.summary()["accepted"] == 2
+    assert maximizing.summary()["direction"] == "maximize"
+
+    minimizing = ValidatedIncumbentSink(_FakeState(), problem_id="tsp")
+    minimizing.emit(0.1, [[0]])
+    minimizing.emit(0.2, [[0, 1, 2]])
+    assert minimizing.summary()["accepted"] == 1
+    assert minimizing.summary()["rejected"]["not_improving"] == 1
+
+
+def test_every_candidate_lands_in_exactly_one_bucket():
+    def feasible(solution):
+        if solution == "raise":
+            raise ValueError("verifier blew up")
+        return solution != "bad"
+
+    sink = ValidatedIncumbentSink(_FakeState(feasible=feasible), problem_id="vrp")
+    sink.emit(0.1, [[1, 2]])
+    sink.emit(0.2, [[1, 2]])
+    sink.emit(0.3, "bad")
+    sink.emit(0.4, "raise")
+    summary = sink.summary()
+    assert summary["candidates"] == 4
+    assert summary["accepted"] == 1
+    assert summary["rejected"] == {
+        "infeasible": 1,
+        "verify_error": 1,
+        "not_improving": 1,
+    }
+    assert summary["accounted"] is True
+    check_incumbents(summary)
+
+
+def test_rejections_are_retained_with_their_cause():
+    def feasible(solution):
+        raise TypeError("not a route plan")
+
+    sink = ValidatedIncumbentSink(_FakeState(feasible=feasible), problem_id="vrp")
+    sink.emit(0.5, object())
+    summary = sink.summary()
+    samples = summary["rejection_samples"]
+    assert samples[0]["reason"] == "verify_error"
+    assert "TypeError" in samples[0]["detail"]
+    assert "TypeError" in summary["last_error"]
+
+
+def test_rejections_reach_an_observer_so_they_can_be_traced():
+    seen = []
+    sink = ValidatedIncumbentSink(
+        _FakeState(feasible=lambda s: False),
+        problem_id="vrp",
+        on_reject=seen.append,
+    )
+    sink.emit(0.1, [[1]])
+    assert [item.reason for item in seen] == ["infeasible"]
+
+
+def test_strict_mode_raises_instead_of_counting():
+    sink = ValidatedIncumbentSink(
+        _FakeState(feasible=lambda s: False), problem_id="vrp", strict=True
+    )
+    with pytest.raises(IncumbentRejected):
+        sink.emit(0.1, [[1]])
+
+
+def test_an_unencodable_solution_is_kept_and_declared():
+    class _Unserializable:
+        pass
+
+    state = _FakeState()
+    state.objective_value = lambda solution: 1.0
+    sink = ValidatedIncumbentSink(state, problem_id="max-clique")
+    sink.emit(0.1, _Unserializable())
+    summary = sink.summary()
+    assert summary["accepted"] == 1
+    assert summary["unencodable"] == 1
+    assert summary["best"]["encoded"] is False
+    assert summary["best"]["solution_id"].startswith("unencodable:")
+    assert summary["accounted"] is True
+
+
+def test_a_non_finite_objective_is_a_named_rejection():
+    state = _FakeState()
+    state.objective_value = lambda solution: float("inf")
+    sink = ValidatedIncumbentSink(state, problem_id="vrp")
+    sink.emit(0.1, [[1]])
+    assert sink.summary()["rejected"]["objective_error"] == 1
+
+
+def test_validator_rejects_unbalanced_incumbent_accounting():
+    with pytest.raises(TraceValidationError):
+        check_incumbents(
+            {"candidates": 5, "accepted": 1, "rejected_total": 1, "rejected": {}}
+        )
+    with pytest.raises(TraceValidationError):
+        check_incumbents(
+            {
+                "candidates": 3,
+                "accepted": 1,
+                "rejected_total": 2,
+                "rejected": {"infeasible": 1},
+            }
+        )
+
+
+def test_null_sink_stays_free():
+    sink = NullIncumbentSink()
+    sink.emit(0.0, [[1, 2, 3]])
+    assert sink.summary() == {}
+
+
+# ------------------------------------------------------- solver contracts
+
+
+def test_new_contracts_declare_atomic_steps_and_a_scope():
+    import algofinder.solvers.registry  # noqa: F401
+    from algofinder.solvers.base import all_solvers
+
+    registry = all_solvers()
+    for solver_id in (
+        "knapsack-bnb-exact",
+        "knapsack-dp-exact",
+        "knapsack-greedy-density",
+        "dijkstra",
+        "dag-topological-relaxation",
+        "ps-exact",
+        "ps-list-scheduling",
+        "jobshop-bnb-exact",
+        "vrp-ils",
+        "vrp-savings-ls",
+    ):
+        contract = getattr(registry[solver_id], "trace_contract", None)
+        assert contract is not None, solver_id
+        assert contract.coverage_scope == "algorithm", solver_id
+        assert contract.atomic_steps, solver_id
+        assert all(step.endswith("/v1") for step in contract.atomic_steps), solver_id
+        assert all(contract.atomic_steps.values()), solver_id
+
+
+def test_opaque_solvers_declare_a_boundary_not_algorithm_coverage():
+    import algofinder.solvers.registry  # noqa: F401
+    from algofinder.solvers.base import all_solvers
+
+    registry = all_solvers()
+    for solver_id, component in (
+        ("held-karp", "_held_karp_kernel"),
+        ("bp-large-items-exact", "networkx.max_weight_matching"),
+    ):
+        contract = registry[solver_id].trace_contract
+        assert contract.coverage_scope == "boundary", solver_id
+        assert component in contract.opaque_components, solver_id
+
+
+def test_a_contract_solver_emits_its_declared_steps_and_nothing_else(tmp_path):
+    """Every emitted name is declared, and the counters cover the rest."""
+    import numpy as np
+
+    import algofinder.solvers.registry  # noqa: F401
+    from algofinder.problems.knapsack import KnapsackState
+    from algofinder.solvers.base import all_solvers
+    from algofinder.trace.contract import SolveContext
+    from algofinder.trace.incumbent import ValidatedIncumbentSink
+
+    rng = np.random.default_rng(7)
+    state = KnapsackState(
+        "k",
+        weights=rng.integers(1, 20, size=(14, 1)).astype(float),
+        values=rng.integers(1, 40, size=14).astype(float),
+        capacities=np.array([60.0]),
+    )
+    solver_cls = all_solvers()["knapsack-bnb-exact"]
+    declared = set(solver_cls.trace_contract.atomic_steps)
+
+    recorder = make_recorder(tmp_path, profile="full")
+    sink = ValidatedIncumbentSink(state, problem_id="knapsack")
+    context = SolveContext(run_id="r000001", trace=recorder, incumbents=sink)
+    traced = solver_cls().solve(state, context=context)
+    summary = recorder.close(complete=True)
+
+    events = [
+        json.loads(line)
+        for line in (tmp_path / "runs" / "r000001" / "events.jsonl")
+        .read_text()
+        .splitlines()
+    ]
+    emitted = {
+        event["name"]
+        for event in events
+        if not event["name"].startswith(("trace.", "run.", "verify.", "solve."))
+    }
+    assert emitted <= declared, emitted - declared
+    assert "knapsack.bnb-node/v1" in emitted
+    assert summary.complete is True
+    assert summary.achieved_profile == "full"
+    assert sink.summary()["accounted"] is True
+
+    untraced = solver_cls().solve(state)
+    assert traced.cost == untraced.cost
+    assert traced.solution == untraced.solution
+
+
+def test_a_lower_profile_counts_the_steps_it_does_not_emit(tmp_path):
+    """Reduced does not mean invisible: the tree size still gets reported."""
+    import numpy as np
+
+    import algofinder.solvers.registry  # noqa: F401
+    from algofinder.problems.knapsack import KnapsackState
+    from algofinder.solvers.base import all_solvers
+    from algofinder.trace.contract import SolveContext
+
+    rng = np.random.default_rng(11)
+    state = KnapsackState(
+        "k",
+        weights=rng.integers(1, 20, size=(14, 1)).astype(float),
+        values=rng.integers(1, 40, size=14).astype(float),
+        capacities=np.array([60.0]),
+    )
+    solver_cls = all_solvers()["knapsack-bnb-exact"]
+
+    recorder = make_recorder(tmp_path, profile="summary")
+    result = solver_cls().solve(
+        state, context=SolveContext(run_id="r000001", trace=recorder)
+    )
+    summary = recorder.close(complete=True)
+    counters = summary.sampling["counters"]
+    assert counters["knapsack.bnb-node/v1"] == result.metadata["nodes"]
+    # A ``summary`` run that emitted nothing still achieved what it asked
+    # for; the counters are how it says what it left out.
+    assert summary.achieved_profile == "summary"
+    assert summary.complete is True
+
+
+# --------------------------------------------- serialization must fail open
+
+
+def test_positive_infinity_serializes_to_its_declared_tag():
+    """The +inf tag was unreachable: the table keyed it 'inf'."""
+    from algofinder.trace.serialize import strict_dumps
+
+    encoded = json.loads(
+        strict_dumps({"a": float("inf"), "b": float("-inf"), "c": float("nan")})
+    )
+    assert encoded["a"] == {"_nonfinite": "+inf"}
+    assert encoded["b"] == {"_nonfinite": "-inf"}
+    assert encoded["c"] == {"_nonfinite": "nan"}
+
+
+def test_an_unserializable_payload_degrades_the_trace_not_the_solve(tmp_path):
+    """No encoding failure may escape the recorder into the caller."""
+
+    class _Explodes:
+        def to_mapping(self):
+            raise KeyError("boom")
+
+    recorder = make_recorder(tmp_path)
+    recorder.event("decision", "bad/v1", action=_Explodes())
+    summary = recorder.close(complete=True)
+    assert summary.complete is False
+    assert "bad/v1" in summary.error
+    assert summary.achieved_profile == "partial"

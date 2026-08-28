@@ -11,7 +11,10 @@ rejected work, stage cost, and lineage -- into the same envelope;
 :mod:`algofinder.trace.autopatch` attaches that capture at runtime so
 the agent package needs no source change; :mod:`algofinder.trace.auto`
 gives solvers with no contract a mechanical floor;
-:mod:`algofinder.trace.policy` makes volume a declared decision; and
+:mod:`algofinder.trace.policy` makes volume a declared decision;
+:mod:`algofinder.trace.incumbent` validates and records every solution a
+solver offers mid-solve, through the problem's own codec, accepting or
+rejecting each under a named reason and never dropping one silently; and
 :mod:`algofinder.trace.digest` summarizes a run into a context window.
 
 See ``docs/dev-mode-observability-design.md`` for the design and
@@ -21,6 +24,13 @@ See ``docs/dev-mode-observability-design.md`` for the design and
 from algofinder.trace.agent import AgentTrace, Body, ModelCall
 from algofinder.trace.artifacts import ArtifactRef, ArtifactStore
 from algofinder.trace.contract import SolveContext, TraceContract, trace_contract
+from algofinder.trace.incumbent import (
+    Incumbent,
+    IncumbentRejected,
+    NullIncumbentSink,
+    Rejection,
+    ValidatedIncumbentSink,
+)
 from algofinder.trace.model import (
     Invocation,
     Status,
@@ -56,6 +66,11 @@ __all__ = [
     "preset_names",
     "ENVELOPE_SCHEMA",
     "ArtifactRef",
+    "Incumbent",
+    "IncumbentRejected",
+    "NullIncumbentSink",
+    "Rejection",
+    "ValidatedIncumbentSink",
     "ArtifactStore",
     "DevSession",
     "Invocation",

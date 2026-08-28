@@ -15,7 +15,8 @@ Three-tier discipline:
 ``private/sessions`` and the campaign ledgers under ``private/campaigns``:
 ``traces`` projects them into a queryable ``trace`` schema, and
 ``trajectory`` exports episodes as a versioned, digest-verified dataset.
-Both are derived caches; the JSONL and the ledger remain the record.
+``parquet`` materializes either as columnar files for distribution. All
+three are derived caches; the JSONL and the ledger remain the record.
 """
 
 from algofinder.store.canonical import (
@@ -68,6 +69,8 @@ __all__ = [
     "trace_overview",
     "trace_query",
     "verify_trajectories",
+    "materialize_parquet",
+    "verify_parquet",
     "ingest_warehouse",
     "warehouse_overview",
     "reproject_warehouse",
@@ -86,6 +89,8 @@ _LAZY = {
     "trace_query": ("algofinder.store.traces", "query"),
     "export_trajectories": ("algofinder.store.trajectory", "export"),
     "verify_trajectories": ("algofinder.store.trajectory", "verify"),
+    "materialize_parquet": ("algofinder.store.parquet", "materialize"),
+    "verify_parquet": ("algofinder.store.parquet", "verify_dataset"),
 }
 
 

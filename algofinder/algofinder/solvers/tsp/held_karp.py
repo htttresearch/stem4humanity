@@ -11,6 +11,7 @@ from algofinder.problems.tsp import (
 )
 import time
 from algofinder.solvers.base import Solver, SolverResult, register_solver, InapplicableError
+from algofinder.trace.contract import trace_contract
 
 
 Function = TypeVar("Function", bound=Callable[..., Any])
@@ -19,11 +20,18 @@ try:
     from numba import njit as _njit
 except ImportError:
 
+    #: Whether the DP kernel is compiled. Recorded on the boundary event
+    #: because it changes how opaque the region is: compiled, nothing
+    #: inside it can be observed at all.
+    _COMPILED = False
+
     def _compile(function: Function) -> Function:
         """Keep an exact pure-Python fallback when Numba is unavailable."""
         return function
 
 else:
+
+    _COMPILED = True
 
     def _compile(function: Function) -> Function:
         # Do not enable fastmath: it may alter floating-point comparisons.
@@ -134,6 +142,40 @@ def _held_karp_kernel(
 
 
 @register_solver
+@trace_contract(
+    version=1,
+    state_schema="tsp.held-karp/v1",
+    atomic_steps={
+        "tsp.held-karp.kernel-enter/v1": (
+            "the subset DP is handed to the compiled kernel: matrix shape, "
+            "subset count, and the exact number of (subset, endpoint) "
+            "states the kernel will fill"
+        ),
+        "tsp.held-karp.kernel-exit/v1": (
+            "the kernel returned: optimal cost, final endpoint, and the "
+            "wall time the opaque region cost"
+        ),
+        "tsp.held-karp.reconstruct/v1": (
+            "one city read back out of the parent table while unwinding "
+            "the optimal path -- the only part of the DP that is visible"
+        ),
+        "tsp.held-karp.trivial/v1": (
+            "a one- or two-city instance answered without entering the DP"
+        ),
+    },
+    derived_state={
+        "tour": "replay of the reconstruct events, reversed",
+        "costs": "not derivable: the DP table never leaves the kernel",
+    },
+    opaque_components=("_held_karp_kernel",),
+    # Not "algorithm": the DP transitions happen inside a Numba-compiled
+    # (or, without Numba, tight-loop) kernel that emits nothing. The
+    # contract declares the boundary rather than pretending the interior
+    # was observed. Instrumenting the interior would mean one event per
+    # (subset, endpoint) state -- 2^17 * 17 on the largest admitted
+    # instance -- which is a different solver, not a traced one.
+    coverage_scope="boundary",
+)
 class HeldKarpSolver(Solver):
     id = "held-karp"
     display = "Held-Karp exact dynamic programming"
@@ -158,7 +200,12 @@ class HeldKarpSolver(Solver):
         problem: TravellingSalespersonProblem,
         *,
         budget_seconds: float | None = None,
+        context: object | None = None,
     ) -> SolverResult:
+        from algofinder.trace.recorder import NullTraceRecorder
+
+        trace = context.trace if context is not None else NullTraceRecorder()
+        sink = getattr(context, "incumbents", None) if context is not None else None
         started = time.perf_counter()
         city_count = problem.city_count
 
@@ -191,6 +238,12 @@ class HeldKarpSolver(Solver):
                 "finite values"
             )
 
+        if city_count <= 2 and trace.enabled:
+            trace.event(
+                "diagnostic",
+                "tsp.held-karp.trivial/v1",
+                outcome={"cities": int(city_count)},
+            )
         if city_count == 1:
             return SolverResult(
                 solution=(0,),
@@ -217,9 +270,37 @@ class HeldKarpSolver(Solver):
                 },
             )
 
+        non_start = city_count - 1
+        state_count = 1 + non_start * (1 << (non_start - 1))
+        if trace.enabled:
+            trace.event(
+                "phase",
+                "tsp.held-karp.kernel-enter/v1",
+                action={"component": "_held_karp_kernel", "compiled": _COMPILED},
+                metrics={
+                    "cities": int(city_count),
+                    "subsets": 1 << non_start,
+                    "states": int(state_count),
+                },
+            )
+        kernel_started = time.perf_counter()
         tour_cost, final_city, parents = _held_karp_kernel(
             distances
         )
+        if trace.enabled:
+            trace.event(
+                "phase",
+                "tsp.held-karp.kernel-exit/v1",
+                outcome={
+                    "cost": float(tour_cost),
+                    "final_city": int(final_city),
+                },
+                metrics={
+                    "kernel_seconds": time.perf_counter() - kernel_started,
+                    "states": int(state_count),
+                    "events_from_kernel": 0,
+                },
+            )
 
         if final_city < 0 or not np.isfinite(tour_cost):
             raise ValueError(
@@ -239,6 +320,15 @@ class HeldKarpSolver(Solver):
 
         for position in range(city_count - 1, 0, -1):
             tour_array[position] = current + 1
+            if trace.enabled and trace.full:
+                trace.event(
+                    "transition",
+                    "tsp.held-karp.reconstruct/v1",
+                    action={"position": position, "city": int(current) + 1},
+                    metrics={"subset": int(subset)},
+                )
+            elif trace.enabled:
+                trace.count("tsp.held-karp.reconstruct/v1")
 
             # No predecessor is needed after writing the first visited city.
             if position > 1:
@@ -247,6 +337,8 @@ class HeldKarpSolver(Solver):
                 current = previous
 
         tour = tuple(int(city) for city in tour_array)
+        if sink is not None:
+            sink.emit(time.perf_counter() - started, list(tour))
 
         # There is one start state plus one state for every pair (S, j)
         # where j belongs to the nonempty subset S.

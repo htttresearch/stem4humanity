@@ -273,7 +273,12 @@ class TraceRecorder:
         apply_detail(decision.detail, envelope, self._descriptor)
         try:
             line = strict_dumps(envelope).encode("utf-8") + b"\n"
-        except (TypeError, ValueError) as exc:
+        except Exception as exc:
+            # Any encoding failure, not only the two the normalizer is
+            # documented to raise. Tracing must never be the reason a
+            # solve fails: the run is marked incomplete and the solver
+            # continues, which is the whole point of recording the error
+            # rather than propagating it.
             state.overhead_ns += perf_counter_ns() - overhead_start
             self._fail(f"event serialization failed for {name!r}: {exc}")
             return

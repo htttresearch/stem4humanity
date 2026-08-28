@@ -23,9 +23,39 @@ from algofinder.solvers.base import (
     register_solver,
 )
 from algofinder.solvers.parallel_scheduling.common import list_schedule
+from algofinder.trace.contract import trace_contract
 
 
 @register_solver
+@trace_contract(
+    version=1,
+    state_schema="ps.dfs-frame/v1",
+    atomic_steps={
+        "ps.dfs-node/v1": (
+            "enter one search node: the ready set, the partial makespan, "
+            "and the average-completion bound"
+        ),
+        "ps.bound-prune/v1": (
+            "cut a node whose average-completion volume bound already "
+            "reaches the incumbent"
+        ),
+        "ps.place/v1": (
+            "place one ready task on one machine at its earliest feasible "
+            "start; symmetric machines with an equal free time are tried "
+            "once, and that de-duplication is visible in the event count"
+        ),
+        "ps.incumbent/v1": "a complete schedule improved the makespan",
+        "ps.deadline/v1": (
+            "the search hit its deadline, so `exact` is False and the "
+            "answer is the best schedule found"
+        ),
+    },
+    derived_state={
+        "assignment": "replay of place events",
+        "machine_free": "place start + task duration, per machine",
+    },
+    coverage_scope="algorithm",
+)
 class PSExactSolver(Solver):
     id = "ps-exact"
     display = "Exact DFS branch-and-bound"
@@ -43,7 +73,12 @@ class PSExactSolver(Solver):
         state: ParallelSchedulingState,
         *,
         budget_seconds: float | None = None,
+        context: object | None = None,
     ) -> SolverResult:
+        from algofinder.trace.recorder import NullTraceRecorder
+
+        trace = context.trace if context is not None else NullTraceRecorder()
+        sink = getattr(context, "incumbents", None) if context is not None else None
         started = perf_counter()
         if state.task_count > self.max_tasks:
             raise InapplicableError(
@@ -70,6 +105,15 @@ class PSExactSolver(Solver):
         deadline = perf_counter() + min(
             self.deadline_seconds, budget_seconds or self.deadline_seconds
         )
+        root_ref = None
+        if trace.enabled:
+            root_ref = trace.checkpoint(
+                {
+                    "upper_bound": float(best),
+                    "machines": int(state.machines),
+                    "tasks": int(state.task_count),
+                }
+            )
 
         def search(makespan: float) -> None:
             nonlocal best, used_machines, completed, node_count, remaining_work
@@ -80,14 +124,58 @@ class PSExactSolver(Solver):
                         [float(assignment[task]), start[task]]
                         for task in range(state.task_count)
                     ]
+                    if trace.enabled:
+                        trace.event(
+                            "incumbent",
+                            "ps.incumbent/v1",
+                            outcome={"makespan": float(makespan), "nodes": node_count},
+                        )
+                    if sink is not None:
+                        sink.emit(perf_counter() - started, list(best_solution))
                 return
             if perf_counter() > deadline:
+                if completed and trace.enabled:
+                    trace.event(
+                        "diagnostic",
+                        "ps.deadline/v1",
+                        outcome={"nodes": node_count, "best": float(best)},
+                    )
                 completed = False
                 return
             avg_bound = (float(machine_free.sum()) + remaining_work) / state.machines
             if max(makespan, avg_bound) >= best - 1e-9:
+                if trace.enabled and trace.decisions:
+                    trace.event(
+                        "bound",
+                        "ps.bound-prune/v1",
+                        metrics={
+                            "makespan": float(makespan),
+                            "avg_bound": float(avg_bound),
+                            "best": float(best),
+                            "ready": len(ready),
+                        },
+                    )
+                else:
+                    trace.count("ps.bound-prune/v1")
                 return
             node_count += 1
+            if trace.enabled:
+                if trace.full:
+                    trace.event(
+                        "transition",
+                        "ps.dfs-node/v1",
+                        before=root_ref,
+                        action={"ready": list(ready)},
+                        metrics={
+                            "nodes": node_count,
+                            "makespan": float(makespan),
+                            "avg_bound": float(avg_bound),
+                            "best": float(best),
+                            "frontier": len(ready),
+                        },
+                    )
+                else:
+                    trace.count("ps.dfs-node/v1")
             for position in range(len(ready)):
                 task = ready.pop(position)
                 remaining_work -= float(state.times[task])
@@ -117,6 +205,15 @@ class PSExactSolver(Solver):
                     assignment[task] = machine
                     start[task] = s
                     used_machines = max(used_machines, machine + 1)
+                    if trace.enabled and trace.full:
+                        trace.event(
+                            "decision",
+                            "ps.place/v1",
+                            action={"task": int(task), "machine": int(machine)},
+                            metrics={"start": float(s), "finish": float(finish)},
+                        )
+                    elif trace.enabled:
+                        trace.count("ps.place/v1")
                     search(max(makespan, finish))
                     machine_free[machine] = old_free
                     used_machines = old_used

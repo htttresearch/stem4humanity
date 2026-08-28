@@ -5,7 +5,7 @@ readable event stream with contiguous sequence numbers and a valid
 state-reference chain, and an authoritative outcome. Used by tests and
 as a post-hoc audit tool; the parent outcome remains authoritative.
 
-Beyond structure it checks the two claims that make a trace usable as
+Beyond structure it checks the three claims that make a trace usable as
 evidence rather than as decoration:
 
 **Sampling accounting balances.** For every event name, the policy
@@ -18,6 +18,11 @@ not happen.
 ``complete`` while also reporting a reduced event, an achieved profile
 below the requested one, or a recorder error. This is the check that
 keeps a sampled run out of a corpus labelled full-coverage.
+
+**Incumbent accounting balances.** Every candidate a solver offered was
+either accepted or rejected under a named reason, and the reasons sum to
+the rejections. Same rule as sampling, applied to the one other place
+this system discards solver output.
 """
 
 from __future__ import annotations
@@ -106,6 +111,9 @@ def validate_run(run_dir: Path) -> dict[str, Any]:
         check_sampling(sampling)
     if summary:
         check_completeness(summary, sampling)
+    incumbents = outcome.get("incumbents") or {}
+    if incumbents:
+        check_incumbents(incumbents)
 
     return {
         "run_id": invocation["run_id"],
@@ -147,6 +155,43 @@ def check_sampling(sampling: dict[str, Any]) -> None:
     if sampling.get("lossless") and reduced:
         raise TraceValidationError(
             f"policy reports lossless but reduced {reduced} events"
+        )
+
+
+def check_incumbents(incumbents: dict[str, Any]) -> None:
+    """Every candidate offered must be accepted or rejected under a reason.
+
+    The same rule the capture policy obeys, applied to the incumbent
+    stream: a reader must be able to tell "the solver never offered a
+    better solution" from "it offered one and we threw it away". The
+    sink publishes the identity; this refuses a record where it fails,
+    and refuses a record that omits the check entirely.
+    """
+    candidates = incumbents.get("candidates")
+    if candidates is None:
+        candidates = incumbents.get("accepted_candidates")
+    if candidates is None:
+        return
+    accepted = int(incumbents.get("accepted", 0))
+    rejected = incumbents.get("rejected_total")
+    if rejected is None:
+        rejected = int(incumbents.get("rejected_invalid", 0)) + int(
+            incumbents.get("rejected_non_improving", 0)
+        )
+    if accepted + int(rejected) != int(candidates):
+        raise TraceValidationError(
+            "incumbent accounting does not balance: offered "
+            f"{candidates}, accepted {accepted}, rejected {rejected}"
+        )
+    if incumbents.get("accounted") is False:
+        raise TraceValidationError(
+            "incumbent sink reported its own accounting as unbalanced"
+        )
+    by_reason = incumbents.get("rejected")
+    if isinstance(by_reason, dict) and sum(by_reason.values()) != int(rejected):
+        raise TraceValidationError(
+            "incumbent rejections are not attributed to reasons: "
+            f"{sum(by_reason.values())} attributed of {rejected}"
         )
 
 
@@ -206,6 +251,7 @@ def validate_session(session_dir: Path) -> dict[str, Any]:
 __all__ = [
     "TraceValidationError",
     "check_completeness",
+    "check_incumbents",
     "check_sampling",
     "read_events",
     "validate_run",

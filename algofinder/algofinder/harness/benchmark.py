@@ -182,18 +182,39 @@ def _run_cell(
         outcome["error"] = f"trace setup failed: {type(exc).__name__}: {exc}"
         return outcome
 
-    def _incumbent_observer(t: float, tour: Any, cost: float, tour_id: str) -> None:
+    def _incumbent_observer(incumbent: Any) -> None:
         if trace.enabled:
             trace.event(
                 "incumbent",
                 "incumbent.found",
-                t=float(t),
-                tour_id=tour_id,
-                cost=float(cost),
+                t=float(incumbent.t),
+                solution_id=incumbent.solution_id,
+                # ``tour_id`` predates the generalized sink and is still
+                # what stored records and reference tables join on.
+                tour_id=incumbent.solution_id,
+                cost=float(incumbent.cost),
+                encoded=bool(incumbent.encoded),
+            )
+
+    def _rejection_observer(rejection: Any) -> None:
+        # A rejected candidate is evidence: a solver that offers
+        # infeasible incumbents is a bug, and the old sink made that
+        # invisible. The capture policy decides whether the event
+        # survives; the sink's per-reason counters do not depend on it.
+        if trace.enabled:
+            trace.event(
+                "incumbent",
+                "incumbent.rejected/v1",
+                t=float(rejection.t),
+                outcome=rejection.to_mapping(),
             )
 
     incumbents = ValidatedIncumbentSink(
-        state, on_incumbent=_incumbent_observer, keep_tours=False
+        state,
+        problem_id=problem_id,
+        on_incumbent=_incumbent_observer,
+        on_reject=_rejection_observer,
+        keep_solutions=False,
     )
     solver = all_solvers()[solver_id]()
     capabilities = solver.capabilities().to_mapping()

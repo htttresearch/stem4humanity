@@ -311,22 +311,208 @@ The last row matters: a dataset built from mechanically captured runs is a
 dataset of Python locals, not of algorithmic decisions. It is honest, and it is
 not what a buyer of trajectory data wants.
 
-## What was deliberately not done
+One caveat on the second row, from the contracts added below: `full` on an
+anytime search under a wall-clock budget still costs that search part of its
+budget. For a solver whose answer depends on how many nodes fit in one second,
+compare against `prod` or drop to `decisions`, whose counters report the tree
+size anyway.
 
-- **Trace contracts for the thirty uninstrumented solvers.** They live in
-  `algofinder/solvers/`, outside this workstream's boundary, and each needs a
-  declaration of its atomic steps that only its author should write. Mechanical
-  capture is a floor, not a replacement — phases 3 and 4 of the design document
-  remain open.
+## Closing the integration gaps
+
+The work above left four things open: a TSP-shaped incumbent sink, thirty
+uninstrumented solvers, two unresolved opaque boundaries, and no columnar
+export. The sink, the boundaries, and the columnar export are now done, and
+twelve of the uninstrumented solvers have real contracts. They are recorded
+here rather than in a new document because each changes something this one
+describes.
+
+### The incumbent sink is problem-agnostic
+
+`algofinder/trace/incumbent.py`
+
+`ValidatedIncumbentSink` no longer assumes a permutation. Solution encoding is
+delegated to the registered problem codec's `encode_solution` and improvement
+direction is read from `Problem.minimize`, so every registered problem's
+solution type — a bin-packing assignment, a VRP route plan, a unit-commitment
+schedule, a job-shop ordering — validates and records through the same path.
+
+Two failures it was hiding, both reproduced before the change:
+
+- **Nested solutions raised.** `[int(node) for node in solution]` sat outside
+  the sink's try block, so a VRP, bin-packing, or unit-commitment candidate
+  raised `TypeError` *out of `emit` and into the solver*. Not a silent drop —
+  worse than one. VRP incumbent tracing was unreachable.
+- **Maximization was inverted.** The improvement test was hard-coded to
+  `cost >= last.cost`. On one knapsack instance the sink accepted a 380 and then
+  rejected the 830 that followed as "non-improving", reporting the worse
+  solution as the best. That one *was* silent.
+
+**Nothing is dropped quietly.** Every candidate lands in exactly one bucket —
+accepted, or rejected under a named reason from `REJECTION_REASONS`
+(`infeasible`, `verify_error`, `objective_error`, `not_improving`). The buckets
+must sum to the candidates offered; the summary publishes that identity as
+`accounted`; `validate.check_incumbents` refuses a run record where it fails or
+where the per-reason counts do not sum to the rejection total. The first few
+rejections are retained verbatim with the exception that caused them, an
+`on_reject` observer writes `incumbent.rejected/v1` into the trace beside the
+acceptances, and `strict=True` raises `IncumbentRejected` for a caller that
+would rather fail than record.
+
+A solution the codec cannot encode is a third case, and it is not a rejection:
+the cost is harness-verified and the improvement is real, so the incumbent is
+kept with `encoded=False`, a digest prefixed `unencodable:`, and a counter. This
+is the same rule the capture policy follows — degradation is declared, never
+inferred from an absence.
+
+This is the same invariant as `check_sampling`, applied to the one other place
+in the system where solver output is discarded, and `validate.py` now enforces
+all three claims rather than two.
+
+### Semantic contracts for twelve more solvers
+
+Ten declare `coverage_scope="algorithm"`:
+
+| Solver | What the contract names |
+|---|---|
+| `knapsack-bnb-exact` | search-tree node with depth/bound/incumbent/frontier, bound prune, infeasible branch, incumbent, early exhaustion |
+| `knapsack-dp-exact` | per-item DP stage with improved-cell count, skipped item, reconstruction step |
+| `knapsack-greedy-density` | one take/reject decision per item in density order |
+| `dijkstra` | settle (with frontier size), edge relaxation with the label delta, unreachable-remainder stop |
+| `dag-topological-relaxation` | topological order found, scan in that order, relaxation — the same relax event as Dijkstra with no frontier, which is the whole contrast |
+| `ps-exact` | DFS node with the average-completion bound, bound prune, placement, incumbent, deadline |
+| `ps-list-scheduling` | list step with the ready-set size (through the already-instrumented `list_schedule`) |
+| `jobshop-bnb-exact` | ordering-space size, one evaluation per complete ordering, incumbent |
+| `vrp-savings-ls` | savings construction, candidate-list width, descent convergence |
+| `vrp-ils` | one multistart per parameter pair with its fleet verdict, one ruin-and-recreate iteration with improved/accepted as separate verdicts, repair failure, incumbent, stop reason |
+
+Two declare `coverage_scope="boundary"` with `opaque_components`, resolving the
+two boundaries this document listed as open:
+
+- **`held-karp`** — `opaque_components=("_held_karp_kernel",)`. The subset DP
+  runs inside a kernel that emits nothing — Numba-compiled where the optional
+  dependency is installed, a tight NumPy loop where it is not, and the
+  enter event records which — so the contract brackets the region instead: states to be filled on entry, cost and kernel
+  wall time on exit (with `events_from_kernel: 0` stated rather than implied),
+  and the parent-table walk on the way out, which is the only visible part.
+  Instrumenting the interior would mean one event per (subset, endpoint) state —
+  2^17 × 17 on the largest admitted instance.
+- **`bp-large-items-exact`** — `opaque_components=("networkx.max_weight_matching",)`.
+  The optimality argument lives in the compatibility-graph reduction, which is
+  fully observed (nodes, edges, density); the blossom search that answers it is
+  a third-party routine with no hook, so the contract brackets it with an
+  enter/exit pair carrying pair count and matching wall time.
+
+**Every contract is profile-gated and counts what it does not emit.** Per-node
+and per-edge events fire only at `full`; prunes and settles at `decisions`;
+below that the step is `trace.count`ed. So a `summary` run of
+`knapsack-bnb-exact` emits nothing and still reports `409,171` nodes visited
+rather than looking like a small search — and, because a solver-side counter is
+not a policy reduction, that run correctly achieves the `summary` profile it
+requested. The invariant that a reduced trace cannot claim completeness is
+untouched: it still keys on what the *policy* did.
+
+Measured on the 24-instance knapsack manifest (64 cells, 1 s budget), semantic
+capture only, no autotrace:
+
+| Configuration | Events emitted | Counted | On disk | Wall | vs prod |
+|---|---:|---:|---:|---:|---:|
+| `prod` (no tracing) | — | — | — | 6.85 s | 1.00x |
+| `full` | 444,590 | 0 | 193 MB | 11.01 s | 1.61x |
+| `decisions` | 38,787 | 597,596 | 15.5 MB | 7.69 s | 1.12x |
+| `summary` | 17,853 | 659,676 | 7.9 MB | 7.30 s | 1.07x |
+
+Per-event overhead came out at 11.5 µs at `full`, within noise of the 11.2 µs
+this document measured for the recorder itself — the contract adds the events,
+not a new per-event cost.
+
+**Two latent trace-layer defects surfaced while verifying this**, both in
+`algofinder/trace/`, both fixed here:
+
+- `serialize.NONFINITE_TAGS` keyed positive infinity as `"inf"` while
+  `to_json_value` looked up `"+inf"`. Negative infinity and NaN worked; `+inf`
+  raised `KeyError`. Nothing had emitted one before `jobshop-bnb-exact` started
+  recording per-ordering makespans, 14 of 36 of which are infinite because the
+  machine order contradicts a job's precedence — a deadlock the contract now
+  records as `deadlocked: true` with a null makespan rather than a sentinel.
+- `TraceRecorder.event` caught only `TypeError` and `ValueError` around
+  serialization, so the `KeyError` above escaped into the solver and turned
+  twelve exact runs into `status=error`. It now catches any encoding failure and
+  routes it through `_fail`, which marks the trace incomplete and lets the solve
+  finish. Tracing must never be the reason a solve fails; that guarantee was
+  stated but only partly implemented.
+
+**The observer effect is smaller but not zero.** On the knapsack manifest,
+`full` changed the answer on 5 of 64 cells against prod, `decisions` on 4,
+`summary` on 2 — every one `knapsack-bnb-exact`, and every one already
+budget-limited (`exact=False`) in both runs, so what moved was how far an
+anytime search got in one second, not whether it was correct.
+
+Across every manifest — 624 (instance, solver) cells over all eight problem
+families, `full` profile, 1 s budget — dev and prod disagreed on 18: ten
+`knapsack-bnb-exact`, six `strong-ils-euclidean`, two `vrp-ils`. All three are
+budget-bound anytime searches. Every exact solver, including the twelve
+`jobshop-bnb-exact` cells that had failed before the serialization fix below,
+agreed exactly. Compare with mechanical capture's ~60x slowdown and 830 → 92 on
+`knapsack-bnb-exact`. On unbudgeted deterministic instances the traced and
+untraced answers are identical, which `tests/test_trace_capture.py` asserts.
+
+The same sweep produced 624 runs, all structurally valid, zero errors, zero
+unbalanced incumbent records, 8,486 incumbent candidates offered with 8,483
+accepted and 3 rejected as non-improving, and four partial traces — all of them
+`incremental-exact` hard-timeouts, correctly reported as `partial` rather than
+complete.
+
+Seventeen of the thirty-nine registered solvers now declare a contract.
+The remaining twenty-two — the local-search TSP family, the learned solvers,
+the external adapters, the storage unit-commitment family, and the remaining
+greedy heuristics — still have only the mechanical floor.
+
+### Parquet materialization
+
+`algofinder/store/parquet.py`
+
+Written by DuckDB's own `COPY ... (FORMAT PARQUET)`; no pyarrow, no new
+dependency.
+
+- `materialize` copies the trace schema — `session`, `run`, `event`, `counter`,
+  `campaign_record` — one file per table, optionally Hive-partitioned by
+  session so "read these three sessions" is a directory prune. The 624-run
+  sweep above: 533,723 events from 226 MB of JSONL into 8.0 MB of Parquet in
+  0.78 s.
+- `trajectory export --format parquet` writes the same episodes as
+  `NNNN-episodes.parquet` (one flat row per episode) plus `NNNN-steps.parquet`
+  (one row per step). Splitting them is the point of going columnar: filtering
+  260,862 steps to `category = 'incumbent'` should not decode 261 nested episode
+  records first. Same selection, both formats: 83.9 MB of JSONL against 3.22 MB
+  of ZSTD Parquet, 26x, identical episode and step counts and identical
+  exclusion counts.
+
+**The guarantees survive the format change**, which is the only reason this is
+in scope rather than a convenience. Every episode row carries `trustworthy`,
+`exclusion_reason`, `requested_profile`, `achieved_profile`, `trace_complete`,
+`dropped_events`, and the *verbatim* `sampling_json` — the per-name reduction
+accounting is copied, not paraphrased, because paraphrasing it is the one place
+the completeness invariant could quietly be lost. Column types are declared
+rather than sniffed, so a shard whose `seed` happened to be all-null still reads
+as one table with its neighbours. Every file is SHA-256'd into the same manifest
+the JSONL exporter writes, and `verify` covers either format.
+
+`verify_dataset` also reports **Parquet files the manifest does not list**. A
+mismatched digest is an accident; an extra file of unknown provenance in a
+directory someone paid for is how a dataset gets laundered, and it is the one
+failure a per-shard digest check cannot see.
+
+## What is still not done
+
+- **Trace contracts for the remaining twenty-two solvers.** Mostly the learned
+  and local-search families, plus the three external adapters, whose interiors
+  are opaque and want the boundary treatment `held-karp` now has. Mechanical
+  capture remains their floor.
 - **Checkpoint/delta replay verification.** `validate.py` checks the
   state-reference chain but does not yet replay deltas from a checkpoint and
   compare hashes.
-- **`ValidatedIncumbentSink` is still TSP-shaped.** It assumes a permutation
-  solution, so a bin-packing solution fails silently into `rejected_invalid`. It
-  should route through the problem codec's `encode_solution`.
-- **The two known opaque boundaries** — NetworkX blossom matching and the Numba
-  Held-Karp kernel — are unresolved, as the design document anticipated. They
-  need `coverage_scope="boundary"` and declared `opaque_components`.
-- **Parquet materialization.** The DuckDB schema is a derived cache; a
-  columnar export for large-scale distribution would come after the schema
-  settles.
+- **Enforcement of `supported_profiles`.** A contract declares which profiles it
+  can serve; nothing checks the claim against what the solver emits.
+- **Parquet for the artifact store.** State snapshots and agent bodies are still
+  content-addressed files beside the index; only the tabular schema is
+  columnar.

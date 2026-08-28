@@ -33,6 +33,15 @@ session and run ids of every episode, the code commit, the capture
 policy, and the counts of what was excluded and why. A buyer can
 recompute the digests and re-derive the episodes from the raw sessions.
 
+**Two formats, one manifest.** ``format="jsonl"`` writes the nested
+episode records; ``format="parquet"`` writes the same episodes flattened
+into ``episodes.parquet`` plus a ``steps.parquet`` of their steps
+(:mod:`algofinder.store.parquet`). The provenance fields travel into
+both, including the verbatim sampling report, so a trace reduced by the
+capture policy is still visibly reduced after the format change; and
+both are digested into the same manifest so one ``verify`` covers
+either.
+
 Two episode kinds share one envelope:
 
 ``solver``  the algorithm's own decision sequence — state, action,
@@ -268,6 +277,8 @@ def export(
     require_trustworthy: bool = True,
     allow_multiple_splits: bool = False,
     dataset_id: str | None = None,
+    format: str = "jsonl",
+    compression: str | None = None,
 ) -> dict[str, Any]:
     """Write a trajectory dataset and its manifest. Returns the manifest.
 
@@ -280,6 +291,8 @@ def export(
             "exporting more than one split into one dataset risks training on "
             "evaluation instances; pass allow_multiple_splits=True to confirm"
         )
+    if format not in ("jsonl", "parquet"):
+        raise ValueError(f"unknown export format: {format!r}")
     categories = (
         SOLVER_STEP_CATEGORIES if kind == "solver" else AGENT_STEP_CATEGORIES
     )
@@ -329,10 +342,21 @@ def export(
             split = str(run["split"])
             stats.splits[split] = stats.splits.get(split, 0) + 1
             if len(buffer) >= shard_episodes:
-                shards.append(_write_shard(out_dir, len(shards), buffer, stats))
+                # ``stats.shards`` is the shard ordinal; ``len(shards)``
+                # is the manifest entry count, and a parquet shard
+                # contributes two entries, so numbering by it would skip.
+                shards.extend(
+                    _write_shard(
+                        out_dir, stats.shards, buffer, stats, format, compression
+                    )
+                )
 
         if buffer:
-            shards.append(_write_shard(out_dir, len(shards), buffer, stats))
+            shards.extend(
+                _write_shard(
+                    out_dir, stats.shards, buffer, stats, format, compression
+                )
+            )
 
     manifest = {
         "schema": TRAJECTORY_SCHEMA,
@@ -340,6 +364,7 @@ def export(
         or f"{kind}-{'-'.join(splits) or 'all'}-{_now()[:10]}",
         "created_utc": _now(),
         "episode_kind": kind,
+        "format": format,
         "source_db": str(Path(db_path).resolve()),
         "selection": {
             "splits": list(splits),
@@ -389,9 +414,32 @@ def _warnings(
 
 
 def _write_shard(
-    out_dir: Path, index: int, buffer: list[dict[str, Any]], stats: ExportStats
-) -> dict[str, Any]:
-    """Write one shard and hash it, so the manifest is verifiable."""
+    out_dir: Path,
+    index: int,
+    buffer: list[dict[str, Any]],
+    stats: ExportStats,
+    format: str = "jsonl",
+    compression: str | None = None,
+) -> list[dict[str, Any]]:
+    """Write one shard in the requested format and hash what it produced.
+
+    Returns the manifest entries: one for JSONL, two for Parquet (the
+    episode table and its step table). Either way every byte written is
+    listed with its digest.
+    """
+    if format == "parquet":
+        from algofinder.store.parquet import DEFAULT_COMPRESSION, write_dataset
+
+        entries = write_dataset(
+            out_dir,
+            buffer,
+            compression=compression or DEFAULT_COMPRESSION,
+            stem=f"{index:04d}",
+        )
+        stats.shards += 1
+        stats.bytes += sum(int(entry["bytes"]) for entry in entries)
+        buffer.clear()
+        return entries
     path = out_dir / f"episodes-{index:04d}.jsonl"
     digest = hashlib.sha256()
     size = 0
@@ -407,12 +455,13 @@ def _write_shard(
     stats.bytes += size
     shard = {
         "path": path.name,
+        "format": "jsonl",
         "episodes": len(buffer),
         "bytes": size,
         "sha256": digest.hexdigest(),
     }
     buffer.clear()
-    return shard
+    return [shard]
 
 
 def verify(dataset_dir: str | Path) -> dict[str, Any]:
@@ -426,6 +475,15 @@ def verify(dataset_dir: str | Path) -> dict[str, Any]:
     if not manifest_path.exists():
         return {"ok": False, "error": "missing manifest.json"}
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("format") == "parquet":
+        # Columnar datasets are verified by the module that wrote them,
+        # which also reports parquet files the manifest never listed.
+        from algofinder.store.parquet import verify_dataset
+
+        result = verify_dataset(dataset_dir)
+        result["episodes"] = manifest.get("counts", {}).get("episodes")
+        result["dataset_id"] = manifest.get("dataset_id")
+        return result
     problems: list[str] = []
     checked = 0
     for shard in manifest.get("shards", []):
@@ -448,7 +506,13 @@ def verify(dataset_dir: str | Path) -> dict[str, Any]:
 
 
 def read_episodes(dataset_dir: str | Path) -> Iterator[dict[str, Any]]:
-    """Stream every episode of an exported dataset."""
+    """Stream every episode of a JSONL dataset.
+
+    Parquet datasets are read with
+    :func:`algofinder.store.parquet.read_episodes`, which returns flat
+    rows; the two formats are deliberately not made to look alike, since
+    the flattening is the reason to choose the columnar one.
+    """
     dataset_dir = Path(dataset_dir)
     for path in sorted(dataset_dir.glob("episodes-*.jsonl")):
         with open(path, "rb") as handle:
@@ -474,6 +538,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--include-untrustworthy", action="store_true")
     parser.add_argument("--allow-multiple-splits", action="store_true")
     parser.add_argument("--dataset-id", default=None)
+    parser.add_argument(
+        "--format",
+        choices=("jsonl", "parquet"),
+        default="jsonl",
+        help="jsonl: nested episode records; parquet: flat episode and step tables",
+    )
+    parser.add_argument("--compression", default=None)
     args = parser.parse_args(argv)
 
     if args.command == "verify":
@@ -491,9 +562,12 @@ def main(argv: list[str] | None = None) -> int:
         require_trustworthy=not args.include_untrustworthy,
         allow_multiple_splits=args.allow_multiple_splits,
         dataset_id=args.dataset_id,
+        format=args.format,
+        compression=args.compression,
     )
     summary = {
         "dataset_id": manifest["dataset_id"],
+        "format": manifest["format"],
         "counts": manifest["counts"],
         "shards": len(manifest["shards"]),
         "warnings": manifest["warnings"],

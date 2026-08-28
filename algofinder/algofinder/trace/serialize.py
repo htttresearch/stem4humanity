@@ -15,9 +15,13 @@ from typing import Any
 
 import numpy as np
 
+#: Keys are exactly the tokens ``to_json_value`` looks up. They were not,
+#: once: the positive-infinity entry was keyed ``"inf"`` while the lookup
+#: asked for ``"+inf"``, so every finite-looking payload serialized and
+#: any payload carrying ``+inf`` raised ``KeyError`` out of the recorder.
 NONFINITE_TAGS = {
     "nan": {"_nonfinite": "nan"},
-    "inf": {"_nonfinite": "+inf"},
+    "+inf": {"_nonfinite": "+inf"},
     "-inf": {"_nonfinite": "-inf"},
 }
 

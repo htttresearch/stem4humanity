@@ -48,6 +48,14 @@ from algofinder.solvers.vrp.local_search import (
 from algofinder.solvers.vrp.model import RouteModel, assert_matches_state
 from algofinder.solvers.vrp.ruin_recreate import recreate, ruin
 from algofinder.solvers.vrp.savings import clarke_wright
+from algofinder.trace.contract import trace_contract
+
+
+def _trace(context: Any | None):
+    """The run's recorder, or the null one outside dev mode."""
+    from algofinder.trace.recorder import NullTraceRecorder
+
+    return context.trace if context is not None else NullTraceRecorder()
 
 #: Savings parameter grid for the multi-start phase.  ``lambda`` below 1
 #: builds compact routes (good on clustered customers), above 1 builds
@@ -79,6 +87,34 @@ def _deadline(budget_seconds: float | None, started: float):
 
 
 @register_solver
+@trace_contract(
+    version=1,
+    state_schema="vrp.route-plan/v1",
+    atomic_steps={
+        "vrp.savings-construct/v1": (
+            "Clarke-Wright merging finished: route count, cost, and the "
+            "savings parameters that produced them"
+        ),
+        "vrp.candidate-lists/v1": (
+            "the candidate neighbour lists that restrict every move "
+            "afterwards; their width is the search's real branching factor"
+        ),
+        "vrp.descent-end/v1": (
+            "variable-neighbourhood descent converged: final cost and the "
+            "share of the gain that came from the search rather than the "
+            "construction"
+        ),
+        "vrp.incumbent/v1": (
+            "a route plan offered to the harness sink for independent "
+            "verification and scoring"
+        ),
+    },
+    derived_state={
+        "routes": "the plan carried by the incumbent event",
+        "loads": "sum of customer demands per route, from the state",
+    },
+    coverage_scope="algorithm",
+)
 class VRPSavingsLocalSearchSolver(Solver):
     """Clarke-Wright savings followed by variable-neighbourhood descent."""
 
@@ -115,19 +151,59 @@ class VRPSavingsLocalSearchSolver(Solver):
         context: Any | None = None,
     ) -> SolverResult:
         started = perf_counter()
+        trace = _trace(context)
+        sink = getattr(context, "incumbents", None) if context is not None else None
         vrp = _require_vrp_state(state)
         model = RouteModel.from_state(vrp)
         expired = _deadline(budget_seconds, started)
 
         routes = clarke_wright(model, lambda_=self.lambda_, mu=self.mu)
         construction_cost = model.solution_cost(routes)
+        if trace.enabled:
+            trace.event(
+                "transition",
+                "vrp.savings-construct/v1",
+                action={"lambda": self.lambda_, "mu": self.mu},
+                metrics={
+                    "routes": len(routes),
+                    "cost": float(construction_cost),
+                    "customers": int(vrp.customer_count),
+                },
+            )
+        if sink is not None:
+            sink.emit(
+                perf_counter() - started, [list(route) for route in routes]
+            )
         if self.descend:
             neighbour_lists = candidate_neighbours(model, self.neighbours)
+            if trace.enabled and trace.decisions:
+                trace.event(
+                    "decision",
+                    "vrp.candidate-lists/v1",
+                    metrics={
+                        "width": self.neighbours,
+                        "customers": int(vrp.customer_count),
+                    },
+                )
             routes = variable_neighbourhood_descent(
                 model, routes, neighbour_lists, deadline=expired
             )
         cost = model.solution_cost(routes)
         assert_matches_state(model, vrp, routes)
+        if trace.enabled:
+            trace.event(
+                "transition",
+                "vrp.descent-end/v1",
+                metrics={
+                    "cost": float(cost),
+                    "construction_cost": float(construction_cost),
+                    "routes": len(routes),
+                },
+            )
+        if sink is not None:
+            sink.emit(
+                perf_counter() - started, [list(route) for route in routes]
+            )
         return SolverResult(
             solution=[list(route) for route in routes],
             cost=float(cost),
@@ -149,6 +225,37 @@ class VRPSavingsLocalSearchSolver(Solver):
 
 
 @register_solver
+@trace_contract(
+    version=1,
+    state_schema="vrp.route-plan/v1",
+    atomic_steps={
+        "vrp.multistart/v1": (
+            "one savings parameter pair constructed, descended, and "
+            "scored; carries whether it fits the declared fleet, which is "
+            "why a start can be discarded despite a lower cost"
+        ),
+        "vrp.perturb/v1": (
+            "one ruin-and-recreate iteration: customers removed, whether "
+            "repair succeeded, the repaired cost, and the two independent "
+            "verdicts -- improved the record, and accepted into the "
+            "record-to-record band"
+        ),
+        "vrp.repair-failed/v1": (
+            "regret repair could not reinsert every removed customer, so "
+            "the iteration was abandoned"
+        ),
+        "vrp.incumbent/v1": "the record route plan improved",
+        "vrp.ils-stop/v1": (
+            "why the ILS loop ended: budget, iteration cap, or an empty "
+            "ruin"
+        ),
+    },
+    derived_state={
+        "current": "replay of accepted perturb events from the best start",
+        "best": "the plan carried by the last incumbent event",
+    },
+    coverage_scope="algorithm",
+)
 class VRPIteratedLocalSearchSolver(Solver):
     """Multi-start savings, descent, then ruin-and-recreate ILS."""
 
@@ -187,6 +294,8 @@ class VRPIteratedLocalSearchSolver(Solver):
         context: Any | None = None,
     ) -> SolverResult:
         started = perf_counter()
+        trace = _trace(context)
+        sink = getattr(context, "incumbents", None) if context is not None else None
         vrp = _require_vrp_state(state)
         model = RouteModel.from_state(vrp)
         expired = _deadline(budget_seconds, started)
@@ -203,8 +312,27 @@ class VRPIteratedLocalSearchSolver(Solver):
                 model, routes, neighbour_lists, deadline=expired
             )
             cost = model.solution_cost(routes)
-            if cost < best_cost and model.fleet_feasible(routes):
+            feasible = model.fleet_feasible(routes)
+            if cost < best_cost and feasible:
                 best, best_cost = routes, cost
+                if sink is not None:
+                    sink.emit(
+                        perf_counter() - started, [list(r) for r in routes]
+                    )
+            if trace.enabled:
+                trace.event(
+                    "decision",
+                    "vrp.multistart/v1",
+                    action={"start": starts, "lambda": lambda_, "mu": mu},
+                    metrics={
+                        "cost": float(cost),
+                        "routes": len(routes),
+                        "best": (
+                            None if best_cost == float("inf") else float(best_cost)
+                        ),
+                    },
+                    outcome={"fleet_feasible": bool(feasible)},
+                )
             if expired():
                 break
         if best is None:
@@ -224,6 +352,7 @@ class VRPIteratedLocalSearchSolver(Solver):
         iterations = 0
         accepted = 0
         improvements = 0
+        stop_reason = "iteration_cap"
         while iterations < self.max_iterations and not expired():
             iterations += 1
             remainder, removed = ruin(
@@ -234,19 +363,70 @@ class VRPIteratedLocalSearchSolver(Solver):
                 radial_probability=self.radial_probability,
             )
             if not removed:
+                stop_reason = "empty_ruin"
                 break
             repaired = recreate(model, remainder, removed)
             if repaired is None:
+                if trace.enabled and trace.decisions:
+                    trace.event(
+                        "prune",
+                        "vrp.repair-failed/v1",
+                        metrics={"iteration": iterations, "removed": len(removed)},
+                    )
+                else:
+                    trace.count("vrp.repair-failed/v1")
                 continue
             repaired = variable_neighbourhood_descent(
                 model, repaired, neighbour_lists, max_rounds=8, deadline=expired
             )
             if not model.fleet_feasible(repaired):
+                if trace.enabled and trace.decisions:
+                    trace.event(
+                        "prune",
+                        "vrp.perturb/v1",
+                        action={"iteration": iterations, "removed": len(removed)},
+                        outcome={"rejected": "fleet_infeasible"},
+                    )
+                else:
+                    trace.count("vrp.perturb/v1")
                 continue
             cost = model.solution_cost(repaired)
-            if cost < best_cost - 1e-9:
+            improved = cost < best_cost - 1e-9
+            if improved:
                 best, best_cost = [list(r) for r in repaired], cost
                 improvements += 1
+                if trace.enabled:
+                    trace.event(
+                        "incumbent",
+                        "vrp.incumbent/v1",
+                        outcome={
+                            "cost": float(cost),
+                            "routes": len(best),
+                            "iteration": iterations,
+                        },
+                    )
+                if sink is not None:
+                    sink.emit(perf_counter() - started, [list(r) for r in best])
+            if trace.enabled:
+                if trace.full:
+                    trace.event(
+                        "transition",
+                        "vrp.perturb/v1",
+                        action={"iteration": iterations, "removed": len(removed)},
+                        metrics={
+                            "cost": float(cost),
+                            "best": float(best_cost),
+                            "routes": len(repaired),
+                        },
+                        outcome={
+                            "improved": bool(improved),
+                            "accepted": bool(
+                                cost <= best_cost * (1.0 + self.acceptance_slack)
+                            ),
+                        },
+                    )
+                else:
+                    trace.count("vrp.perturb/v1")
             # Record-to-record travel: wander within a slack band of the
             # record, which escapes local optima without the tuning
             # burden of a temperature schedule.
@@ -254,8 +434,24 @@ class VRPIteratedLocalSearchSolver(Solver):
                 current = repaired
                 accepted += 1
 
+        else:
+            if iterations >= self.max_iterations:
+                stop_reason = "iteration_cap"
+            else:
+                stop_reason = "budget"
         assert best is not None
         assert_matches_state(model, vrp, best)
+        if trace.enabled:
+            trace.event(
+                "diagnostic",
+                "vrp.ils-stop/v1",
+                outcome={"reason": stop_reason},
+                metrics={
+                    "iterations": iterations,
+                    "accepted": accepted,
+                    "improvements": improvements,
+                },
+            )
         return SolverResult(
             solution=[list(route) for route in best],
             cost=float(best_cost),

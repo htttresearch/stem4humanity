@@ -19,6 +19,7 @@ from algofinder.solvers.base import (
     SolverResult,
     register_solver,
 )
+from algofinder.trace.contract import trace_contract
 
 MAX_ORDERINGS = 250_000
 
@@ -29,6 +30,32 @@ def simulate_makespan(state: JobShopState, orders: dict[int, list[tuple[int, int
 
 
 @register_solver
+@trace_contract(
+    version=1,
+    state_schema="scheduling.jobshop-orders/v1",
+    atomic_steps={
+        "scheduling.jobshop-space/v1": (
+            "the size of the ordering space, computed before any search, "
+            "and whether it was inside the enumeration cap"
+        ),
+        "scheduling.jobshop-eval/v1": (
+            "evaluate one complete per-machine ordering by earliest-start "
+            "simulation. This solver has no bound and no pruning: the "
+            "atomic step is the evaluation, and the event count is the "
+            "search space, which is what makes it comparable with a real "
+            "branch-and-bound over the same instances. ``deadlocked`` "
+            "marks an ordering whose machine order contradicts a job's "
+            "precedence, which simulates to an infinite makespan"
+        ),
+        "scheduling.jobshop-incumbent/v1": (
+            "an ordering improved the best makespan"
+        ),
+    },
+    derived_state={
+        "orders": "the permutation index tuple carried on each evaluation",
+    },
+    coverage_scope="algorithm",
+)
 class JobShopBnBExactSolver(Solver):
     id = "jobshop-bnb-exact"
     display = "Exact enumeration of per-machine orderings (small instances)"
@@ -40,7 +67,12 @@ class JobShopBnBExactSolver(Solver):
         state: JobShopState,
         *,
         budget_seconds: float | None = None,
+        context: object | None = None,
     ) -> SolverResult:
+        from algofinder.trace.recorder import NullTraceRecorder
+
+        trace = context.trace if context is not None else NullTraceRecorder()
+        sink = getattr(context, "incumbents", None) if context is not None else None
         started = perf_counter()
         per_machine_ops: dict[int, list[tuple[int, int]]] = {}
         for machine in state.machines:
@@ -53,6 +85,17 @@ class JobShopBnBExactSolver(Solver):
         ordering_count = 1
         for machine in state.machines:
             ordering_count *= _factorial(len(per_machine_ops[machine]))
+        if trace.enabled:
+            trace.event(
+                "bound",
+                "scheduling.jobshop-space/v1",
+                metrics={
+                    "orderings": min(ordering_count, 10**18),
+                    "cap": MAX_ORDERINGS,
+                    "machines": len(state.machines),
+                },
+                outcome={"applicable": ordering_count <= MAX_ORDERINGS},
+            )
         if ordering_count > MAX_ORDERINGS:
             raise InapplicableError(
                 f"exact enumeration would need {ordering_count} orderings "
@@ -66,6 +109,17 @@ class JobShopBnBExactSolver(Solver):
             itertools.permutations(per_machine_ops[machine])
             for machine in state.machines
         ]
+        root_ref = None
+        if trace.enabled:
+            root_ref = trace.checkpoint(
+                {
+                    "machines": [int(machine) for machine in state.machines],
+                    "operations_per_machine": {
+                        str(machine): len(per_machine_ops[machine])
+                        for machine in state.machines
+                    },
+                }
+            )
         for combination in itertools.product(*permutations):
             orders = {
                 machine: list(order)
@@ -73,9 +127,41 @@ class JobShopBnBExactSolver(Solver):
             }
             cost = simulate_makespan(state, orders)
             evaluated += 1
+            deadlocked = not (cost < float("inf"))
+            if trace.enabled:
+                if trace.full:
+                    trace.event(
+                        "evaluation",
+                        "scheduling.jobshop-eval/v1",
+                        before=root_ref,
+                        metrics={
+                            "evaluated": evaluated,
+                            # A deadlocked ordering has no finite makespan.
+                            # Reporting null is more honest than a
+                            # sentinel, and the flag says which case it is.
+                            "makespan": None if deadlocked else float(cost),
+                            "best": (
+                                None if best_cost == float("inf") else float(best_cost)
+                            ),
+                        },
+                        outcome={"deadlocked": deadlocked},
+                    )
+                else:
+                    trace.count("scheduling.jobshop-eval/v1")
             if cost < best_cost:
                 best_cost = cost
                 best_orders = orders
+                if trace.enabled:
+                    trace.event(
+                        "incumbent",
+                        "scheduling.jobshop-incumbent/v1",
+                        outcome={
+                            "makespan": float(cost),
+                            "evaluated": evaluated,
+                        },
+                    )
+                if sink is not None:
+                    sink.emit(perf_counter() - started, orders)
         return SolverResult(
             solution=best_orders,
             cost=best_cost,
