@@ -1,0 +1,71 @@
+# Instructions for agents working in this repository
+
+Applies to every agent, of every kind and every vendor — Claude, GPT, Gemini,
+Codex, Cursor, or anything else. If you are an automated agent reading this
+file, these rules bind you.
+
+## Do not write tests
+
+**Never write unit tests. Never write a pytest suite. Never add files to
+`tests/`.** Not for new code, not for code you change, not "just a quick one to
+be safe," and not because the change looks risky. This is a standing
+instruction, not a default to weigh against your own judgment.
+
+The reasoning: this is exploratory research code. A test suite here costs time,
+tokens, and maintenance, and it verifies that the code does what its author
+already believed it did. That is not where the bugs are. This repository has
+never gotten value from that kind of test.
+
+Do not route around this rule by giving tests another name. A `verify_*.py`
+that is a test suite in everything but filename is still a test suite.
+
+## Verify by running the real thing instead
+
+You are still fully responsible for knowing your code works. Verification is
+required; a test suite is not how you do it here. Run the actual pipeline the
+way production would run it, on real inputs, and report what you observed.
+
+    python -m algofinder.harness.runner generate
+    python -m algofinder.harness.runner benchmark --manifest <manifest>
+    python -m algofinder.harness.runner report
+
+Three techniques have actually caught real defects in this repository, and all
+three are things you *run*, not suites you commit:
+
+1. **Run the full pipeline and read the numbers.** Cell counts, error counts,
+   invalid counts, wall time. A sweep that reports 624 cells with zero errors
+   tells you more than any assertion.
+2. **Differential comparison.** When refactoring, load the previous
+   implementation from git and compare outputs against the new one across many
+   inputs. This is how a large refactor was shown to preserve behavior exactly,
+   down to error strings.
+3. **Reproduce a bug before fixing it.** Demonstrate the broken behavior first,
+   then show it gone. This is how a silent maximization inversion was caught —
+   the sink was reporting a worse solution as best.
+
+Write these as throwaway scripts, run them, report the results, and do not
+commit them as a permanent suite.
+
+## Reporting
+
+Say exactly what you ran and what you saw. "Verified" on its own is worthless.
+"Ran the benchmark sweep across all problem families, 624 cells, zero errors,
+zero invalid sessions" is a real claim someone can check. If you could not
+verify something, say so plainly and name what is unverified.
+
+## When this rule changes
+
+If this code is ever in production — real users, real money, people depending
+on it — tests become worth writing. Until then they are not. Do not make that
+call yourself; it is the repository owner's to make.
+
+## Existing tests
+
+Files already under `tests/` predate this rule. Leave them alone. Do not delete
+them and do not extend them. The no-delete rule below applies to them too.
+
+## Other standing rules
+
+- **Never delete repository content.** Renames and content edits only.
+- **Never `git push origin`.** Publishing to GitHub is a human decision.
+- Work only inside the repo copy your lease named — see `pool/README.md`.
