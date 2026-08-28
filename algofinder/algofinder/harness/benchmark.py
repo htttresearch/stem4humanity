@@ -21,6 +21,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any, Iterable, Literal
 
+from algofinder.benchmark.held_karp_bound import certified_gap_percent
 from algofinder.problems.base import Instance
 from algofinder.problems.registry import get_problem
 from algofinder.harness.runenv import environment_id as _env_id
@@ -59,6 +60,16 @@ class BenchmarkRun:
     cost: float | None = None
     best_known: float | None = None
     gap_percent: float | None = None
+    lower_bound: float | None = None
+    lower_bound_method: str | None = None
+    certified_gap_percent: float | None = None
+    """Gap to a proven lower bound: an upper bound on the true optimality gap.
+
+    ``gap_percent`` is relative to ``best_known``, which only exists for the
+    handful of instances small enough to solve exactly.  A certified bound
+    (see ``algofinder.benchmark.held_karp_bound``) exists at any size, so this
+    is the field that makes runs on realistic instances scoreable at all.
+    """
     exact: bool | None = None
     wall_seconds: float | None = None
     cpu_seconds: float | None = None
@@ -381,6 +392,24 @@ def _instance_sha(instance: Instance) -> str:
     return sha256_hex(instance.to_mapping())
 
 
+def _instance_lower_bound(instance: Instance) -> tuple[float | None, str | None]:
+    """Read a precomputed certified lower bound off the instance descriptor.
+
+    Instances are annotated ahead of time (``held_karp_bound.annotate``) so
+    that bound computation never competes with solvers for the run budget.
+    An exact ``best_known`` is itself the tightest possible lower bound and is
+    used when no separate record exists.
+    """
+    record = instance.data.get("lower_bound")
+    if isinstance(record, dict) and record.get("value") is not None:
+        return float(record["value"]), str(record.get("method") or "unknown")
+    if isinstance(record, (int, float)):
+        return float(record), "unknown"
+    if instance.best_known is not None:
+        return float(instance.best_known), "certified_optimum"
+    return None, None
+
+
 def _build_run(
     instance: Instance,
     solver_cls: type,
@@ -388,6 +417,7 @@ def _build_run(
     invocation: Any = None,
 ) -> BenchmarkRun:
     problem = get_problem(instance.problem)
+    lower_bound, lower_bound_method = _instance_lower_bound(instance)
     run = BenchmarkRun(
         instance=instance.name,
         problem=instance.problem,
@@ -399,6 +429,8 @@ def _build_run(
         tags=sorted(solver_cls.tags),
         status=outcome["status"],
         best_known=instance.best_known,
+        lower_bound=lower_bound,
+        lower_bound_method=lower_bound_method,
         error=outcome["error"],
         metadata=outcome["metadata"],
         session_id=invocation.session_id if invocation else None,
@@ -414,6 +446,10 @@ def _build_run(
         if instance.best_known is not None:
             run.gap_percent = problem.gap_percent(
                 run.cost, float(instance.best_known)
+            )
+        if run.lower_bound is not None and problem.minimize:
+            run.certified_gap_percent = certified_gap_percent(
+                run.cost, run.lower_bound
             )
     run.cpu_seconds = outcome.get("cpu_seconds")
     run.peak_rss_bytes = outcome.get("peak_rss_bytes")

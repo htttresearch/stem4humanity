@@ -53,6 +53,13 @@ class TSPProblem(Problem):
             )
         if subproblem in ("euclidean", "clustered"):
             points = np.asarray(instance.data["points"], dtype=float)
+            if instance.data.get("metric") == "city_road":
+                # Synthetic-city instances carry coordinates but their cost is
+                # road distance around a river; the builder lives with the
+                # generator so the geometry has a single definition.
+                from algofinder.benchmark.city import build_state
+
+                return build_state(instance)
             return EuclideanTravellingSalespersonProblem(instance.name, points)
         raise ValueError(f"unknown tsp subproblem: {subproblem}")
 
