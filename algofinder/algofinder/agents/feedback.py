@@ -49,10 +49,24 @@ class FeedbackPolicy:
 
 def _redact_validation(value: dict[str, Any], rounding: int) -> dict[str, Any]:
     allowed = {"gate", "status", "aggregate", "metric_vector", "summary", "reason", "stage"}
+    # Filtering only the top level let a private key or a per-instance vector
+    # ride through inside `metric_vector` / `aggregate`, which are themselves
+    # allowed.  Validation is aggregate-only, so those mappings get the same
+    # scalar-shape filter the challenge zone uses.
     return {
-        key: _round(item, rounding)
+        key: _round(_aggregate_only(item) if key in {"aggregate", "metric_vector"} else item, rounding)
         for key, item in value.items()
         if key in allowed and key not in _PRIVATE_KEYS
+    }
+
+
+def _aggregate_only(item: Any) -> Any:
+    """Reduce a metric mapping to named scalar measurements."""
+    if not isinstance(item, dict):
+        return item
+    return {
+        key: sub for key, sub in item.items()
+        if key not in _PRIVATE_KEYS and _is_scalar(sub)
     }
 
 
@@ -61,13 +75,24 @@ def _redact_challenge(value: dict[str, Any], rounding: int) -> dict[str, Any]:
     result: dict[str, Any] = {"gate": gate}
     aggregate = value.get("aggregate") or value.get("metric_vector")
     if isinstance(aggregate, dict):
+        # An aggregate over hidden instances is a scalar by definition.  Any
+        # list, tuple, or nested mapping is a per-instance vector wearing an
+        # aggregate's name, and passing one through defeats this function's
+        # whole purpose.  Filter by SHAPE, not by key name: a name blocklist
+        # only ever excludes the vectors somebody already thought of, and
+        # `per_instance` was not one of them.
         result["aggregate"] = _round({
             key: item for key, item in aggregate.items()
-            if key not in _PRIVATE_KEYS
+            if key not in _PRIVATE_KEYS and _is_scalar(item)
         }, rounding)
     if value.get("reason") in {"policy", "build", "correctness", "resource"}:
         result["reason"] = value["reason"]
     return result
+
+
+def _is_scalar(value: Any) -> bool:
+    """True for a single measurement, false for anything per-instance shaped."""
+    return value is None or isinstance(value, (int, float, bool))
 
 
 def _round(value: Any, digits: int) -> Any:
