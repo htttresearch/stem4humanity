@@ -22,6 +22,7 @@ from algofinder.problems.tsp import (
     EuclideanTravellingSalespersonProblem,
     TravellingSalespersonProblem,
 )
+from algofinder.problems.vrp import CVRPState, VRPTWState
 from algofinder.problems.unit_commitment import (
     StorageArbitrageState,
     UnitCommitmentState,
@@ -104,10 +105,33 @@ class BinPackingProblem(Problem):
 
 
 @register_problem
-class VRPProblem(_PlannedProblem):
+class VRPProblem(Problem):
     id = "vrp"
-    display = "Vehicle Routing Problem"
-    subproblems = ("cvrp", "vrptw", "open-euclidean")
+    display = "Vehicle Routing (capacitated / time windows)"
+    subproblems = ("cvrp", "vrptw")
+
+    def build_state(self, instance: Instance) -> ProblemState:
+        data = instance.data
+        common = {
+            "demands": data["demands"],
+            "capacity": float(data["capacity"]),
+            "points": data.get("points"),
+            "distances": data.get("distances"),
+            "vehicles": data.get("vehicles"),
+            "vehicle_fixed_cost": float(data.get("vehicle_fixed_cost", 0.0)),
+            "rounding": str(data.get("rounding", "exact")),
+        }
+        if instance.subproblem == "cvrp":
+            return CVRPState(instance.name, **common)
+        if instance.subproblem == "vrptw":
+            return VRPTWState(
+                instance.name,
+                time_windows=data["time_windows"],
+                service_times=data["service_times"],
+                travel_times=data.get("travel_times"),
+                **common,
+            )
+        raise ValueError(f"unknown vrp subproblem: {instance.subproblem}")
 
 
 @register_problem

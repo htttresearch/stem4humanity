@@ -138,6 +138,29 @@ class UnitCommitmentCodec(_BaseCodec):
         }
 
 
+@register_codec("vrp")
+class VRPCodec(_BaseCodec):
+    schema_id = "vrp-state/v1"
+
+    def encode_state(self, state: object) -> dict:
+        encoded = {
+            "variant": getattr(state, "subproblem", "cvrp"),
+            "demands": _matrices(state.demands),
+            "capacity": float(state.capacity),
+            "vehicles": state.vehicles,
+            "vehicle_fixed_cost": float(state.vehicle_fixed_cost),
+            "rounding": str(state.rounding),
+            "distances": _matrices(state.distances),
+        }
+        if state.points is not None:
+            encoded["points"] = _matrices(state.points)
+        if hasattr(state, "time_windows"):
+            encoded["time_windows"] = _matrices(state.time_windows)
+            encoded["service_times"] = _matrices(state.service_times)
+            encoded["travel_times"] = _matrices(state.travel_times)
+        return encoded
+
+
 __all__ = [
     "BinPackingCodec",
     "KnapsackCodec",
@@ -146,4 +169,5 @@ __all__ = [
     "ShortestPathCodec",
     "TSPCodec",
     "UnitCommitmentCodec",
+    "VRPCodec",
 ]

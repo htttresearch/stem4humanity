@@ -8,6 +8,7 @@ from algofinder.solvers import scheduling  # noqa: F401
 from algofinder.solvers import shortest_path  # noqa: F401
 from algofinder.solvers import tsp  # noqa: F401
 from algofinder.solvers import unit_commitment  # noqa: F401
+from algofinder.solvers import vrp  # noqa: F401
 
 __all__ = [
     "adapters",
@@ -18,4 +19,5 @@ __all__ = [
     "shortest_path",
     "tsp",
     "unit_commitment",
+    "vrp",
 ]

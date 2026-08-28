@@ -41,6 +41,7 @@ MANIFEST_GENERATORS = [
     ("algofinder.instances.shortest_path", "generate_shortest_path_manifests"),
     ("algofinder.instances.scheduling", "generate_scheduling_manifests"),
     ("algofinder.instances.unit_commitment", "generate_unit_commitment_manifests"),
+    ("algofinder.instances.vrp", "generate_vrp_manifests"),
 ]
 
 

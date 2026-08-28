@@ -36,6 +36,11 @@ deliberately small, and which kind of overfitting is still fatal.
 | Parallel scheduling | general, forest | `parsched_general`, `parsched_forest` |
 | Shortest path | DAG | `shortest_path` |
 | Unit commitment | classic (thermal), storage-augmented | `unit_commitment_classic`, `unit_commitment_storage` |
+| Vehicle routing | CVRP, VRPTW (TSP as the one-vehicle special case) | `vrp_cvrp`, `vrp_vrptw` |
+
+The deliberate four-class lineup this list is being consolidated into —
+and the disposition of every problem above — is argued in
+`docs/problem-class-lineup.md`.
 
 ## Solvers
 
@@ -47,6 +52,10 @@ used in `data/results/leaderboard.md`:
 - TSP / knapsack / scheduling / bin packing / parallel scheduling /
   shortest path: `*-exact-dfs`, `*-exact-*` (DP), `*-heuristic-*`,
   `*-learned-*` (e.g. `bp-learned`, `sp-learned`, `ps-learned`).
+- Vehicle routing: `vrp-savings-ls` (Clarke-Wright + variable-neighbourhood
+  descent) and `vrp-ils` (savings multi-start + ruin-and-recreate iterated
+  local search). No exact solver ships for this class, so `best_known` is
+  deliberately left unset rather than seeded from a heuristic incumbent.
 - Unit commitment: `uc-exact-dp`, `uc-priority-list`, `uc-learned-commitment`
   (classic); `uc-storage-dp`, `uc-storage-threshold`, `uc-storage-learned`
   (storage). Best-known exact answers are recorded on every generated

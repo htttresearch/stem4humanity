@@ -1,0 +1,286 @@
+"""General-purpose CVRP/VRPTW baselines: savings + descent, and an ILS.
+
+Two solvers, both applying to ``vrp:cvrp`` and ``vrp:vrptw``:
+
+``vrp-savings-ls``
+    Clarke-Wright savings construction followed by variable-neighbourhood
+    descent.  Deterministic, sub-second on a few hundred customers, and
+    the reference point for "did the construction or the search do the
+    work".
+
+``vrp-ils``
+    The one the thesis actually needs.  A small grid of savings
+    parameters is constructed and descended, the best is kept, and the
+    remaining budget goes to iterated local search with ruin-and-recreate
+    perturbation under record-to-record acceptance.
+
+``vrp-ils`` is deliberately not a strawman.  A savings construction alone
+sits roughly 10-15% above best-known on CVRP; adding a candidate-restricted
+descent over four neighbourhoods brings that to the high single digits;
+ruin-and-recreate ILS with regret repair is the skeleton of the published
+metaheuristics and closes most of the rest given seconds rather than
+milliseconds.  The thesis claims a *specialization* gain over a competent
+general solver, and that claim is worthless measured against a bad one.
+
+Neither solver ever returns an unverified solution: the final routing is
+checked against the problem state itself, not against the fast internal
+model, before it is handed back.
+"""
+
+from __future__ import annotations
+
+from time import perf_counter
+from typing import Any
+
+import numpy as np
+
+from algofinder.problems.vrp import CVRPState
+from algofinder.solvers.base import (
+    InapplicableError,
+    Solver,
+    SolverResult,
+    register_solver,
+)
+from algofinder.solvers.vrp.local_search import (
+    candidate_neighbours,
+    variable_neighbourhood_descent,
+)
+from algofinder.solvers.vrp.model import RouteModel, assert_matches_state
+from algofinder.solvers.vrp.ruin_recreate import recreate, ruin
+from algofinder.solvers.vrp.savings import clarke_wright
+
+#: Savings parameter grid for the multi-start phase.  ``lambda`` below 1
+#: builds compact routes (good on clustered customers), above 1 builds
+#: radial ones (good when the depot is eccentric); ``mu`` biases merges
+#: towards customers at similar depot distance.
+DEFAULT_SAVINGS_GRID: tuple[tuple[float, float], ...] = (
+    (1.0, 0.0),
+    (0.8, 0.0),
+    (1.2, 0.0),
+    (1.0, 0.3),
+    (0.6, 0.2),
+    (1.4, 0.1),
+)
+
+
+def _require_vrp_state(state: Any) -> CVRPState:
+    if not isinstance(state, CVRPState):
+        raise InapplicableError(
+            f"expected a CVRP/VRPTW state, got {type(state).__name__}"
+        )
+    return state
+
+
+def _deadline(budget_seconds: float | None, started: float):
+    if budget_seconds is None:
+        return lambda: False
+    limit = started + float(budget_seconds)
+    return lambda: perf_counter() >= limit
+
+
+@register_solver
+class VRPSavingsLocalSearchSolver(Solver):
+    """Clarke-Wright savings followed by variable-neighbourhood descent."""
+
+    id = "vrp-savings-ls"
+    display = "Clarke-Wright savings + VND"
+    tags = frozenset({"heuristic"})
+    applies_to = frozenset({"vrp:cvrp", "vrp:vrptw"})
+    parameter_space = {
+        "lambda_": {"type": "float", "low": 0.4, "high": 2.0},
+        "mu": {"type": "float", "low": 0.0, "high": 1.0},
+        "neighbours": {"type": "int", "low": 4, "high": 30},
+        "max_segment": {"type": "int", "low": 1, "high": 3},
+    }
+
+    def __init__(
+        self,
+        lambda_: float = 1.0,
+        mu: float = 0.0,
+        neighbours: int = 12,
+        max_segment: int = 3,
+        descend: bool = True,
+    ) -> None:
+        self.lambda_ = float(lambda_)
+        self.mu = float(mu)
+        self.neighbours = int(neighbours)
+        self.max_segment = int(max_segment)
+        self.descend = bool(descend)
+
+    def solve(
+        self,
+        state: Any,
+        *,
+        budget_seconds: float | None = None,
+        context: Any | None = None,
+    ) -> SolverResult:
+        started = perf_counter()
+        vrp = _require_vrp_state(state)
+        model = RouteModel.from_state(vrp)
+        expired = _deadline(budget_seconds, started)
+
+        routes = clarke_wright(model, lambda_=self.lambda_, mu=self.mu)
+        construction_cost = model.solution_cost(routes)
+        if self.descend:
+            neighbour_lists = candidate_neighbours(model, self.neighbours)
+            routes = variable_neighbourhood_descent(
+                model, routes, neighbour_lists, deadline=expired
+            )
+        cost = model.solution_cost(routes)
+        assert_matches_state(model, vrp, routes)
+        return SolverResult(
+            solution=[list(route) for route in routes],
+            cost=float(cost),
+            exact=False,
+            wall_seconds=perf_counter() - started,
+            metadata={
+                "algorithm": "clarke-wright+vnd",
+                "lambda": self.lambda_,
+                "mu": self.mu,
+                "construction_cost": float(construction_cost),
+                "routes_used": len(routes),
+                "descent_gain_percent": (
+                    100.0 * (construction_cost - cost) / construction_cost
+                    if construction_cost > 0
+                    else 0.0
+                ),
+            },
+        )
+
+
+@register_solver
+class VRPIteratedLocalSearchSolver(Solver):
+    """Multi-start savings, descent, then ruin-and-recreate ILS."""
+
+    id = "vrp-ils"
+    display = "Savings multi-start + ruin-and-recreate ILS"
+    tags = frozenset({"heuristic"})
+    applies_to = frozenset({"vrp:cvrp", "vrp:vrptw"})
+    parameter_space = {
+        "neighbours": {"type": "int", "low": 4, "high": 30},
+        "removal_fraction": {"type": "float", "low": 0.05, "high": 0.4},
+        "acceptance_slack": {"type": "float", "low": 0.0, "high": 0.05},
+        "radial_probability": {"type": "float", "low": 0.0, "high": 1.0},
+    }
+
+    def __init__(
+        self,
+        neighbours: int = 12,
+        removal_fraction: float = 0.15,
+        acceptance_slack: float = 0.01,
+        radial_probability: float = 0.75,
+        max_iterations: int = 100_000,
+        seed: int = 0,
+    ) -> None:
+        self.neighbours = int(neighbours)
+        self.removal_fraction = float(removal_fraction)
+        self.acceptance_slack = float(acceptance_slack)
+        self.radial_probability = float(radial_probability)
+        self.max_iterations = int(max_iterations)
+        self.seed = int(seed)
+
+    def solve(
+        self,
+        state: Any,
+        *,
+        budget_seconds: float | None = None,
+        context: Any | None = None,
+    ) -> SolverResult:
+        started = perf_counter()
+        vrp = _require_vrp_state(state)
+        model = RouteModel.from_state(vrp)
+        expired = _deadline(budget_seconds, started)
+        rng = np.random.default_rng(self.seed)
+        neighbour_lists = candidate_neighbours(model, self.neighbours)
+
+        best: list[list[int]] | None = None
+        best_cost = float("inf")
+        starts = 0
+        for lambda_, mu in DEFAULT_SAVINGS_GRID:
+            starts += 1
+            routes = clarke_wright(model, lambda_=lambda_, mu=mu)
+            routes = variable_neighbourhood_descent(
+                model, routes, neighbour_lists, deadline=expired
+            )
+            cost = model.solution_cost(routes)
+            if cost < best_cost and model.fleet_feasible(routes):
+                best, best_cost = routes, cost
+            if expired():
+                break
+        if best is None:
+            # No start produced a routing within the declared fleet.  That
+            # is a real property of the instance, not an error, so report
+            # it as inapplicable rather than returning an invalid solution.
+            raise InapplicableError(
+                "no savings construction fits the declared fleet of "
+                f"{model.vehicles} vehicles"
+            )
+
+        construction_cost = best_cost
+        current = [list(route) for route in best]
+        removal_count = max(
+            2, int(round(self.removal_fraction * max(1, vrp.customer_count)))
+        )
+        iterations = 0
+        accepted = 0
+        improvements = 0
+        while iterations < self.max_iterations and not expired():
+            iterations += 1
+            remainder, removed = ruin(
+                model,
+                current,
+                rng,
+                removal_count=removal_count,
+                radial_probability=self.radial_probability,
+            )
+            if not removed:
+                break
+            repaired = recreate(model, remainder, removed)
+            if repaired is None:
+                continue
+            repaired = variable_neighbourhood_descent(
+                model, repaired, neighbour_lists, max_rounds=8, deadline=expired
+            )
+            if not model.fleet_feasible(repaired):
+                continue
+            cost = model.solution_cost(repaired)
+            if cost < best_cost - 1e-9:
+                best, best_cost = [list(r) for r in repaired], cost
+                improvements += 1
+            # Record-to-record travel: wander within a slack band of the
+            # record, which escapes local optima without the tuning
+            # burden of a temperature schedule.
+            if cost <= best_cost * (1.0 + self.acceptance_slack):
+                current = repaired
+                accepted += 1
+
+        assert best is not None
+        assert_matches_state(model, vrp, best)
+        return SolverResult(
+            solution=[list(route) for route in best],
+            cost=float(best_cost),
+            exact=False,
+            wall_seconds=perf_counter() - started,
+            seed=self.seed,
+            metadata={
+                "algorithm": "savings-multistart+ruin-recreate-ils",
+                "starts": starts,
+                "iterations": iterations,
+                "accepted": accepted,
+                "improvements": improvements,
+                "construction_cost": float(construction_cost),
+                "routes_used": len(best),
+                "ils_gain_percent": (
+                    100.0 * (construction_cost - best_cost) / construction_cost
+                    if construction_cost > 0
+                    else 0.0
+                ),
+            },
+        )
+
+
+__all__ = [
+    "DEFAULT_SAVINGS_GRID",
+    "VRPIteratedLocalSearchSolver",
+    "VRPSavingsLocalSearchSolver",
+]
