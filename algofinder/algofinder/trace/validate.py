@@ -167,11 +167,22 @@ def check_incumbents(incumbents: dict[str, Any]) -> None:
     sink publishes the identity; this refuses a record where it fails,
     and refuses a record that omits the check entirely.
     """
+    if incumbents.get("accounted") is False:
+        raise TraceValidationError(
+            "incumbent sink reported its own accounting as unbalanced"
+        )
     candidates = incumbents.get("candidates")
     if candidates is None:
         candidates = incumbents.get("accepted_candidates")
     if candidates is None:
-        return
+        # Returning here would have made the whole check optional: a record
+        # that simply omits the offered count buys itself a pass, which is the
+        # one shape a dishonest record would take.  Refuse it instead.
+        raise TraceValidationError(
+            "incumbent record omits the number of candidates offered "
+            "('candidates'), so a reader cannot tell 'the solver never offered "
+            "a better solution' from 'it offered one and we threw it away'"
+        )
     accepted = int(incumbents.get("accepted", 0))
     rejected = incumbents.get("rejected_total")
     if rejected is None:
@@ -182,10 +193,6 @@ def check_incumbents(incumbents: dict[str, Any]) -> None:
         raise TraceValidationError(
             "incumbent accounting does not balance: offered "
             f"{candidates}, accepted {accepted}, rejected {rejected}"
-        )
-    if incumbents.get("accounted") is False:
-        raise TraceValidationError(
-            "incumbent sink reported its own accounting as unbalanced"
         )
     by_reason = incumbents.get("rejected")
     if isinstance(by_reason, dict) and sum(by_reason.values()) != int(rejected):

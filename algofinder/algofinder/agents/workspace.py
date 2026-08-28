@@ -454,7 +454,13 @@ class WorkspaceService:
             # Intent-to-add makes a new source file visible to git diff without
             # creating a committed/staged candidate change in the base worktree.
             self._git("add", "-N", "--", *untracked, cwd=workspace.worktree)
-        output = self._git("diff", "--name-only", "--diff-filter=ACDMRTUXB", workspace.base_commit, "--", cwd=workspace.worktree)
+        # ``--no-renames`` is load-bearing, not cosmetic.  With rename
+        # detection on (git's default since 2.9) ``--name-only`` prints only a
+        # rename's *destination*, so a candidate that renames
+        # algofinder/benchmark/objectives.py onto an allowlisted solver path
+        # deletes a protected file and this listing shows one allowlisted path.
+        # Reported as a delete plus an add, both sides reach the allowlist.
+        output = self._git("diff", "--name-only", "--no-renames", "--diff-filter=ACDMRTUXB", workspace.base_commit, "--", cwd=workspace.worktree)
         paths = [line for line in output.splitlines() if line]
         return self.policy.validate_paths(paths)
 
@@ -538,6 +544,12 @@ class WorkspaceService:
                 paths.append(line[6:])
             elif line.startswith("+++ /dev/null") or line.startswith("--- /dev/null"):
                 continue
+            # A 100%-similarity rename carries no ---/+++ lines at all, so the
+            # loop above sees an empty path list and the allowlist passes
+            # vacuously while `git apply` moves — that is, deletes — the source
+            # file.  The extended headers are the only place those paths appear.
+            elif line.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):
+                paths.append(line.split(" ", 2)[2])
         self.policy.validate_paths(paths)
 
     def _validate_candidate_entrypoints(

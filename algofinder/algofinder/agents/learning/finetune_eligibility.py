@@ -37,7 +37,12 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any, Iterable
 
-from algofinder.agents.learning.contracts import SCHEMA_ID, SCHEMA_VERSION
+from algofinder.agents.learning.contracts import (
+    EVALUATION_EVIDENCE_ROLES,
+    SCHEMA_ID,
+    SCHEMA_VERSION,
+    TRAINING_EVIDENCE_ROLES,
+)
 from algofinder.agents.learning.eligibility import (
     ExperienceEligibilityReport,
     assess_campaign,
@@ -46,12 +51,12 @@ from algofinder.trace.serialize import canonical_dumps
 
 
 #: Evidence roles whose records may be used to train weights.
-WEIGHT_TRAINABLE_ROLES = frozenset({"public_learning", "historical_training", "train"})
+WEIGHT_TRAINABLE_ROLES = TRAINING_EVIDENCE_ROLES
 
-#: Evidence roles that may never train weights, under any argument.
-WEIGHT_FORBIDDEN_ROLES = frozenset({
-    "sealed", "outer_test", "outer_validation", "locked_test", "holdout", "shadow", "dev",
-})
+#: Evidence roles that may never train weights, under any argument.  Aliased
+#: to the one canonical list in ``agents.learning.contracts`` so this layer and
+#: the tabular dataset layer cannot drift apart again.
+WEIGHT_FORBIDDEN_ROLES = EVALUATION_EVIDENCE_ROLES
 
 #: Eligibility tiers whose evidence may train weights.
 WEIGHT_TRAINABLE_TIERS = frozenset({"A", "B"})

@@ -26,7 +26,7 @@ from algofinder.agents.contracts import (
     utc_now,
 )
 from algofinder.agents.ledger import CampaignLedger, LedgerError
-from algofinder.trace.serialize import strict_dumps
+from algofinder.trace.serialize import strict_dumps, to_json_value
 
 try:
     import fcntl
@@ -117,8 +117,14 @@ class Campaign:
 
     @property
     def spec(self) -> dict[str, Any]:
-        """Verified immutable campaign specification."""
-        return dict(self._spec)
+        """Verified immutable campaign specification.
+
+        A deep copy, not ``dict(...)``.  A shallow copy shares every nested
+        value with the cached specification, so a caller writing into
+        ``spec["objective"]`` rewrites the campaign's objective for the rest of
+        the process.
+        """
+        return to_json_value(self._spec)
 
     @property
     def state(self) -> CampaignLifecycle:
@@ -258,8 +264,17 @@ class Campaign:
         return self.budget_status()
 
     def snapshot(self, *, agent_visible: bool = False) -> dict[str, Any]:
-        """Stable observation for an agent episode; challenge paths are omitted."""
-        campaign = dict(self._spec)
+        """Stable observation for an agent episode; challenge paths are omitted.
+
+        The campaign body is deep-copied before it leaves the control plane.
+        With a shallow ``dict(self._spec)`` the untrusted research layer held a
+        live reference to the trusted objective and budget mappings: one
+        assignment into the snapshot it was handed (``objective["direction"] =
+        "maximize"``) permanently changed the direction every later reader —
+        ``research.campaign_objective`` included — used to rank its own
+        candidates.  A campaign observation must be an observation.
+        """
+        campaign = to_json_value(self._spec)
         if agent_visible:
             campaign["suites"] = [
                 {key: value for key, value in suite.items() if key != "manifest_path" or suite.get("zone") != "challenge"}

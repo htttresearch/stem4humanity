@@ -9,6 +9,7 @@ writes to them; it only points at them and hashes them.
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -34,8 +35,24 @@ def find_instances_manifests(instances_dir: str | Path) -> list[Path]:
 
 
 def find_results_files(results_dir: str | Path, glob_pattern: str = "*.json") -> list[Path]:
-    """Canonical benchmark run-record files under a directory."""
-    return sorted(Path(results_dir).glob(glob_pattern))
+    """Canonical benchmark run-record files under a directory.
+
+    Selected by content, not by extension.  The glob alone also picked up
+    every other ``.json`` a step happens to leave in ``results/`` — the city
+    headroom report, for one — and those files carry no ``runs`` array. Two
+    consumers tolerated that with ``record.get("runs", [])``; the parity gate
+    subscripted ``["runs"]`` and died, which took the leaderboard's only
+    Python-versus-SQL cross-check offline for every caller of ``index``.
+    """
+    selected: list[Path] = []
+    for path in sorted(Path(results_dir).glob(glob_pattern)):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(record, dict) and isinstance(record.get("runs"), list):
+            selected.append(path)
+    return selected
 
 
 def references_paths() -> tuple[Path, Path]:

@@ -879,13 +879,24 @@ def ingest(
                 digest = _digest_bytes(data)
                 canonical_json = None
                 records = _parse_records(data, artifact.path, artifact.kind)
+                corpus_path, corpus_status = _copy_to_corpus(path=artifact.path, data=data, digest=digest, corpus_root=corpus_root.resolve())
+                if corpus_status.startswith("rejected"):
+                    # Refusing only the corpus *copy* left the payload itself in
+                    # the query layer: canonical_json and every catalog.record
+                    # raw_json held the full text of a sealed/challenge file, or
+                    # of a file rejected precisely because it contains a secret.
+                    # Those are the two things this rejection exists to contain,
+                    # and the analytics views read from exactly these tables.
+                    # The artifact stays cataloged — location, digest, size, the
+                    # rejection reason — so the refusal is visible and auditable;
+                    # only its contents stop here.
+                    records = []
+                primary_record = records[0] if records else {}
                 if artifact.path.suffix.lower() == ".json" and records:
                     canonical_json = _canonical_json(records[0])
-                primary_record = records[0] if records else {}
                 schema_id = primary_record.get("schema_id") if isinstance(primary_record.get("schema_id"), str) else None
                 schema_version = str(primary_record.get("schema_version")) if primary_record.get("schema_version") is not None else None
                 provenance_digest = _provenance_digest(primary_record, digest) if primary_record else digest
-                corpus_path, corpus_status = _copy_to_corpus(path=artifact.path, data=data, digest=digest, corpus_root=corpus_root.resolve())
                 mime_type = mimetypes.guess_type(artifact.path.name)[0] or "application/octet-stream"
                 connection.execute("""
                     INSERT INTO catalog.artifact (
@@ -905,7 +916,11 @@ def ingest(
                 """, [artifact.source.source_root_id, artifact.relative_path, str(artifact.path.resolve()), digest, artifact.source.source_class, artifact.source.lifecycle_state])
                 for ordinal, record in enumerate(records):
                     _register_record(connection, digest=digest, ordinal=ordinal, artifact=artifact, record=record)
-                _project_dataset_rows(connection, digest=digest, path=artifact.path, campaign_id=artifact.campaign_id)
+                if not corpus_status.startswith("rejected"):
+                    # A Parquet table under a sealed/challenge path is read
+                    # straight off disk by this projection, so it needs the same
+                    # refusal the record path just got.
+                    _project_dataset_rows(connection, digest=digest, path=artifact.path, campaign_id=artifact.campaign_id)
                 connection.execute("INSERT INTO catalog.ingestion_seen VALUES (?, ?, 'ingested', CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING", [batch_id, digest])
                 counts["artifacts"] += 1
                 counts[f"kind:{artifact.kind}"] += 1

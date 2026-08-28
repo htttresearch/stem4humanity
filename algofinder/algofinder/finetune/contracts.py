@@ -39,7 +39,11 @@ import re
 from typing import Any, Literal
 
 from algofinder.agents.contracts import ContractError, new_id, utc_now
-from algofinder.agents.learning.contracts import learning_digest
+from algofinder.agents.learning.contracts import (
+    EVALUATION_EVIDENCE_ROLES,
+    TRAINING_EVIDENCE_ROLES,
+    learning_digest,
+)
 from algofinder.trace.serialize import to_json_value
 
 
@@ -54,10 +58,11 @@ _BLOB = re.compile(r"^sha256:[0-9a-f]{64}$")
 #: Everything else is evaluation evidence: training on it silently invalidates
 #: every result reported against it, which is the one failure this layer must
 #: make impossible to reach by accident.
-TRAINABLE_ROLES = frozenset({"public_learning", "historical_training", "train"})
+TRAINABLE_ROLES = TRAINING_EVIDENCE_ROLES
 
-#: Roles that may never enter a training corpus, override or not.
-FORBIDDEN_ROLES = frozenset({"sealed", "outer_test", "outer_validation", "locked_test", "holdout", "shadow", "dev"})
+#: Roles that may never enter a training corpus, override or not.  Aliased to
+#: the one canonical list rather than restated.
+FORBIDDEN_ROLES = EVALUATION_EVIDENCE_ROLES
 
 #: The two objectives a corpus can be built for.
 CorpusKind = Literal["sft", "preference"]

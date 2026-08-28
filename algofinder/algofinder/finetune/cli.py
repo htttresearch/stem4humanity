@@ -242,6 +242,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "register":
         plan_payload = read_record(Path(args.plan) / "plan.json" if Path(args.plan).is_dir() else args.plan, kind="finetune_plan")
         training_plan = _plan_from_record(plan_payload)
+        # The census is what the contamination check later reads, and it is
+        # read from --corpus while corpus_digest comes from --plan.  If those
+        # are two different corpora the checkpoint ends up claiming the wide
+        # corpus's identity while carrying the narrow corpus's census, and
+        # `compare-plan` then happily evaluates it on a profile it trained on.
+        corpus_manifest = read_manifest(args.corpus)
+        if corpus_manifest.get("content_digest") != training_plan.corpus_digest:
+            raise CliError(
+                "--corpus is not the corpus this plan was built for: "
+                f"plan={training_plan.corpus_digest} corpus={corpus_manifest.get('content_digest')}. "
+                "Registering across two corpora would give the checkpoint one corpus's "
+                "identity and the other's training census, which defeats the contamination check."
+            )
         census_path = Path(args.corpus) / "training-census.json"
         if not census_path.exists():
             raise CliError(

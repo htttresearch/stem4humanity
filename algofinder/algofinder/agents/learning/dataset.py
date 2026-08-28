@@ -9,6 +9,7 @@ import tempfile
 from typing import Any, Iterable
 
 from algofinder.agents.ledger import CampaignLedger
+from algofinder.agents.learning.contracts import EVALUATION_EVIDENCE_ROLES
 from algofinder.agents.learning.features import FEATURE_SCHEMA_DIGEST, project_attempt
 from algofinder.agents.learning.store import LearningArtifactStore
 from algofinder.trace.serialize import canonical_dumps
@@ -86,10 +87,23 @@ def build_dataset(
     rows = sorted((dict(row) for row in rows), key=lambda row: (str(row.get("campaign_id")), str(row.get("attempt_id"))))
     if not rows:
         raise DatasetError("cannot build an empty learning dataset")
-    forbidden_roles = {"sealed", "outer_test", "locked_test", "holdout", "shadow"}
-    leaked = sorted({str(row.get("evidence_role")) for row in rows if row.get("evidence_role") in forbidden_roles})
+    # One canonical list, imported rather than restated.  The hand-written copy
+    # this replaced omitted ``outer_validation`` — the role
+    # ``run_learned_policy_comparison`` stamps on every campaign it runs — so
+    # outer-validation evidence landed in the ``train`` split of the dataset
+    # that fits the policy outer validation is supposed to judge.
+    role_census: dict[str, int] = {}
+    for row in rows:
+        role = str(row.get("evidence_role") or "unattributed")
+        role_census[role] = role_census.get(role, 0) + 1
+    leaked = sorted(set(role_census) & EVALUATION_EVIDENCE_ROLES)
     if leaked:
-        raise DatasetError(f"outer-test or sealed evidence cannot enter a learning dataset: {leaked}")
+        raise DatasetError(
+            f"evaluation evidence cannot enter a learning dataset: {leaked}. "
+            "Outer-validation, outer-test, holdout, shadow, dev and sealed evidence "
+            "exist to judge a policy; training on them invalidates every result "
+            "ever reported against them"
+        )
     group_by_campaign: dict[str, str] = {}
     for row in rows:
         campaign_id = str(row.get("campaign_id"))
@@ -126,6 +140,11 @@ def build_dataset(
         },
         "tables": [{"name": "attempts", "path": "attempts.parquet", "sha256": digest, "rows": len(rows)}],
         "input_row_digest": sha256(canonical_dumps(rows).encode("utf-8")).hexdigest(),
+        # Published so the claim above it is checkable rather than asserted: a
+        # reader can recompute the census from the Parquet table and see for
+        # themselves which roles the dataset actually drew on.
+        "evidence_role_census": dict(sorted(role_census.items())),
+        "refused_evidence_roles": sorted(EVALUATION_EVIDENCE_ROLES),
         "sealed_data_used": False,
         "provenance": {
             key: sorted({str(row[key]) for row in rows if row.get(key) is not None})

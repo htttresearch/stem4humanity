@@ -23,12 +23,23 @@ SCHEMA_VERSION = "2"
 _SAFE_ID = re.compile(r"^[a-z][a-z0-9-]{2,79}$")
 _HEX = re.compile(r"^[0-9a-f]{64}$")
 _BLOB = re.compile(r"^sha256:[0-9a-f]{64}$")
-_EVIDENCE_ROLES = frozenset({
-    "public_learning", "historical_training", "outer_validation", "outer_test", "sealed",
-    # Compatibility names are accepted for callers migrating from the initial
-    # experimental implementation, but writers use the names above.
-    "train", "dev", "locked_test", "holdout", "shadow",
+#: Evidence roles whose records exist in order to *judge* a policy.  Training
+#: on any of them — a feature table, a set of weights, anything a later
+#: decision reads — silently invalidates every result ever reported against
+#: them, including results published before anyone noticed.  This is the one
+#: canonical list: every layer that has to refuse evaluation evidence imports
+#: it rather than restating it, because the first version of this project kept
+#: three separate hand-written copies and the tabular one was missing
+#: ``outer_validation`` — which is exactly the role
+#: ``run_learned_policy_comparison`` stamps on every campaign it runs.
+EVALUATION_EVIDENCE_ROLES = frozenset({
+    "sealed", "outer_test", "outer_validation", "locked_test", "holdout", "shadow", "dev",
 })
+
+#: Evidence roles a learner may draw on.
+TRAINING_EVIDENCE_ROLES = frozenset({"public_learning", "historical_training", "train"})
+
+_EVIDENCE_ROLES = TRAINING_EVIDENCE_ROLES | EVALUATION_EVIDENCE_ROLES
 _BACKFILL = frozenset({
     "native_exact", "backfilled_exact", "backfilled_partial", "unresolved",
     "native", "synthetic", "unavailable",
@@ -474,6 +485,7 @@ class AgentEvaluation:
 
 
 __all__ = [
+    "EVALUATION_EVIDENCE_ROLES", "TRAINING_EVIDENCE_ROLES",
     "AgentEpisode", "AgentEvaluation", "AgentPolicy", "AgentTransition",
     "DistributionProfile", "LearningRun", "ResearchAttempt", "learning_digest",
     "new_id",
