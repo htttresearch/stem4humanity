@@ -230,16 +230,23 @@ TSP_LANE = register_lane(
             "algofinder/algofinder/solvers/tsp/euclidean_local_search.py",
             "algofinder/algofinder/solvers/tsp/distance_ranked.py",
         ),
-        # Deliberately zero, which reproduces the apparatus exactly as it was
-        # before this lane registry existed.  ``distance-ranked-2opt`` is not
-        # anytime and returns well inside its budget, so the TSP lane has never
-        # been blocked by a baseline timeout.  A TSP *candidate* that spends its
-        # whole budget is still killed with its incumbent -- that is prereg
-        # P0.5 amendment A2's ``ok_rate == 0`` pathology, and headroom would
-        # soften it -- but the P0.5 shakedown was measured against a zero-
-        # headroom apparatus, so changing it belongs in a dated pre-Stage-1
-        # amendment to that plan rather than in a VRP enablement patch.
-        cell_timeout_headroom_seconds=0.0,
+        # Was 0.0, reproducing the pre-registry apparatus.  Raised to 2.0 by
+        # prereg P0.5 amendment A6 (2026-08-29, before Stage 1).
+        #
+        # ``distance-ranked-2opt`` is not anytime and returns well inside its
+        # budget, so the *baseline* was never at risk here.  A *candidate* that
+        # spends its whole budget is, and is killed with its incumbent.
+        # Measured on four validation instances with an anytime TSP solver:
+        # at budget 0.15s / timeout 0.15s, 4 of 4 cells recorded ``timeout``
+        # with ``cost=null``; at budget 0.15s / timeout 2.15s, 4 of 4 recorded
+        # ``ok`` with wall 0.151-0.159s.  The solver spends its 0.150s and needs
+        # a few milliseconds more to verify and serialise -- so a zero-headroom
+        # cap kills it at *every* budget, and raising the budget cannot help.
+        #
+        # That is why amendment A2's original remedy ("re-run at a larger
+        # per-cell budget") was wrong, and why this is a defect fix rather than
+        # a change of experimental design.
+        cell_timeout_headroom_seconds=2.0,
     )
 )
 

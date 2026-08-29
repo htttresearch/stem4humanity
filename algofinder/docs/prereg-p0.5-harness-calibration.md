@@ -330,5 +330,54 @@ Stage 1 result had they survived:
 ### A5 — Stage 1 sizing is still open
 The shakedown was sized to exercise the apparatus (3 seeds × 3 evaluations), not
 to detect anything. `K`, `E`, and `R` remain to be fixed from measured
-model-backend throughput, per §5, and will be recorded here as amendment A6
+model-backend throughput, per §5, and will be recorded here as amendment A7
 before Stage 1 begins.
+
+### A6 — A2's remedy was wrong; the cause is structural, and is fixed
+**Dated 2026-08-29, before Stage 1. This supersedes the remedy in A2; A2's text
+is left standing above rather than edited, so the mistake stays visible.**
+
+A2 recorded that 11 of 27 shakedown evaluations returned `ok_rate = 0` and
+diagnosed it as a per-cell budget too small for the candidate family, with the
+remedy "re-run at a larger per-cell budget." **That diagnosis was wrong and that
+remedy cannot work.**
+
+The real cause is structural. The campaign driver set the harness's hard kill
+cap equal to the solver's cooperative budget, so a candidate that spends its
+whole budget — which is exactly what an anytime candidate is built to do — is
+killed at the instant it would have returned, and its incumbent dies with the
+worker. Raising the budget does not help: the candidate scales its work to
+whatever budget it is given and still overshoots by the few milliseconds it
+needs to verify and serialise a solution. It is killed at *every* budget.
+
+Measured directly on four validation instances with an anytime TSP solver:
+
+| budget | hard cap | result |
+|---|---|---|
+| 0.15 s | 0.15 s | **4 of 4 `timeout`, `cost = null`** |
+| 0.15 s | 2.15 s | **4 of 4 `ok`**, wall 0.151–0.159 s |
+
+The solver uses its 0.150 s and needs ~3 ms more. That is the whole defect.
+
+This is the same failure family as the harness-wide bug fixed at `8e1f44f`,
+where a budget of `0` became "no deadline" and every anytime solver was killed
+with its incumbent at the 30 s cap. Both share one root idea: **a cooperative
+budget and a killing timeout must never be the same number.**
+
+**Change made:** the TSP lane's `cell_timeout_headroom_seconds` is raised from
+`0.0` to `2.0`, matching the VRP lane. This is a defect fix, not a change of
+experimental design: it does not alter the arms, the budget unit, the outcomes,
+the analysis, or any falsifier. It makes the apparatus capable of producing the
+measurement the plan already specified.
+
+**V2 stands unchanged and is now meaningful.** A Stage 1 run with more than 10%
+of evaluations returning `ok_rate = 0` is still void — but that condition can
+now actually indicate a budget genuinely too small for the candidate family,
+which is what it was always meant to detect, rather than firing on an apparatus
+defect no budget could fix.
+
+**Consequence for the shakedown numbers.** The O1 figures in the apparatus
+shakedown were computed on a zero-headroom apparatus in which 11 of 27
+evaluations were structurally void. They were already labelled as not evidence
+about the harness hypothesis. They are now also known to have been measured on
+a defective rig, and must not be cited for any purpose.
