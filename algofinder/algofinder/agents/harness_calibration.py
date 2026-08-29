@@ -49,7 +49,7 @@ from typing import Any, Iterable, Sequence
 from algofinder.agents.candidate_templates import TemplateError, template_backend
 from algofinder.agents.learning.normalization import NormalizationError, action_identity
 from algofinder.agents.ledger import CampaignLedger, LedgerError
-from algofinder.agents.pilot import REPRESENTATIONS, run_pilot
+from algofinder.agents.pilot import REPRESENTATIONS, _resolve_base_commit, run_pilot
 from algofinder.agents.research import objective_from_mapping, primary_metric_value
 from algofinder.trace.serialize import canonical_dumps
 
@@ -211,6 +211,12 @@ def run_calibration(
         raise ValueError(f"unknown representation {representation!r}")
     arms = tuple(arms) if arms is not None else default_arms(pool_size)
 
+    # Resolved once, then pinned for every replicate.  Letting each pilot call
+    # re-resolve ``HEAD`` means a commit landing mid-run silently splits one
+    # calibration record across two base commits, and the arms stop being
+    # comparable in the one way the design promises they are.
+    base_commit = _resolve_base_commit(repo_root, base_commit)
+
     manifest_digest = sha256(manifest_path.read_bytes()).hexdigest()
     prereg = preregistration(
         arms=arms,
@@ -230,7 +236,6 @@ def run_calibration(
 
     arm_records: list[dict[str, Any]] = []
     infrastructure_errors: list[dict[str, Any]] = []
-    resolved_base_commit: str | None = None
     resolved_model_identity: dict[str, Any] | None = None
 
     for arm in arms:
@@ -273,7 +278,11 @@ def run_calibration(
                 continue
             wall = perf_counter() - started
             cpu = _process_tree_cpu_seconds() - cpu_before
-            resolved_base_commit = resolved_base_commit or str(summary["base_commit"])
+            if str(summary["base_commit"]) != base_commit:
+                raise RuntimeError(
+                    "a replicate ran against a different base commit than the "
+                    f"calibration pinned: {summary['base_commit']} != {base_commit}"
+                )
             if resolved_model_identity is None:
                 identity = summary.get("model_identity")
                 resolved_model_identity = dict(identity) if isinstance(identity, dict) else None
@@ -308,7 +317,7 @@ def run_calibration(
         "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "prereg_digest": digest,
         "preregistration": prereg,
-        "base_commit": resolved_base_commit,
+        "base_commit": base_commit,
         "backend": backend,
         "model": model_name,
         "model_identity": resolved_model_identity,

@@ -578,7 +578,10 @@ def render_markdown(analysis: dict[str, Any]) -> str:
     add(
         "`distinct admitted/eval` is the same quantity as O3 by construction: a "
         "screen-admitted proposal only acquires a recorded identity by being frozen "
-        "and measured."
+        "and measured. `drawn/eval` is exact for the pooled arms, which report a "
+        "screen; for the `single` control it counts steps, and that arm's exact "
+        "draw count -- which includes its internal validation retries -- is the "
+        "backend counter in the cost table below."
     )
     add("")
     add("| arm | evaluations | drawn/eval | admitted/eval | distinct admitted/eval |")
