@@ -1845,10 +1845,113 @@ class UnitaryBalancedSpecialist(SpecialistBase):
         return [route for route in routes if route]
 
 
+# ----------------------------------------------------------------------
+# constructed roster: non-zero vehicle-day cost
+# ----------------------------------------------------------------------
+
+
+@register_solver
+class FleetCostSpecialist(SpecialistBase):
+    """Route-targeted ejection chains for a non-zero vehicle-day cost.
+
+    The generic search is fully aware of ``vehicle_fixed_cost``: its savings,
+    neighbourhood deltas, repair, acceptance and incumbent score all use the
+    complete objective.  What it lacks is one compound move.  Near capacity,
+    eliminating a route requires moving several customers through assignments
+    that are individually infeasible or locally worse.  :func:`eliminate_route`
+    crosses that barrier with a bounded ejection chain, after which the generic
+    descent is run again and the candidate is kept only if the complete
+    objective improves.
+
+    The zero-cost row deliberately runs this same implementation as a
+    mismatched negative control.
+    """
+
+    polish_only_promising = True
+    id = "vrp-spec-fleet-cost"
+    display = "Fleet-cost specialist (route-elimination ejection chain)"
+    default_neighbours = 16
+    default_removal_fraction = 0.15
+
+    def __init__(
+        self,
+        *,
+        max_targets: int = 6,
+        max_chain_steps: int = 600,
+        max_ejections: int = 2,
+        route_ruin_probability: float = 0.5,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.max_targets = int(max_targets)
+        self.max_chain_steps = int(max_chain_steps)
+        self.max_ejections = int(max_ejections)
+        self.route_ruin_probability = float(route_ruin_probability)
+        self._neighbour_lists: list[list[int]] = []
+
+    def prepare(self, model: RouteModel, state: CVRPState) -> None:
+        self._neighbour_lists = candidate_neighbours(model, self.neighbours)
+
+    def construct(self, model, state, neighbour_lists, deadline):
+        routes, _cost = multistart_savings(model, neighbour_lists, deadline)
+        return routes
+
+    def disturb(self, model, state, routes, rng, removal_count):
+        if rng.random() < self.route_ruin_probability:
+            return _whole_route_ruin(model, routes, rng, 1)
+        return ruin(
+            model,
+            routes,
+            rng,
+            removal_count=removal_count,
+            radial_probability=0.75,
+        )
+
+    def polish(self, model, state, routes, touched, deadline):
+        routes = [list(route) for route in routes if route]
+        if len(routes) < 2:
+            return routes
+        before = model.solution_cost(routes)
+        best = routes
+        best_cost = before
+        targets = sorted(
+            range(len(routes)),
+            key=lambda index: (model.route_load(routes[index]), index),
+        )[: self.max_targets]
+        for target in targets:
+            if deadline():
+                break
+            candidate = eliminate_route(
+                model,
+                routes,
+                self._neighbour_lists,
+                target=target,
+                max_steps=self.max_chain_steps,
+                max_ejections=self.max_ejections,
+                deadline=deadline,
+            )
+            if candidate is None:
+                continue
+            candidate = variable_neighbourhood_descent(
+                model,
+                candidate,
+                self._neighbour_lists,
+                deadline=deadline,
+            )
+            if not model.fleet_feasible(candidate):
+                continue
+            value = model.solution_cost(candidate)
+            if value < best_cost - _EPSILON:
+                best = [list(route) for route in candidate]
+                best_cost = value
+        return [route for route in best if route]
+
+
 __all__ = [
     "BarrierSpecialist",
     "CardinalityRouteModel",
     "ClusterSpecialist",
+    "FleetCostSpecialist",
     "HeavyTailSpecialist",
     "LargeDemandSpecialist",
     "LongRadialSpecialist",

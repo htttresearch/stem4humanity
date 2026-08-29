@@ -180,6 +180,7 @@ def generate_cvrp_instances(
     rounding: str = "exact",
     split: str = "test",
     bridges: int = 3,
+    vehicle_fixed_cost: float = 0.0,
 ) -> list[Instance]:
     """Generate CVRP instances from one deployment family.
 
@@ -205,6 +206,9 @@ def generate_cvrp_instances(
         raise ValueError("capacity_ratio must lie in (0, 1]")
     if avg_route_size is not None and avg_route_size <= 0.0:
         raise ValueError("avg_route_size must be positive")
+    vehicle_fixed_cost = float(vehicle_fixed_cost)
+    if not np.isfinite(vehicle_fixed_cost) or vehicle_fixed_cost < 0.0:
+        raise ValueError("vehicle_fixed_cost must be finite and non-negative")
     low, high = (n_customers if isinstance(n_customers, tuple) else (n_customers,) * 2)
     if low < 1:
         raise ValueError("n_customers must be positive")
@@ -237,6 +241,7 @@ def generate_cvrp_instances(
             "avg_route_size": (
                 None if avg_route_size is None else float(avg_route_size)
             ),
+            "vehicle_fixed_cost": vehicle_fixed_cost,
         }
         if family == "barrier":
             river_x = _GRID / 2.0

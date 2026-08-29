@@ -636,6 +636,8 @@ def build_state(instance: Instance) -> CVRPState:
         data["capacity"],
         points=data.get("points"),
         distances=data.get("distances"),
+        vehicles=data.get("vehicles"),
+        vehicle_fixed_cost=float(data.get("vehicle_fixed_cost", 0.0)),
         rounding=data.get("rounding", "exact"),
     )
 

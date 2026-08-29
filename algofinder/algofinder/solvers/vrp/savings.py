@@ -47,6 +47,7 @@ def savings_list(
         + depot[columns]
         - lambda_ * distances[rows, columns]
         + mu * np.abs(depot[rows] - depot[columns])
+        + model.vehicle_fixed_cost
     )
     positive = values > 0.0
     rows, columns, values = rows[positive], columns[positive], values[positive]

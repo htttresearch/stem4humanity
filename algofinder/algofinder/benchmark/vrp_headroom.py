@@ -68,6 +68,10 @@ from algofinder.benchmark.vrp_distributions import (
     build_state,
     roster_mapping,
 )
+from algofinder.benchmark.vrp_constructed_distributions import (
+    CONSTRUCTED_BY_ID,
+    CONSTRUCTED_ROSTER,
+)
 from algofinder.report.specialization import (
     SpecializationRecovery,
     paired_delta,
@@ -81,6 +85,11 @@ GENERAL_SOLVER = "vrp-ils"
 #: The zone headroom is measured on.  Not ``train`` (specialists were written
 #: there) and never ``challenge`` (reserved, and seedless in this repository).
 MEASUREMENT_ZONE = "validation"
+
+SELECTABLE_DISTRIBUTIONS: dict[str, Distribution] = {
+    **BY_ID,
+    **CONSTRUCTED_BY_ID,
+}
 
 
 @dataclass(frozen=True)
@@ -497,7 +506,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     results = []
     for identifier in arguments.distributions:
-        distribution = BY_ID[identifier]
+        distribution = SELECTABLE_DISTRIBUTIONS[identifier]
         if not arguments.quiet:
             print(f"{identifier} ({distribution.specialist_solver})", flush=True)
         results.append(
@@ -550,7 +559,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "platform": platform.platform(),
                         "python": platform.python_version(),
                     },
-                    "roster": roster_mapping([entry.id for entry in ROSTER]),
+                    "roster": roster_mapping([entry.id for entry in ROSTER])
+                    + [entry.to_mapping() for entry in CONSTRUCTED_ROSTER],
                     "summary": summary,
                     "results": results,
                 },
@@ -577,5 +587,6 @@ __all__ = [
     "power_verdict",
     "render",
     "run_distribution",
+    "SELECTABLE_DISTRIBUTIONS",
     "summarize",
 ]

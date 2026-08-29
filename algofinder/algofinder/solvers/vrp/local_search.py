@@ -67,6 +67,13 @@ def _route_index(routes: Sequence[Sequence[int]], count: int) -> list[int]:
     return position
 
 
+def _route_objective(model: RouteModel, route: Sequence[int]) -> float:
+    """One route's complete contribution, including a fixed vehicle cost."""
+    if not route:
+        return 0.0
+    return model.route_cost(route) + model.vehicle_fixed_cost
+
+
 # ----------------------------------------------------------------------
 # operators
 # ----------------------------------------------------------------------
@@ -141,14 +148,19 @@ def or_opt(
                         if start + length < len(donor)
                         else 0
                     )
-                    removal_gain = (
-                        distances[before][segment[0]]
-                        + distances[segment[-1]][after]
-                        - distances[before][after]
-                    )
+                    stripped = donor[:start] + donor[start + length :]
+                    if model.vehicle_fixed_cost:
+                        removal_gain = _route_objective(
+                            model, donor
+                        ) - _route_objective(model, stripped)
+                    else:
+                        removal_gain = (
+                            distances[before][segment[0]]
+                            + distances[segment[-1]][after]
+                            - distances[before][after]
+                        )
                     if removal_gain <= IMPROVEMENT_EPSILON:
                         continue
-                    stripped = donor[:start] + donor[start + length :]
                     if _try_reinsert(
                         model,
                         routes,
@@ -210,14 +222,19 @@ def _try_reinsert(
             left = host[position - 1] if position > 0 else 0
             right = host[position] if position < len(host) else 0
             for oriented in orientations:
-                added = (
-                    distances[left][oriented[0]]
-                    + distances[oriented[-1]][right]
-                    - distances[left][right]
-                )
+                candidate = host[:position] + list(oriented) + host[position:]
+                if model.vehicle_fixed_cost:
+                    added = _route_objective(
+                        model, candidate
+                    ) - _route_objective(model, host)
+                else:
+                    added = (
+                        distances[left][oriented[0]]
+                        + distances[oriented[-1]][right]
+                        - distances[left][right]
+                    )
                 if added - removal_gain >= -IMPROVEMENT_EPSILON:
                     continue
-                candidate = host[:position] + list(oriented) + host[position:]
                 if not model.feasible(candidate):
                     continue
                 if host_index == donor_index:
@@ -335,10 +352,19 @@ def two_opt_star(
                             right[cut_right - 1] if cut_right > 0 else 0
                         ][tail_head_left]
                     )
-                    if new - old >= -IMPROVEMENT_EPSILON:
-                        continue
                     new_left = left[:cut_left] + right[cut_right:]
                     new_right = right[:cut_right] + left[cut_left:]
+                    if model.vehicle_fixed_cost:
+                        objective_delta = (
+                            _route_objective(model, new_left)
+                            + _route_objective(model, new_right)
+                            - _route_objective(model, left)
+                            - _route_objective(model, right)
+                        )
+                    else:
+                        objective_delta = new - old
+                    if objective_delta >= -IMPROVEMENT_EPSILON:
+                        continue
                     if not (model.feasible(new_left) and model.feasible(new_right)):
                         continue
                     routes[first_index] = new_left
