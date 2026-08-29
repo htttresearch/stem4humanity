@@ -358,6 +358,7 @@ class ScreenedResearchAgent(AIDETreeResearchAgent):
     def run_step(self) -> ScreenedResearchStep:
         directive = self.policy.select()
         report: dict[str, Any] = {}
+        rounds: list[dict[str, Any]] = []
         admitted: tuple[CandidateProposal, ...] = ()
         context: ResearchContext | None = None
         prior_failure: dict[str, Any] | None = None
@@ -368,13 +369,8 @@ class ScreenedResearchAgent(AIDETreeResearchAgent):
                 candidate_template=self.candidate_template,
             )
             pool = self._screen_pool(context, directive)
-            report = {
-                **pool.report(),
-                "generation_round": round_index + 1,
-                "screen_enabled": self.config.screen_enabled,
-                "pool_size": self.config.pool_size,
-                "max_evaluated": self.config.max_evaluated,
-            }
+            rounds.append({**pool.report(), "generation_round": round_index + 1})
+            report = self._step_report(rounds)
             if pool.admitted:
                 admitted = self._cascade(pool.admitted, directive, round_index)
                 break
@@ -458,6 +454,39 @@ class ScreenedResearchAgent(AIDETreeResearchAgent):
         )
 
     # -- internals ---------------------------------------------------------
+
+    def _step_report(self, rounds: Sequence[dict[str, Any]]) -> dict[str, Any]:
+        """Totals across every generation round the step actually ran.
+
+        A step that regenerates after a fully-rejected pool used to report only
+        its last round, so the draws the screen threw away -- the exact evidence
+        a yield or rejection-rate analysis is made of -- disappeared from the
+        record whenever the screen did the most work.  Per-round detail is kept
+        alongside the totals so the retry itself stays visible.
+        """
+        counts: dict[str, int] = {}
+        for entry in rounds:
+            for reason, count in (entry.get("reason_counts") or {}).items():
+                counts[str(reason)] = counts.get(str(reason), 0) + int(count)
+        return {
+            "drawn": sum(int(entry.get("drawn", 0)) for entry in rounds),
+            "admitted": sum(int(entry.get("admitted", 0)) for entry in rounds),
+            "reason_counts": dict(sorted(counts.items())),
+            "rejections": list(rounds[-1].get("rejections", ())) if rounds else [],
+            "generation_round": len(rounds),
+            "rounds": [
+                {
+                    "generation_round": entry.get("generation_round"),
+                    "drawn": entry.get("drawn"),
+                    "admitted": entry.get("admitted"),
+                    "reason_counts": entry.get("reason_counts"),
+                }
+                for entry in rounds
+            ],
+            "screen_enabled": self.config.screen_enabled,
+            "pool_size": self.config.pool_size,
+            "max_evaluated": self.config.max_evaluated,
+        }
 
     def _screen_pool(self, context: ResearchContext, directive: SearchDirective) -> ScreenedPool:
         try:
