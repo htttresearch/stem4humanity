@@ -35,7 +35,6 @@ specialization and not a different metaheuristic.
 
 from __future__ import annotations
 
-from itertools import combinations
 from time import perf_counter
 from typing import Any, Callable, Sequence
 
@@ -46,6 +45,7 @@ from algofinder.solvers.base import (
     InapplicableError,
     Solver,
     SolverResult,
+    budget_deadline,
     register_solver,
 )
 from algofinder.solvers.vrp.local_search import (
@@ -163,11 +163,9 @@ class SpecialistBase(Solver):
                 f"expected a CVRP state, got {type(state).__name__}"
             )
         model = RouteModel.from_state(state)
-        if budget_seconds is None:
-            expired: Callable[[], bool] = lambda: False
-        else:
-            limit = started + float(budget_seconds)
-            expired = lambda: perf_counter() >= limit
+        # The shared predicate, not a local one: its docstring records why a
+        # missing budget is a trap under a hard harness timeout.
+        expired = budget_deadline(budget_seconds, started)
 
         rng = np.random.default_rng(self.seed)
         self.prepare(model, state)
@@ -276,7 +274,7 @@ def _sweep_routes(
 
 def _exact_subset_costs(
     model: RouteModel, nodes: Sequence[int]
-) -> tuple[list[float], list[float]]:
+) -> tuple[list[float], list[float], list[list[float]]]:
     """Optimal depot-to-depot cycle cost of *every* subset of ``nodes``.
 
     One Held--Karp dynamic program over the union gives all ``2^m`` subsets
@@ -284,7 +282,9 @@ def _exact_subset_costs(
     affordable: the alternative -- solving each candidate split separately --
     would repeat the same subproblems ``2^m`` times.
 
-    Returns ``(cycle_cost, load)`` indexed by subset mask.
+    Returns ``(cycle_cost, load, dp)`` indexed by subset mask; ``dp`` is kept
+    so the winning split's visiting *order* can be reconstructed from the same
+    table rather than searched for again.
     """
     distances = model.distances
     demands = model.demands
@@ -325,27 +325,65 @@ def _exact_subset_costs(
         low = mask & -mask
         cycle_index = low.bit_length() - 1
         load[mask] = load[mask ^ low] + demands[nodes[cycle_index]]
-    return cycle, load
+    return cycle, load, dp
 
 
-def _exact_order(model: RouteModel, nodes: Sequence[int]) -> list[int]:
-    """Optimal visiting order of a small customer set (brute force, m <= 8)."""
+def _exact_order(
+    model: RouteModel,
+    nodes: Sequence[int],
+    dp: list[list[float]],
+    mask: int,
+) -> list[int]:
+    """The optimal visiting order attaining ``cycle[mask]``, read back from ``dp``.
+
+    Reconstructing from the table is not an optimization here, it is a
+    correctness requirement: the split is chosen by the exact cycle *cost*, so
+    returning any cheaper-looking-but-different order would make
+    :func:`exact_pair_reoptimize` accept a move that does not deliver the
+    improvement it was chosen for -- and, when the substitute order is worse
+    than the routes it replaced, actively damage the incumbent.
+    """
+    distances = model.distances
     size = len(nodes)
-    if size <= 2:
-        return list(nodes)
-    best_order = list(nodes)
-    best_cost = model.route_cost(best_order)
-    head = nodes[0]
-    rest = list(nodes[1:])
-    from itertools import permutations
-
-    for permutation in permutations(rest):
-        for candidate in ([head, *permutation],):
-            cost = model.route_cost(candidate)
-            if cost < best_cost - _EPSILON:
-                best_cost = cost
-                best_order = list(candidate)
-    return best_order
+    order: list[int] = []
+    current = mask
+    # Close the cycle: pick the last customer, then walk the predecessors the
+    # dynamic program used to reach it.
+    tail = -1
+    best = float("inf")
+    for index in range(size):
+        if not current & (1 << index):
+            continue
+        value = dp[current][index]
+        if value == float("inf"):
+            continue
+        total = value + distances[nodes[index]][0]
+        if total < best:
+            best = total
+            tail = index
+    if tail < 0:
+        return [nodes[index] for index in range(size) if mask & (1 << index)]
+    while current:
+        order.append(nodes[tail])
+        remaining = current ^ (1 << tail)
+        if not remaining:
+            break
+        target = dp[current][tail]
+        previous = -1
+        for index in range(size):
+            if not remaining & (1 << index):
+                continue
+            value = dp[remaining][index]
+            if value == float("inf"):
+                continue
+            if abs(value + distances[nodes[index]][nodes[tail]] - target) <= 1e-9:
+                previous = index
+                break
+        if previous < 0:
+            break
+        current, tail = remaining, previous
+    order.reverse()
+    return order
 
 
 def exact_pair_reoptimize(
@@ -376,7 +414,7 @@ def exact_pair_reoptimize(
         if size < 2 or size > max_union:
             continue
         before = model.route_cost(left) + model.route_cost(right)
-        cycle, load = _exact_subset_costs(model, union)
+        cycle, load, dp = _exact_subset_costs(model, union)
         full = (1 << size) - 1
         capacity = model.capacity + FEASIBILITY_TOLERANCE
         best_cost = before
@@ -392,10 +430,8 @@ def exact_pair_reoptimize(
         if best_mask is None:
             continue
         other = full ^ best_mask
-        new_left = [union[j] for j in range(size) if best_mask & (1 << j)]
-        new_right = [union[j] for j in range(size) if other & (1 << j)]
-        routes[first] = _exact_order(model, new_left) if new_left else []
-        routes[second] = _exact_order(model, new_right) if new_right else []
+        routes[first] = _exact_order(model, union, dp, best_mask) if best_mask else []
+        routes[second] = _exact_order(model, union, dp, other) if other else []
         improved = True
     return improved
 

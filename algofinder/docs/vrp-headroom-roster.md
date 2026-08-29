@@ -361,6 +361,44 @@ until it wins and then reported as headroom is not apparatus; it is
 self-deception. Any tuning performed on the `train` zone is stated, with its
 iteration count, alongside the numbers.
 
+### 5.1 Tuning actually performed, stated as promised
+
+**One exploratory variant sweep, on the `train` zone, and nothing was
+adopted from it.** Four configurations per specialist (the as-written default
+plus three variants moving the one or two knobs each specialist's exploit
+hangs on), eight `train` instances, 2.0 s matched budget, scored against
+`vrp-ils` on the same instances:
+
+| distribution | default | best variant | verdict |
+| --- | --- | --- | --- |
+| d02 | −0.118% | `max_pairs=12`: −0.088% | within n=8 noise; default kept |
+| d03 | +0.055% | none better (`sector=1.0` −1.297%, `k=12` −0.580%) | default kept |
+| d04 | −0.128% | `cluster_probability=0.3`: +0.146% | within n=8 noise; default kept |
+| d06 | −0.277% | `weighted_probability=1.0`: −0.183% | still negative; default kept |
+| d09 | +0.753% | none better (`cross_penalty=0.25`: +0.744%) | default kept |
+
+Eight instances cannot resolve a 0.3% difference — that is §5.2's own lesson
+— so adopting the best of four variants at n=8 would have been selecting
+noise, and the reported headroom would then have been a number tuned until it
+won. Every specialist was therefore measured at the configuration it was
+written with.
+
+The sweep did establish one mechanism claim: on d02, disabling the exact
+two-route re-optimization entirely (`max_pairs=0`) cost 0.46% relative to
+leaving it on, so the exact operator does pay for its own runtime. It simply
+does not pay enough to overtake the baseline.
+
+One correctness defect was found and fixed before measurement, by running the
+operator rather than reasoning about it. `exact_pair_reoptimize` chose a split
+by the exact Held–Karp cycle cost but then rebuilt the visiting order with a
+brute-force search that held the first customer fixed — which does not span
+the orders of a depot cycle. The accepted move therefore need not have
+delivered the improvement it was selected for, and could damage the incumbent.
+The order is now reconstructed from the same dynamic-programming table that
+scored the split. Checked by running: over 400 random unions × every subset,
+zero reconstructed orders disagreed with the DP cost, and over 300 randomized
+two-route pairs, zero re-optimizations raised the pair's cost.
+
 ---
 
 ## 6. Where the numbers land
@@ -375,3 +413,99 @@ python -m algofinder.benchmark.vrp_headroom \
 
 It takes `--found-solver`, so when a campaign eventually produces a candidate,
 `specialization_recovery` drops in with no new code.
+
+
+---
+
+## 7. Result: measured 2026-08-29. **No distribution has usable headroom.**
+
+Ran, on the `validation` zone, after rebasing onto the landed harness deadline
+fix (`8e1f44f`):
+
+```
+python -m algofinder.benchmark.vrp_headroom \
+    --instances 48 --replicates 1 --budgets 2.0 --bound-seconds 0.75 \
+    --zone validation --out public/results/vrp-headroom.json
+```
+
+576 solver runs, all `ok`, no timeouts, no infeasible routings, ~25 min wall
+clock on 16 cores at `nice -n 10`, one process. Both arms measured
+2.000–2.029 s against a 2.0 s budget, so the wall clock really was matched.
+
+| distribution | n | headroom % | 95% CI | specialist wins | clears gate |
+| --- | --- | --- | --- | --- | --- |
+| `d01-uniform-control` | 48 | +0.017 | −0.206 .. +0.219 | 46% | no |
+| `d02-short-routes` | 48 | −0.021 | −0.234 .. +0.187 | 56% | no |
+| `d03-long-radial` | 48 | **−0.605** | −1.115 .. **−0.134** | 38% | no — *significantly worse* |
+| `d04-suburbs` | 48 | −0.068 | −0.310 .. +0.158 | 52% | no |
+| `d06-heavy-tail-demand` | 48 | +0.074 | −0.126 .. +0.278 | 42% | no |
+| `d09-barrier-one-bridge` | 48 | +0.011 | −0.325 .. +0.294 | 52% | no |
+| **pooled** | 288 | −0.099 | −0.227 .. +0.023 | — | no |
+
+**Zero of six distributions clear the gate.** This is the third recorded "no"
+on this problem class, and it is reported rather than buried, per §5.
+
+Four things are worth keeping.
+
+**1. The negative control behaved.** `d01`, which has no planted structure and
+was deliberately measured with a specialist built for a *different*
+distribution, came in at +0.017% with an interval tight around zero. The rig
+is not manufacturing headroom out of machine noise, which is the one result
+that would have invalidated every other row.
+
+**2. The design resolves the gate on four of six rows, and not on two.**
+Half-width of the 95% interval, against the 0.25% threshold:
+
+| | d01 | d02 | d03 | d04 | d06 | d09 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ±95% | 0.213 | 0.214 | **0.499** | 0.231 | 0.201 | **0.313** |
+
+So `d01`, `d02`, `d04` and `d06` are genuine "there is no 0.25% here"
+findings. `d03` and `d09` are weaker: "no headroom was detected", and a 0.25%
+effect could still hide inside their intervals. Their per-instance spread is
+simply larger (sd 1.77% and 1.11% against ~0.75% elsewhere). Raising *those two*
+to n≈150 is the cheapest way to close the question, and is the natural next
+step rather than a new distribution.
+
+**3. `d03` is a real negative, not a null.** Its interval excludes zero on the
+*wrong* side: the sweep construction plus sector ruin is significantly
+**worse** than `vrp-ils`, by 0.605%. That is the §5.1 barrier lesson
+reappearing on a different axis — a structural prior that is *correct* about
+the geometry can still cost more than it earns, because it spends the budget
+committing to a partition the general search would have reached anyway and
+then perturbs in a shape that fits the prior rather than the instance.
+
+**4. `d09`'s promise did not survive the split.** On 8 `train` instances the
+barrier specialist showed +0.753%. On 48 `validation` instances it is +0.011%.
+Nothing was tuned in between — this is the same eight-instance illusion §5.2
+diagnosed, reproduced exactly, and it is the strongest argument in this
+document for the split discipline that caught it.
+
+### What this does and does not falsify
+
+It does **not** show that CVRP has no exploitable deployment structure. It
+shows that *these* five specializations, at *this* budget, do not beat
+`vrp-ils`. Two specific limits are worth stating plainly:
+
+- **Budget.** Everything here is at a 2.0 s matched budget. The
+  city-headroom precedent is that headroom shrinks as budget grows
+  (+0.325% → +0.010% → −0.059% at 0.25/1.0/4.0 s), so 2.0 s is if anything a
+  *favourable* point for a specialist, not a hostile one. But the deployment
+  budget a real operator would use — the harness's own derived 27 s — is
+  untested here, and 6 × 48 × 2 arms × 27 s is 4.3 hours, which is a
+  deliberate future run and not an oversight.
+- **The mechanism is the search, and the search is shared.** Every specialist
+  here reuses `vrp-ils`'s descent and its regret-2 repair, changing only the
+  construction, the ruin, and (on `d02`) adding an exact operator. That is the
+  right first cut — it isolates the specialization — but it also means none of
+  them can win by being a *better metaheuristic*, only by aiming the same one
+  better.
+
+Per thesis §9 and `problem-class-lineup.md` §5.3, **no deployment distribution
+in this repository has verified headroom, and this change does not add one.**
+What it adds is a reusable rig, a twelve-row pre-registered roster, six seed
+zones split three ways, and a fourth recorded instance of the apparatus
+returning "no" for about half an hour of compute. Six of the twelve rows still
+have no specialist; `d05`, `d07` and `d10` in particular attack packing
+structure rather than geometry, which is the one axis this tranche did not
+test and the one the demand-shape generator was built for.
