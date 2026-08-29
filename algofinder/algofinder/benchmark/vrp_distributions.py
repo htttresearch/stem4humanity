@@ -341,6 +341,16 @@ ROSTER: tuple[Distribution, ...] = (
             "the general solver sees demand only as a per-customer number and "
             "has to rediscover the geometric coupling one insertion at a time."
         ),
+        tranche=2,
+        specialist_solver="vrp-spec-quadrant",
+        notes=(
+            "the coupling is stronger than the card first stated: the family "
+            "is 'clustered' with sigma = 6% of the grid, so a suburb almost "
+            "never straddles a quadrant boundary and each suburb is "
+            "essentially all-heavy or all-light.  The assignment question is "
+            "therefore where the vehicles that straddle a heavy and a light "
+            "region go, not which customers are heavy."
+        ),
     ),
     Distribution(
         id="d06-heavy-tail-demand",
@@ -393,6 +403,24 @@ ROSTER: tuple[Distribution, ...] = (
         cost_of_not_knowing=(
             "distance-driven savings merges stall early against capacity and "
             "leave a fleet above the bin-packing bound."
+        ),
+        tranche=2,
+        specialist_solver="vrp-spec-large-demand",
+        notes=(
+            "the 'pack first to the certified minimum fleet' half of the "
+            "intended specialization was measured and is WRONG.  vrp-ils does "
+            "sit exactly one route above the Martello-Toth L2 bound on every "
+            "train instance and a packing into the bound is reachable, but "
+            "routing it costs 20-90% more, and an ejection-chain elimination "
+            "of one route from vrp-ils's own solution, fully descended, still "
+            "costs 32% more.  vehicle_fixed_cost is 0.0 and the fleet is "
+            "unlimited, so a route costs its two depot legs and nothing else "
+            "while a 98%-full packing leaves no freedom in which customers "
+            "share a vehicle.  The built specialist keeps the other half -- "
+            "at 93% mean fill nearly every inter-route move is capacity "
+            "blocked, so it adds the exact two-route re-partition, which "
+            "scores every capacity-feasible two-way split of a union of six "
+            "to ten customers."
         ),
     ),
     Distribution(
@@ -486,6 +514,17 @@ ROSTER: tuple[Distribution, ...] = (
             "the general solver re-derives a load sum on every candidate move "
             "for a constraint that is a constant."
         ),
+        tranche=2,
+        specialist_solver="vrp-spec-unitary",
+        notes=(
+            "the packing half of this card is already solved by the baseline: "
+            "vrp-ils reaches ceil(n/9) routes with every route at exactly "
+            "nine on every train instance.  What the exact cardinality really "
+            "buys is (a) an O(1) capacity predicate in place of a demand-"
+            "vector sum, and (b) the observation that relocation is dead when "
+            "every route is full, so the surviving inter-route move is the "
+            "cardinality-preserving three-route cyclic transfer."
+        ),
     ),
     Distribution(
         id="d11-vrptw-rush-hour",
@@ -562,6 +601,20 @@ TRANCHE_ONE: tuple[str, ...] = tuple(
     entry.id for entry in ROSTER if entry.tranche == 1
 )
 
+#: The second tranche: the *packing* axis.  Every tranche-one specialist
+#: attacks routing or geometry -- tour order, angular structure, spatial
+#: clustering, a non-Euclidean metric.  None attacks the assignment problem
+#: underneath CVRP: which customers share a vehicle, under capacity.  These
+#: three are the distributions the generator's demand axis was built for.
+TRANCHE_TWO: tuple[str, ...] = tuple(
+    entry.id for entry in ROSTER if entry.tranche == 2
+)
+
+#: Every roster entry that has a hand-specialist, in roster order.
+WITH_SPECIALIST: tuple[str, ...] = tuple(
+    entry.id for entry in ROSTER if entry.specialist_solver
+)
+
 
 def build_state(instance: Instance) -> CVRPState:
     """The problem state for one roster instance (CVRP or VRPTW)."""
@@ -599,6 +652,8 @@ __all__ = [
     "Distribution",
     "ROSTER",
     "TRANCHE_ONE",
+    "TRANCHE_TWO",
+    "WITH_SPECIALIST",
     "TRAIN_OFFSET",
     "VALIDATION_OFFSET",
     "ZONE_SPLITS",

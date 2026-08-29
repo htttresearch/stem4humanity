@@ -63,6 +63,7 @@ from algofinder.benchmark.vrp_distributions import (
     BY_ID,
     ROSTER,
     TRANCHE_ONE,
+    WITH_SPECIALIST,
     Distribution,
     build_state,
     roster_mapping,
@@ -206,6 +207,15 @@ def run_distribution(
                                 sum(1 for route in result.solution if route)
                             ),
                             "wall_seconds": wall,
+                            # How many ILS iterations the arm completed in
+                            # the matched wall clock.  Without it a headroom
+                            # table cannot distinguish "the specialization is
+                            # worth nothing" from "the specialization is real
+                            # but its operator is expensive enough to cost
+                            # more iterations than it earns" -- which is
+                            # exactly the failure the packing tranche hit on
+                            # train, and which took a profiler to see.
+                            "iterations": result.metadata.get("iterations"),
                             "lower_bound": bound,
                             "certified_gap_percent": certified_gap_percent(cost, bound),
                         }
@@ -333,6 +343,35 @@ def _as_recovery(entry: dict[str, Any]) -> SpecializationRecovery:
     )
 
 
+def power_verdict(
+    headroom: float, ci: Sequence[float], threshold: float
+) -> str:
+    """Whether a null is *resolved* or merely *undetected*, in one word.
+
+    A point estimate below the gate is not one finding but two, and the
+    first roster measurement had to spell the difference out in prose after
+    the fact.  The interval decides it:
+
+    ``worse``
+        the interval lies entirely below zero -- the specialist is
+        significantly *worse*, which is a positive finding about the
+        specialization and not a null at all;
+    ``resolved``
+        the interval's upper end is below the gate, so an effect of
+        ``threshold`` is excluded by the data.  "There is no 0.25% here."
+    ``underpowered``
+        the interval still contains ``threshold``.  "No headroom was
+        detected", which is a statement about ``n``, not about the
+        distribution.
+    """
+    low, high = float(ci[0]), float(ci[1])
+    if high < 0.0:
+        return "worse"
+    if high < threshold:
+        return "resolved"
+    return "underpowered"
+
+
 def render(summary: dict[str, Any], *, title: str = "CVRP deployment headroom") -> str:
     lines = [f"# {title}", ""]
     lines.append(
@@ -352,17 +391,29 @@ def render(summary: dict[str, Any], *, title: str = "CVRP deployment headroom") 
     )
     lines.append("")
     lines.append(
-        "| distribution | budget (s) | n | headroom % | 95% CI | specialist "
-        "wins | clears gate | general certified gap % (= ceiling) |"
+        "`power` separates the two things a failed gate can mean.  "
+        "`resolved` -- the interval's upper end is below 0.25%, so the data "
+        "exclude a usable effect.  `underpowered` -- the interval still "
+        "contains 0.25%, so the finding is about `n` and not about the "
+        "distribution.  `worse` -- the interval is entirely below zero, so "
+        "the specialization is a positive finding in the wrong direction."
     )
-    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    lines.append("")
+    lines.append(
+        "| distribution | budget (s) | n | headroom % | 95% CI | specialist "
+        "wins | clears gate | power | general certified gap % (= ceiling) |"
+    )
+    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for identifier, entry in summary["per_distribution"].items():
         for budget, value in entry["budgets"].items():
             specialist = value["metadata"]["specialist"]
+            threshold = value["metadata"]["minimum_credible_headroom_percent"]
             usable = (
-                value["headroom_percent"]
-                >= value["metadata"]["minimum_credible_headroom_percent"]
+                value["headroom_percent"] >= threshold
                 and value["headroom_ci"][0] > 0.0
+            )
+            power = power_verdict(
+                value["headroom_percent"], value["headroom_ci"], threshold
             )
             ceiling = value["mean_certified_gap_percent"].get("general")
             lines.append(
@@ -371,6 +422,7 @@ def render(summary: dict[str, Any], *, title: str = "CVRP deployment headroom") 
                 f"{value['headroom_ci'][0]:+.3f} .. {value['headroom_ci'][1]:+.3f} | "
                 f"{specialist['win_rate']:.0%} | "
                 f"{'**yes**' if usable else 'no'} | "
+                f"{'--' if usable else power} | "
                 f"{'n/a' if ceiling is None else f'{ceiling:.2f}'} |"
             )
     lines.append("")
@@ -406,7 +458,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--distributions",
         nargs="+",
         default=list(TRANCHE_ONE),
-        help="roster ids to measure (default: the first tranche)",
+        help=(
+            "roster ids to measure.  The default stays the first tranche so "
+            "the command recorded in docs/vrp-headroom-roster.md section 7 "
+            "still reproduces that run; pass the ids in WITH_SPECIALIST to "
+            "measure every distribution that has a hand-specialist."
+        ),
     )
     parser.add_argument("--instances", type=int, default=32)
     parser.add_argument("--budgets", type=float, nargs="+", default=[2.0])
@@ -517,6 +574,7 @@ __all__ = [
     "Arm",
     "arms_for",
     "main",
+    "power_verdict",
     "render",
     "run_distribution",
     "summarize",

@@ -1,7 +1,7 @@
 # The CVRP deployment roster: twelve distributions with planted exploits
 
-**Status: pre-registration.** This document is written and committed *before*
-any headroom number exists. Its purpose is to fix, in advance, what structure
+**Status: pre-registration (§1-§6), then results (§7, §8).** Sections 1 to 6
+were written and committed *before* any headroom number existed. Its purpose is to fix, in advance, what structure
 each distribution contains, what a specialist is supposed to do about it, and
 what it should cost a general solver not to know — so that a later measurement
 can only confirm or refute a stated prediction, never be fitted to one.
@@ -329,6 +329,29 @@ specialist yet. Two of them (d11, d12) are VRPTW, where the specialization is
 about *feasibility checking* rather than cost, and that is a large enough
 change of kind to deserve its own pass rather than a rushed one here.
 
+### 4.1 The second tranche: the packing axis
+
+**d05, d07 and d10** get a specialist in a second pass, recorded in §8.
+
+The first tranche was chosen for structural variety and got it — but every
+one of its six exploits is about *routing or geometry*: tour order, angular
+structure, spatial clustering, a non-Euclidean metric. None of them touches
+the **assignment**: which customers share a vehicle, under capacity. CVRP's
+difficulty is substantially a bin-packing problem, and these three
+distributions are the ones the generator's demand axis was built for:
+
+| row | kind of structure | what the specialist changes |
+| --- | --- | --- |
+| d05 | demand *coupled to geometry* | a complementary heavy/light construction and a re-pairing ruin |
+| d07 | *capacity tightness* | an exact two-route re-partition over the union |
+| d10 | capacity as pure *cardinality* | an O(1) capacity predicate and a three-route cyclic transfer |
+
+With them, nine of the twelve rows have a specialist, spanning exact
+small-subproblem optimization, angular geometry, spatial clustering, demand
+distribution, a non-Euclidean metric, packing tightness, demand/geometry
+coupling, and pure cardinality — which is enough of the space to make a
+pooled verdict on the problem class worth stating.
+
 ---
 
 ## 5. Measurement protocol, fixed in advance
@@ -509,3 +532,382 @@ returning "no" for about half an hour of compute. Six of the twelve rows still
 have no specialist; `d05`, `d07` and `d10` in particular attack packing
 structure rather than geometry, which is the one axis this tranche did not
 test and the one the demand-shape generator was built for.
+
+> **Followed up in §8.** Those three rows were built and measured, and `d09`
+> was re-measured at the power §7 asks for. `d09` resolves to −0.026% at
+> n=200 -- a real negative, not an undetected effect. The packing axis
+> produces the first significant positive this problem class has seen,
+> `d07` at +0.124%, and it is resolved *below* the 0.25% gate.
+
+---
+
+## 8. Result: the packing tranche, `d09` resolved, and a verdict on the class
+
+§7 measured six specialists, all of them aimed at *routing or geometry*, and
+found nothing. It closed by naming the gap: `d05`, `d07` and `d10` "attack
+packing structure rather than geometry, which is the one axis this tranche
+did not test and the one the demand-shape generator was built for." This
+section tests that axis, and re-measures the one row §7 left undecided.
+
+```
+python -m algofinder.benchmark.vrp_headroom \
+    --distributions d05-quadrant-demand d07-large-demand-tight \
+                    d10-unitary-balanced \
+    --instances 120 --replicates 1 --budgets 2.0 --bound-seconds 0.75 \
+    --zone validation --out public/results/vrp-headroom-packing.json
+
+python -m algofinder.benchmark.vrp_headroom \
+    --distributions d09-barrier-one-bridge \
+    --instances 200 --replicates 1 --budgets 2.0 --bound-seconds 0.75 \
+    --zone validation --out public/results/vrp-headroom-d09-power.json
+
+python -m algofinder.benchmark.vrp_headroom \
+    --distributions d07-large-demand-tight \
+    --instances 280 --replicates 1 --budgets 2.0 --bound-seconds 0.75 \
+    --zone validation --out public/results/vrp-headroom-d07-power.json
+```
+
+All runs `ok`, no timeouts, no infeasible routings. Both arms measured
+2.002-2.005 s against the 2.0 s budget, so the wall clock really was matched.
+
+### 8.1 What the baseline was already doing, measured before writing any code
+
+Three facts, all on `train` with `vrp-ils` at 2.0 s. They are recorded here
+because they decided what the specialists do, and two of them refute a card
+in §3 that was written before anyone had run the baseline.
+
+**1. Route *order* is already optimal.** Solving every route of every
+`vrp-ils` solution to proven optimality by Held--Karp recovered **0.000%** on
+`d05`, `d07` and `d10` -- one unit of cost, on one instance out of twelve. So
+no specialist here spends budget on intra-route exactness. Whatever headroom
+exists is in the **partition**, which is precisely the packing axis.
+
+**2. The certified minimum fleet is the wrong target, and `d07`'s card is
+wrong.** The card says "pack first (first-fit-decreasing to the certified
+minimum fleet), route second". Its premise checks out: `vrp-ils` sits exactly
+one route above the Martello--Toth L2 bin-packing bound on every `train`
+instance, and that bound is reachable -- randomized first-fit-decreasing
+finds a packing into it every time. Its conclusion does not:
+
+| what was routed | cost against `vrp-ils` |
+| --- | --- |
+| a demand-only FFD packing at the bound, ordered exactly, then descended | **20% to 90% worse** |
+| one route eliminated from `vrp-ils`'s *own* solution by ejection chain, then fully descended | **32% worse** |
+
+The reason is in the objective. `instances/vrp.py` sets no `vehicles` limit
+and `vehicle_fixed_cost` is `0.0`, so a route costs exactly its two depot
+legs and nothing else -- about 650 of a 17000 total -- while a packing at
+98% mean fill leaves almost no freedom in *which* customers share a vehicle,
+and the geometry pays far more than the depot legs save. `vrp-ils`'s route
+count is correct. **No specialist here forces a fleet size**, and the
+ejection-chain route minimizer (:func:`eliminate_route`) is kept in the
+module, off the default path, as the apparatus that established the fact.
+
+**3. The move that does pay is the exact two-route re-partition.** Run as a
+post-pass on a *converged* `vrp-ils` solution, for 0.1-0.5 s:
+
+| distribution | per-instance gain on four `train` instances |
+| --- | --- |
+| `d07` | +0.80%, +0.22%, 0, 0 |
+| `d05` | +0.49%, +0.10%, 0, 0 |
+| `d10` | 0, 0, 0, 0 -- routes of nine make the union eighteen, past Held--Karp |
+| `d09` | 0, 0, +0.008%, 0 |
+
+Two further calibrations. Ten times the budget (2.0 s to 20 s) buys only
+**+0.10% to +1.68%**, so the search is close to converged at the measurement
+budget. And the Fisher K-tree bound is too loose on these demand shapes --
+certified gaps of 33-44% against 20% on `d09` -- so on this tranche it is a
+floor but not a usable ceiling.
+
+### 8.2 The three specialists
+
+Each changes the **search**, not only the construction, per Constraint 2; and
+each forbids nothing, per Constraint 1.
+
+`d07` -- **`vrp-spec-large-demand`.** At 93% mean fill nearly every
+inter-route move is capacity-blocked: a relocate needs room for a customer
+averaging 53 units, a swap needs two demands differing by less than the
+receiving route's slack. The general search's partition is close to frozen
+after construction. The specialist supplies the move it cannot make: over the
+union of two routes -- six to ten customers at this route length -- Held--Karp
+scores *every* capacity-feasible two-way split exactly, and the cheapest is
+taken. Ruin is by whole route and by demand weight.
+
+`d05` -- **`vrp-spec-quadrant`.** The generator's rule is read directly:
+demand is 51-100 where `(x >= 500) == (y >= 500)` and 1-50 otherwise. The
+coupling is stronger than §3's card states -- the family is `clustered` with
+sigma = 6% of the grid, so a suburb almost never straddles a quadrant
+boundary and each suburb is essentially all-heavy or all-light. The
+construction cuts heavy customers into bearing-ordered chunks of ~60% of a
+vehicle and lets regret-2 insertion fill the rest with light ones; the ruin
+removes a route's heavy customers *together with* the light customers nearest
+them, which is the removal whose repair can re-pair a heavy chunk with a
+different light one.
+
+`d10` -- **`vrp-spec-unitary`.** Unit demands make capacity a cardinality
+bound, and the specialist takes all three consequences.
+`CardinalityRouteModel` replaces the demand-vector sum with `len(route) <= 9`
+-- not an approximation but the identical predicate, and it is the hottest
+one in the search. The packing is already solved, so the construction aims at
+*balance* rather than packing. And with every route at exactly nine,
+relocation is dead, so the surviving inter-route move is the
+cardinality-preserving three-route rotation `v1: R1 -> R2`, `v2: R2 -> R3`,
+`v3: R3 -> R1`. It is a product of two transpositions, so the swap
+neighbourhood contains it -- but only through an intermediate a
+first-improvement descent will not enter. Run alone from a random
+equal-cardinality partition it takes one instance from 40286 to 10964 against
+`vrp-ils`'s 10592, which is what shows the operator works rather than merely
+runs.
+
+All three construct by a **superset** of `vrp-ils`'s own six-point savings
+multi-start, then add their structural construction as an extra start. The
+first tranche constructed *once*; that was a handicap of the apparatus rather
+than of the specialization, and it is corrected here.
+
+### 8.3 The numbers
+
+`power` separates the two things a failed gate can mean, and the driver now
+emits it rather than leaving it to prose: **resolved** -- the interval's upper
+end is below 0.25%, so the data exclude a usable effect; **underpowered** --
+the interval still contains 0.25%, so the finding is about `n`;
+**worse** -- the interval lies entirely below zero.
+
+| distribution | axis | n | headroom % | 95% CI | wins | gate | power |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `d01-uniform-control` | control | 48 | +0.017 | −0.206 .. +0.219 | 46% | no | resolved |
+| `d02-short-routes` | subproblem size | 48 | −0.021 | −0.234 .. +0.187 | 56% | no | resolved |
+| `d03-long-radial` | angular geometry | 48 | **−0.605** | −1.115 .. −0.134 | 38% | no | **worse** |
+| `d04-suburbs` | spatial clustering | 48 | −0.068 | −0.310 .. +0.158 | 52% | no | resolved |
+| `d05-quadrant-demand` | demand × geometry | 120 | −0.058 | −0.219 .. +0.101 | 46% | no | resolved |
+| `d06-heavy-tail-demand` | demand distribution | 48 | +0.074 | −0.126 .. +0.278 | 42% | no | underpowered |
+| `d07-large-demand-tight` | capacity tightness | 280 | **+0.124** | **+0.047** .. +0.201 | 57% | no | **resolved** |
+| `d09-barrier-one-bridge` | non-Euclidean metric | 200 | −0.026 | −0.142 .. +0.082 | 48% | no | **resolved** |
+| `d10-unitary-balanced` | pure cardinality | 120 | −0.021 | −0.136 .. +0.093 | 45% | no | resolved |
+| **packing tranche pooled** | | 360 | +0.024 | −0.054 .. +0.100 | | no | resolved |
+
+Rows at n=48 are §7's, unchanged. `d09` and `d07` were re-measured at higher
+`n` under the identical protocol; `d05`, `d07` and `d10` are new.
+
+**`d09` is now settled, and it is a real negative.** §7 left it at +0.011%
+with a half-width of 0.313 -- "not detected", not "no headroom" -- and
+estimated n≈150 to close it. At n=200 it is **−0.026% (−0.142 .. +0.082)**,
+half-width 0.112, and the interval now excludes a 0.25% effect. The roster's
+classic planted exploit -- a river with one bridge, the configuration
+`problem-class-lineup.md` §5.1 named as the untried specialization -- has no
+usable headroom. The +0.753% seen on eight `train` instances was the
+eight-instance illusion, and it is now excluded rather than merely unrepeated.
+
+**`d07` is the one row with a real effect, and it is still under the gate.**
+At n=120 it read +0.152% with an interval excluding zero but containing
+0.25% -- significant, but "not detected" against the threshold. Extended to
+n=280 (a strict superset: the generator is sequential in its seed, so the
+first 120 instances are the same instances) it reads **+0.124%
+(+0.047 .. +0.201)**, half-width 0.077. The interval now excludes **both**
+zero and 0.25%. So `d07` is simultaneously the first statistically
+significant headroom this problem class has produced and a *resolved* failure
+of the gate: the effect is real, it is a packing effect, and it is about half
+the size a usable denominator needs.
+
+Three things say the effect is genuinely the planted structure and not an
+artifact. It tracks capacity tightness across the tranche -- `d07` runs at
+93% mean fill and is the only positive, `d05` has 3-9% slack and reads
+-0.058%, and `d10`, whose packing the baseline already solves exactly, reads
+-0.021%. Its size was predicted before the validation run, from the same
+operator applied as a post-pass on `train` (+0.26% mean, against +0.124%
+measured after the operator pays for its own runtime). And the mechanism is
+specific: at 93% fill a relocate needs room for a customer averaging 53 units
+and a swap needs two demands differing by less than the receiving route's
+slack, so the exact re-partition is the only move that reaches past a frozen
+partition.
+
+It is worth being precise about *which* half of the packing exploit pays.
+The exact re-partition does not reduce the fleet -- it re-partitions the
+union of two routes back into two. So the entire gain is "which customers
+share a vehicle at fixed K", and the fleet-size half of the card contributes
+nothing, for the geometric reason in §8.1 rather than merely because
+`vehicle_fixed_cost` is zero: forcing K-1 costs 5401 of distance against the
+~650 the two saved depot legs are worth, a loss of roughly eight to one.
+
+The cost of the specialization is visible in the same run, because the driver
+now records per-arm iteration counts: at a matched 2.0 s the baseline
+completed **140.3** ILS iterations on average and the specialist **65.4**.
+The specialist buys +0.124% with less than half the iterations, and the
+residue is the dynamic program itself.
+
+Incidentally, the two `d07` runs calibrate the rig's own noise: the same 120
+instances read +0.152% in one run and +0.159% as the first 120 of the other.
+A paired mean over 120 instances of a wall-clock-budgeted search moves by
+about 0.01% between runs, which is well under every effect discussed here.
+
+### 8.4 What was tuned, stated as promised
+
+**No parameter sweep was run and no parameter variant was adopted.** Every
+specialist was measured at the configuration it was written with. §5.1's
+four-variants-at-n=8 exercise was deliberately not repeated, because its own
+conclusion was that adopting from it would be selecting noise.
+
+Two **structural** defects were found after a `train` `n=8` check and fixed.
+Both were diagnosed from iteration counts and a profiler rather than from the
+headroom number, and both are recorded because "the specialist was too slow
+to use its own specialization" is the most dangerous way for this measurement
+to produce a false null:
+
+1. **The exact operators ran on every repaired candidate.** On `d07` the
+   specialist completed **41 ILS iterations against the baseline's 150** and
+   lost 0.55% on `train` doing it. An intensification operator belongs where
+   the search actually goes, so `polish` is now gated to candidates the
+   acceptance rule will keep. Opt-in via `SpecialistBase.polish_only_promising`,
+   default `False`, so the first tranche is untouched.
+2. **Two operators were far more expensive than their own bounds claimed.**
+   `cyclic_transfer`'s budget counted *triples* while the real cost is the
+   position scans, so one nominally bounded sweep spent **72% of a 2.0 s
+   budget**; and `exact_pair_reoptimize` re-solved identical unions, running
+   the dynamic program 524 times in a single solve. The scans are now charged
+   against the budget and the DP is memoized on its union, which is sound
+   because the optimal split of a union depends only on the union.
+
+After both fixes `d10` runs at parity with the baseline on iterations and
+`d07` at about a third -- the residue is the dynamic program itself, which is
+the specialization and not overhead.
+
+The tranche-one specialists were then checked by **differential comparison
+against the landed implementation at `fc0a78a`**: five specialists, twenty
+`train` instances, a fixed iteration cap instead of a wall clock so the
+comparison is deterministic. **20/20 identical costs**, so §7's numbers
+reproduce unchanged.
+
+One further honest note: the design was iterated while `train` headroom
+numbers were visible. The changes above were driven by iteration counts and
+profiles, but they were not made blind, and the reader is entitled to weigh
+that. Nothing was iterated on `validation`, which every reported number comes
+from, and the `challenge` zone was not opened.
+
+### 8.5 The verdict
+
+Nine of the twelve rows now have a hand-specialist and a measured number.
+They span exact small-subproblem optimization, angular geometry, spatial
+clustering, demand distribution, a non-Euclidean metric, demand coupled to
+geometry, capacity tightness, pure cardinality, and one negative control.
+
+**No. CVRP as generated by this repository does not offer measurable headroom
+to a competent specialist at a 2.0 s budget.**
+
+Zero of nine rows clear the gate. Seven are *resolved* nulls -- the data
+exclude a 0.25% effect, they do not merely fail to find one. One (`d03`) is
+significantly **worse** than the baseline. One (`d07`) is significantly
+**better** and is resolved at half the size the gate requires. Pooled over
+the packing tranche the estimate is +0.024% (−0.054 .. +0.100).
+
+This is stated without hedging because it is the outcome §5 declared in
+advance as expected and valuable, and because it is a named falsifier:
+thesis §8's first bullet is "deployment distributions with plausible
+real-world structure turn out to offer negligible headroom over a competent
+general baseline (`general - specialist` is consistently near zero)." That is
+what nine rows now show. Per `problem-class-lineup.md` §5.3 and thesis §9,
+**no deployment distribution in this repository has verified headroom, and
+this change does not add one.**
+
+One loose end, named rather than buried: `d06-heavy-tail-demand` remains the
+only *underpowered* row (n=48, +0.074%, −0.126 .. +0.278). Its interval still
+contains 0.25%. Resolving it needs n≈100, about eight minutes, and it is the
+cheapest remaining item on this roster.
+
+### 8.6 Why -- diagnosis
+
+§7 listed four candidate explanations. Weighed against what was actually
+observed:
+
+**The general solver already adapts to this structure at run time. Primary,
+and strongly supported.** The mechanism is concrete and it is the same one on
+every row: *every prior this roster plants is expressible in the distance
+matrix, and every one of `vrp-ils`'s operators is defined in terms of that
+matrix.* Its savings multi-start sweeps lambda from 0.6 to 1.4 and mu from
+0.0 to 0.3 and keeps whichever wins **on the instance in front of it**, which
+is per-instance construction adaptation rather than a fixed constant. Its
+candidate lists are the k nearest customers *under the instance's own
+metric*, so they are automatically intra-cluster on `d04`, intra-sector on
+`d03`, and same-bank on `d09` -- on a barrier instance the metric itself
+defines who is near, so the candidate list is bank-aware without being told a
+river exists. Its radial ruin is defined by the same matrix, so it is already
+a cluster ruin on `d04` and already a gate ruin on `d09`.
+
+A hard-coded prior is therefore not new information. It is a lower-resolution
+copy of information the general solver recomputes, per instance, more
+accurately. `d03` is the clean proof: its sweep-and-sector prior is *correct*
+about the geometry -- the depot really is in a corner and routes really are
+angular wedges -- and it still loses by 0.605%, because committing to the
+prior costs more than the prior is worth against a search that would have
+found the same partition anyway.
+
+**The structure is too easily discovered. Supported -- it is the same fact
+from the other side.** The strongest single piece of evidence is `d09`: the
+barrier metric is the most genuinely non-Euclidean structure in the roster,
+it is the one the thesis singles out as having a *known correct*
+specialization, and at n=200 it is resolved at −0.026%.
+
+**The specialists are not strong enough. Partially true, and bounded.** In
+its favour: the `d07` specialist runs at **65 iterations against the
+baseline's 140** at a matched budget, purely because `_exact_subset_costs` is
+a Python dynamic program, and a compiled one would recover most of that gap.
+Larger exact neighbourhoods -- a three-route re-partition, or set
+partitioning over enumerated route columns -- were not tried. Against it, and
+this is the part that bounds the objection: three operator classes were tested
+at their *provable* limit rather than at a heuristic approximation of it, and
+the ceiling in each case is small. Exact Held--Karp over every route recovers
+0.000%. The exact two-route re-partition, which is optimal over its
+subproblem, recovers +0.124%. The three-route cyclic transfer demonstrably
+works -- it takes a random partition from 40286 to 10964 -- and finds *zero*
+improving moves on a converged baseline solution. Those are ceilings on what
+those operators can deliver here, not artifacts of how well they were coded.
+
+**The instances are small enough that a good general heuristic is
+near-optimal. Unsettled by this evidence, and it should not be claimed.** The
+supporting observations are real: ten times the budget buys only +0.10% to
++1.68%, and every exact operator above returns almost nothing. But the
+certified gaps are 20-44%, so these solutions are *not* demonstrably close to
+optimal in absolute terms -- the Fisher K-tree bound is simply too loose on
+these demand shapes to adjudicate. The honest statement is narrower: the
+improvements *reachable by the operator classes tried* are of order 0.1%,
+which is not the same as proving little room exists.
+
+### 8.7 What a stronger specialist would need, and what to do next
+
+Stated explicitly, because a weak specialist making real headroom look absent
+is the one failure mode this measurement cannot tolerate. **A stronger `d07`
+specialist is possible than the one measured here**, in a specific and
+unglamorous way:
+
+1. **Compile the dynamic program.** The `d07` specialist spends its
+   specialization budget in interpreted Python and runs at 47% of the
+   baseline's iterations. A numba or C `_exact_subset_costs` is a pure
+   engineering change that costs no principle, and on the arithmetic above it
+   is the one change with a plausible path from +0.124% to the 0.25% gate.
+   This is the first thing to try and it is cheap.
+2. **A three-route exact re-partition**, or set partitioning over enumerated
+   route columns, which is the operator class that decides the *global*
+   partition rather than a pairwise one. Unions of 12-18 are past Held--Karp
+   but not past a column formulation.
+3. **A non-zero `vehicle_fixed_cost`.** The fleet-size half of the packing
+   exploit is nulled here, and the route minimizer that would exploit it is
+   already written and works. But note this changes the *objective*, not the
+   distribution, so it cannot rescue any number above -- it opens a different
+   and arguably better-motivated question, since a real operator pays per
+   vehicle-day. Do the cheap version first: sweep the fixed cost on eight
+   `train` instances to find where K-1 overtakes K, roughly five minutes, and
+   only commit to a full measurement if the crossover sits at a cost a
+   deployment would plausibly charge. On the instance measured in §8.1 the
+   crossover is below 5401 per vehicle but otherwise unknown, because that
+   figure came from a penalty-minimizing ejection chain rather than a
+   distance-optimized search at fixed K.
+4. **The deployment budget.** Everything here is at 2.0 s; the harness's own
+   derived 27 s is untested. The city-headroom precedent is that headroom
+   *shrinks* as budget grows, so this is unlikely to help, but it is the
+   budget an operator would actually use.
+
+For the campaign, the operational consequence is the one §7 anticipated and
+this section confirms across a second, structurally independent axis: **the
+CVRP roster is not where campaign budget should go.** Nine rows, five kinds
+of planted structure, one significant positive at half the required size. The
+falsifier fired, it fired cheaply -- about ninety minutes of compute across
+both tranches -- and finding it now is worth more than the roughly thirty
+campaigns it redirects.

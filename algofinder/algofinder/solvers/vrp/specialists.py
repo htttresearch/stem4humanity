@@ -85,6 +85,21 @@ class SpecialistBase(Solver):
     default_removal_fraction = 0.15
     default_acceptance_slack = 0.01
 
+    #: Whether :meth:`polish` runs on every repaired candidate, or only on
+    #: the ones the acceptance rule is about to keep.
+    #:
+    #: ``False`` -- run always -- is the first tranche's behaviour and stays
+    #: the default so the landed measurement in
+    #: ``public/results/vrp-headroom.json`` reproduces unchanged.  The
+    #: packing-axis specialists set it ``True``, because their polish is an
+    #: exact dynamic program or a triple-nested exchange scan and running it
+    #: on every candidate cost them three quarters of their iterations: on
+    #: d07 at a 2.0 s budget the specialist completed 41 ILS iterations
+    #: against the baseline's 150, and lost 0.55% on train doing it.  An
+    #: intensification operator belongs where the search actually goes, not
+    #: on candidates that are about to be discarded.
+    polish_only_promising = False
+
     def __init__(
         self,
         neighbours: int | None = None,
@@ -145,6 +160,19 @@ class SpecialistBase(Solver):
         """Optional extra improvement pass (default: none)."""
         return routes
 
+    def build_model(self, state: CVRPState) -> RouteModel:
+        """The fast route model this specialist optimizes against.
+
+        A hook, not a constant, because one distribution (``d10``, unit
+        demands) makes the capacity rule a *cardinality* rule, which is
+        checkable in O(1) rather than by summing a demand vector on every
+        candidate move.  Whatever a subclass returns here is still scored by
+        ``assert_matches_state`` against the problem state itself before the
+        solution is handed back, so a model that got its own instance's rules
+        wrong raises rather than silently reporting a mis-scored routing.
+        """
+        return RouteModel.from_state(state)
+
     def prepare(self, model: RouteModel, state: CVRPState) -> None:
         """Per-instance precomputation a deployment solver could amortize."""
 
@@ -162,7 +190,7 @@ class SpecialistBase(Solver):
             raise InapplicableError(
                 f"expected a CVRP state, got {type(state).__name__}"
             )
-        model = RouteModel.from_state(state)
+        model = self.build_model(state)
         # The shared predicate, not a local one: its docstring records why a
         # missing budget is a trap under a hard harness timeout.
         expired = budget_deadline(budget_seconds, started)
@@ -203,12 +231,20 @@ class SpecialistBase(Solver):
             repaired = variable_neighbourhood_descent(
                 model, repaired, neighbour_lists, max_rounds=8, deadline=expired
             )
-            touched = [
-                index
-                for index, route in enumerate(repaired)
-                if any(node in removed for node in route)
-            ]
-            repaired = self.polish(model, state, repaired, touched, expired)
+            promising = True
+            if self.polish_only_promising:
+                promising = (
+                    model.solution_cost(repaired)
+                    <= best_cost * (1.0 + self.acceptance_slack)
+                )
+            if promising:
+                moved = set(removed)
+                touched = [
+                    index
+                    for index, route in enumerate(repaired)
+                    if any(node in moved for node in route)
+                ]
+                repaired = self.polish(model, state, repaired, touched, expired)
             if not model.fleet_feasible(repaired):
                 continue
             cost = model.solution_cost(repaired)
@@ -220,6 +256,18 @@ class SpecialistBase(Solver):
                 current = repaired
                 accepted += 1
 
+        if self.polish_only_promising:
+            # The gate above can leave the record un-polished if it was set
+            # by a candidate that entered on the acceptance band rather than
+            # on an improvement.  One final pass over it costs a fraction of
+            # a second and can only be kept if it helps.
+            final = self.polish(
+                model, state, [list(route) for route in best], None, expired
+            )
+            if model.fleet_feasible(final):
+                value = model.solution_cost(final)
+                if value < best_cost - _EPSILON:
+                    best, best_cost = final, value
         assert_matches_state(model, state, best)
         return SolverResult(
             solution=[list(route) for route in best],
@@ -393,6 +441,7 @@ def exact_pair_reoptimize(
     *,
     max_union: int = 8,
     deadline: Callable[[], bool] | None = None,
+    memo: dict[frozenset[int], tuple[float, list[int], list[int]] | None] | None = None,
 ) -> bool:
     """Re-solve pairs of routes to proven optimality over their union.
 
@@ -414,24 +463,53 @@ def exact_pair_reoptimize(
         if size < 2 or size > max_union:
             continue
         before = model.route_cost(left) + model.route_cost(right)
+        # The optimal split of a union depends only on the union, so a pair
+        # the search has already settled need not be settled again.  Without
+        # this the dynamic program ran 524 times in one 2.0 s d07 solve --
+        # a quarter of the whole deployment budget -- overwhelmingly on
+        # unions the last iteration had not touched.
+        key = frozenset(union) if memo is not None else None
+        if key is not None and key in memo:
+            settled = memo[key]
+            if settled is None:
+                continue
+            total, order_a, order_b = settled
+            if total >= before - _EPSILON:
+                continue
+            routes[first] = list(order_a)
+            routes[second] = list(order_b)
+            improved = True
+            continue
         cycle, load, dp = _exact_subset_costs(model, union)
         full = (1 << size) - 1
         capacity = model.capacity + FEASIBILITY_TOLERANCE
-        best_cost = before
+        best_total = float("inf")
         best_mask: int | None = None
         for mask in range(full + 1):
             other = full ^ mask
             if load[mask] > capacity or load[other] > capacity:
                 continue
             total = (cycle[mask] if mask else 0.0) + (cycle[other] if other else 0.0)
-            if total < best_cost - _EPSILON:
-                best_cost = total
+            if total < best_total - _EPSILON:
+                best_total = total
                 best_mask = mask
         if best_mask is None:
+            if key is not None:
+                memo[key] = None
+            continue
+        if key is None and best_total >= before - _EPSILON:
+            # No memo to fill, and nothing to apply: skip the order
+            # reconstruction entirely, which is what the pre-memo code did.
             continue
         other = full ^ best_mask
-        routes[first] = _exact_order(model, union, dp, best_mask) if best_mask else []
-        routes[second] = _exact_order(model, union, dp, other) if other else []
+        order_a = _exact_order(model, union, dp, best_mask) if best_mask else []
+        order_b = _exact_order(model, union, dp, other) if other else []
+        if key is not None:
+            memo[key] = (best_total, order_a, order_b)
+        if best_total >= before - _EPSILON:
+            continue
+        routes[first] = order_a
+        routes[second] = order_b
         improved = True
     return improved
 
@@ -961,12 +1039,825 @@ class BarrierSpecialist(SpecialistBase):
         return [route for route in remainder if route], sorted(removed)
 
 
+
+
+
+# ======================================================================
+# the packing axis: d05, d07, d10
+# ======================================================================
+#
+# The first tranche (d01, d02, d03, d04, d06, d09) attacks routing and
+# geometry -- tour order, angular structure, spatial clustering, a
+# non-Euclidean metric.  None of it attacks the *assignment*: which
+# customers share a vehicle, under capacity.  CVRP's difficulty is
+# substantially a bin-packing problem and the three distributions below are
+# the ones the generator's demand axis was built for.
+#
+# Three facts were established by running the baseline before any of this
+# was written, and they decide what these specialists do and do not do.
+# All three are on ``train`` instances, ``vrp-ils`` at a 2.0 s budget.
+#
+# 1. **Route *order* is already optimal.**  Solving every route of every
+#    ``vrp-ils`` solution to proven optimality by Held--Karp recovered
+#    0.000% on d05, d07 and d10 (one unit of cost on one instance out of
+#    twelve).  So no specialist here spends budget on intra-route exactness:
+#    whatever headroom exists is in the *partition*.
+#
+# 2. **The certified minimum fleet is the wrong target.**  On d07 the
+#    baseline uses exactly one route more than the Martello--Toth L2
+#    bin-packing bound on every instance, and a packing into the bound is
+#    reachable -- randomized first-fit-decreasing finds one every time.  It
+#    is also *much worse*: routing a pure demand-FFD packing costs 20-90%
+#    more than the baseline, and an ejection-chain elimination of one route
+#    from the baseline's own solution, followed by full descent, still costs
+#    32% more.  The reason is in the objective: ``vehicle_fixed_cost`` is
+#    0.0 and the fleet is unlimited, so a route costs exactly its two depot
+#    legs and nothing else, while a 98%-full packing leaves no freedom at
+#    all in *which* customers share a vehicle.  ``vrp-ils``'s route count is
+#    right and the roster's own d07 card ("pack first to the certified
+#    minimum fleet, route second") is wrong.  No specialist here forces a
+#    fleet size.
+#
+# 3. **The move that does pay is the exact two-route re-partition.**  Run as
+#    a post-pass on a converged ``vrp-ils`` solution it recovers up to
+#    +0.80% on d07 and +0.49% on d05 for 0.1-0.5 s, and nothing on d10
+#    (whose routes of nine make the union eighteen, past what Held--Karp can
+#    afford).  It is the packing move made exact: over the union of two
+#    routes it scores *every* capacity-feasible two-way split, which is the
+#    decision a capacity-blocked or-opt / swap / 2-opt* cannot reach.
+
+
+def _best_insertion(
+    model: RouteModel, route: Sequence[int], node: int
+) -> tuple[float, int] | None:
+    """Cheapest *capacity-feasible* position of ``node`` in ``route``."""
+    if (
+        model.route_load(route) + model.demands[node]
+        > model.capacity + FEASIBILITY_TOLERANCE
+    ):
+        return None
+    return _cheapest_position(model, route, node)
+
+
+def _cheapest_position(
+    model: RouteModel, route: Sequence[int], node: int
+) -> tuple[float, int]:
+    """Cheapest position of ``node`` in ``route``, ignoring capacity.
+
+    Used where an ejection is about to make room, so the capacity check
+    belongs to the caller and not here.
+    """
+    distances = model.distances
+    best_delta = float("inf")
+    best_position = 0
+    for position in range(len(route) + 1):
+        left = route[position - 1] if position else 0
+        right = route[position] if position < len(route) else 0
+        delta = distances[left][node] + distances[node][right] - distances[left][right]
+        if delta < best_delta:
+            best_delta, best_position = delta, position
+    return best_delta, best_position
+
+
+def eliminate_route(
+    model: RouteModel,
+    routes: Sequence[Sequence[int]],
+    neighbour_lists: Sequence[Sequence[int]],
+    *,
+    target: int | None = None,
+    max_steps: int = 600,
+    max_ejections: int = 2,
+    deadline: Callable[[], bool] | None = None,
+) -> list[list[int]] | None:
+    """Empty one route by an ejection-chain reinsertion of its customers.
+
+    Nagata--Bräysy route minimization reduced to pure capacity: the target
+    route's customers go into a pool; each is either inserted feasibly, or
+    inserted into a route from which one or two customers are ejected back
+    into the pool, choosing the ejection that has been ejected fewest times
+    and then the cheapest.  Returns a routing with one fewer route, or
+    ``None`` if the chain did not close within ``max_steps``.
+
+    **This is not on any specialist's default path**, and the reason is
+    measured rather than assumed: see fact 2 in this section's header.  It
+    is kept because it is the operator that establishes the fact -- it does
+    close the chain, on every d07 instance tried, and the 17-route solutions
+    it produces cost about a third more than the 18-route ones it started
+    from.  A future distribution with a real ``vehicle_fixed_cost`` would
+    want it on.
+    """
+    live = [index for index, route in enumerate(routes) if route]
+    if len(live) < 2:
+        return None
+    if target is None:
+        target = min(live, key=lambda index: model.route_load(routes[index]))
+    working = [
+        list(route)
+        for index, route in enumerate(routes)
+        if index != target and route
+    ]
+    pool = list(routes[target])
+    penalty: dict[int, int] = {node: 1 for node in pool}
+    capacity = model.capacity + FEASIBILITY_TOLERANCE
+    steps = 0
+    while pool:
+        steps += 1
+        if steps > max_steps or (deadline is not None and deadline()):
+            return None
+        node = pool.pop()
+        best: tuple[float, int, int] | None = None
+        for index, route in enumerate(working):
+            option = _best_insertion(model, route, node)
+            if option is not None and (best is None or option[0] < best[0]):
+                best = (option[0], index, option[1])
+        if best is not None:
+            _delta, index, position = best
+            route = working[index]
+            working[index] = route[:position] + [node] + route[position:]
+            continue
+        demand = model.demands[node]
+        choice: tuple[tuple[int, float], int, list[int], list[int], int] | None = None
+        for index, route in enumerate(working):
+            need = model.route_load(route) + demand - capacity
+            for size in range(1, max_ejections + 1):
+                for start in range(len(route) - size + 1):
+                    segment = route[start : start + size]
+                    if sum(model.demands[victim] for victim in segment) < need:
+                        continue
+                    stripped = [
+                        victim for victim in route if victim not in segment
+                    ]
+                    if (
+                        sum(model.demands[victim] for victim in stripped) + demand
+                        > capacity
+                    ):
+                        continue
+                    delta, position = _cheapest_position(model, stripped, node)
+                    key = (
+                        sum(penalty.get(victim, 1) for victim in segment),
+                        delta,
+                    )
+                    if choice is None or key < choice[0]:
+                        choice = (key, index, segment, stripped, position)
+        if choice is None:
+            return None
+        _key, index, segment, stripped, position = choice
+        working[index] = stripped[:position] + [node] + stripped[position:]
+        for victim in segment:
+            penalty[victim] = penalty.get(victim, 1) + 1
+            pool.append(victim)
+    served = [node for route in working for node in route]
+    if len(set(served)) != len(served):
+        return None
+    return [route for route in working if route]
+
+
+def cyclic_transfer(
+    model: RouteModel,
+    routes: list[list[int]],
+    neighbour_lists: Sequence[Sequence[int]],
+    *,
+    budget: int = 4000,
+    focus: Sequence[int] | None = None,
+) -> bool:
+    """Apply one improving three-route rotation of single customers.
+
+    Moves ``v1: R1 -> R2``, ``v2: R2 -> R3``, ``v3: R3 -> R1`` as a single
+    step, first improvement over candidate-neighbour anchors.
+
+    Why this is the operator a *cardinality*-constrained distribution needs.
+    On ``d10`` every demand is 1 and capacity is 9, so a solution at the
+    packing bound has every route holding exactly nine customers bar one
+    remainder.  Relocation is then dead -- there is nowhere with room -- and
+    the only surviving inter-route moves are the cardinality-preserving
+    ones.  A three-cycle *is* a product of two transpositions, so a swap
+    neighbourhood contains it, but only through an intermediate state that
+    the descent will not enter because it is not itself improving.  Run
+    alone from a random equal-cardinality partition it takes one d10
+    instance from 40286 to 10964 against ``vrp-ils``'s 10592, which is what
+    establishes that the operator works rather than merely runs.
+
+    ``budget`` caps the number of triples examined, because a full sweep is
+    ``O(n k |R| k |R|)`` and costs about a second on this instance size --
+    a third of the deployment budget for one pass.
+    """
+    distances = model.distances
+    owner = [-1] * model.node_count
+    for index, route in enumerate(routes):
+        for node in route:
+            owner[node] = index
+    loads = [model.route_load(route) for route in routes]
+    capacity = model.capacity + FEASIBILITY_TOLERANCE
+    demands = model.demands
+    wanted = set(focus) if focus is not None else None
+    examined = 0
+
+    def removal_gain(route: Sequence[int], node: int) -> float:
+        position = route.index(node)
+        left = route[position - 1] if position else 0
+        right = route[position + 1] if position + 1 < len(route) else 0
+        return (
+            distances[left][node] + distances[node][right] - distances[left][right]
+        )
+
+    for first_index in range(len(routes)):
+        if wanted is not None and first_index not in wanted:
+            continue
+        first_route = routes[first_index]
+        for v1 in list(first_route):
+            gain1 = removal_gain(first_route, v1)
+            rest1 = [node for node in first_route if node != v1]
+            for anchor2 in neighbour_lists[v1]:
+                second_index = owner[anchor2]
+                if second_index < 0 or second_index == first_index:
+                    continue
+                second_route = routes[second_index]
+                for v2 in list(second_route):
+                    if loads[second_index] + demands[v1] - demands[v2] > capacity:
+                        continue
+                    examined += len(second_route)
+                    if examined > budget:
+                        return False
+                    gain2 = removal_gain(second_route, v2)
+                    rest2 = [node for node in second_route if node != v2]
+                    delta1, position1 = _cheapest_position(model, rest2, v1)
+                    for anchor3 in neighbour_lists[v2]:
+                        third_index = owner[anchor3]
+                        if third_index < 0 or third_index in (
+                            first_index,
+                            second_index,
+                        ):
+                            continue
+                        third_route = routes[third_index]
+                        for v3 in list(third_route):
+                            # Charged for the two position scans below, not
+                            # for one triple: the scans are the real cost and
+                            # counting triples alone let one "bounded" sweep
+                            # spend 72% of a 2.0 s budget.
+                            examined += 2 * len(third_route)
+                            if examined > budget:
+                                return False
+                            if (
+                                loads[third_index] + demands[v2] - demands[v3]
+                                > capacity
+                            ):
+                                continue
+                            if (
+                                loads[first_index] + demands[v3] - demands[v1]
+                                > capacity
+                            ):
+                                continue
+                            gain3 = removal_gain(third_route, v3)
+                            rest3 = [
+                                node for node in third_route if node != v3
+                            ]
+                            delta2, position2 = _cheapest_position(
+                                model, rest3, v2
+                            )
+                            delta3, position3 = _cheapest_position(
+                                model, rest1, v3
+                            )
+                            if (
+                                delta1 + delta2 + delta3
+                                - gain1
+                                - gain2
+                                - gain3
+                                >= -_EPSILON
+                            ):
+                                continue
+                            new1 = rest1[:position3] + [v3] + rest1[position3:]
+                            new2 = rest2[:position1] + [v1] + rest2[position1:]
+                            new3 = rest3[:position2] + [v2] + rest3[position2:]
+                            if not (
+                                model.feasible(new1)
+                                and model.feasible(new2)
+                                and model.feasible(new3)
+                            ):
+                                continue
+                            routes[first_index] = new1
+                            routes[second_index] = new2
+                            routes[third_index] = new3
+                            return True
+    return False
+
+
+def multistart_savings(
+    model: RouteModel,
+    neighbour_lists: Sequence[Sequence[int]],
+    deadline: Callable[[], bool],
+    *,
+    grid: Sequence[tuple[float, float]] | None = None,
+) -> tuple[list[list[int]], float]:
+    """Best of the general baseline's own savings grid, each descended.
+
+    Every specialist below starts from this and then adds its own
+    structural construction as an extra start, so the construction phase is
+    a *superset* of ``vrp-ils``'s rather than a single savings call.  The
+    first tranche's specialists constructed once; that is a handicap of the
+    apparatus, not of the specialization, and a headroom number measured
+    with it understates the specialist.
+    """
+    from algofinder.solvers.vrp.baseline import DEFAULT_SAVINGS_GRID
+
+    best: list[list[int]] | None = None
+    best_cost = float("inf")
+    for lambda_, mu in grid if grid is not None else DEFAULT_SAVINGS_GRID:
+        routes = clarke_wright(model, lambda_=lambda_, mu=mu)
+        routes = variable_neighbourhood_descent(
+            model, routes, neighbour_lists, deadline=deadline
+        )
+        cost = model.solution_cost(routes)
+        if cost < best_cost and model.fleet_feasible(routes):
+            best, best_cost = routes, cost
+        if deadline():
+            break
+    if best is None:
+        best = clarke_wright(model, lambda_=1.0, mu=0.0)
+        best_cost = model.solution_cost(best)
+    return [list(route) for route in best], best_cost
+
+
+def _whole_route_ruin(
+    model: RouteModel,
+    routes: list[list[int]],
+    rng: np.random.Generator,
+    count: int,
+) -> tuple[list[list[int]], list[int]]:
+    """Empty ``count`` whole routes, chosen uniformly."""
+    live = [index for index, route in enumerate(routes) if route]
+    if not live:
+        return [list(route) for route in routes], []
+    chosen = set(
+        int(value)
+        for value in rng.choice(live, size=min(count, len(live)), replace=False)
+    )
+    removed = sorted(node for index in chosen for node in routes[index])
+    remainder = [
+        list(route)
+        for index, route in enumerate(routes)
+        if index not in chosen and route
+    ]
+    return remainder, removed
+
+
+# ----------------------------------------------------------------------
+# d07-large-demand-tight
+# ----------------------------------------------------------------------
+
+
+@register_solver
+class LargeDemandSpecialist(SpecialistBase):
+    """Exact two-route re-partition for tight capacity and large demands.
+
+    Planted exploit: demands span 1-100 with only four customers to a route,
+    so the instance is a bin-packing problem with a routing tie-break.
+
+    What that actually licenses, measured rather than assumed.  The
+    baseline's solutions on ``train`` run at 93% mean fill (loads 168-214
+    against a capacity of 214).  At that fill almost every inter-route move
+    is capacity-infeasible: a relocate needs a route with room for a
+    customer that averages 53 units, and a swap needs two customers whose
+    demands differ by less than the receiving route's slack.  The general
+    search's partition is therefore close to frozen after construction, and
+    ruin-and-recreate is its only way out -- with a regret repair that is
+    itself greedy about capacity.
+
+    The specialization is to give it the move it cannot make: over the union
+    of two routes -- six to ten customers at this route length -- Held--Karp
+    scores *every* capacity-feasible two-way split exactly, in one dynamic
+    program, and the cheapest is taken.  That re-decides which customers
+    share a vehicle, optimally, for a pair.  Applied to the routes the last
+    repair touched, it recovered up to +0.80% on a converged baseline
+    solution for a tenth of a second.
+
+    What the specialist deliberately does **not** do, against the roster's
+    own card: it does not pack to the certified minimum fleet.  See fact 2
+    in this module's packing-axis header -- forcing it is 32% worse, because
+    ``vehicle_fixed_cost`` is zero and a 98%-full packing has no freedom
+    left in which customers travel together.
+
+    Nothing is forbidden.  The exact operator only ever replaces a pair of
+    routes with a cheaper pair over the same customers; the descent and the
+    repair afterwards see the true problem and may do anything.
+    """
+
+    polish_only_promising = True
+    id = "vrp-spec-large-demand"
+    display = "Large-demand specialist (exact two-route re-partition)"
+    default_neighbours = 16
+    default_removal_fraction = 0.15
+
+    def __init__(
+        self,
+        *,
+        max_union: int = 10,
+        max_pairs: int = 60,
+        route_ruin_probability: float = 0.5,
+        demand_probability: float = 0.5,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.max_union = int(max_union)
+        self.max_pairs = int(max_pairs)
+        self.route_ruin_probability = float(route_ruin_probability)
+        self.demand_probability = float(demand_probability)
+        self._neighbour_lists: list[list[int]] = []
+        self._weights: np.ndarray = np.empty(0)
+        self._memo: dict[frozenset[int], Any] = {}
+
+    def prepare(self, model: RouteModel, state: CVRPState) -> None:
+        self._neighbour_lists = candidate_neighbours(model, self.neighbours)
+        self._weights = np.asarray(model.demands, dtype=float)
+        self._memo = {}
+
+    def construct(self, model, state, neighbour_lists, deadline):
+        routes, _cost = multistart_savings(model, neighbour_lists, deadline)
+        return routes
+
+    def disturb(self, model, state, routes, rng, removal_count):
+        """Whole routes, or a demand-weighted removal.
+
+        At three to five customers a route, a radial disc of ``0.15 n``
+        customers clips the edge of five or six routes and the repair puts
+        them back.  Emptying two or three routes outright frees enough
+        capacity for the repair to re-pack, and weighting the alternative by
+        demand puts the removals on the customers whose placement the
+        capacity constraint actually decides.
+        """
+        draw = rng.random()
+        if draw < self.route_ruin_probability:
+            return _whole_route_ruin(
+                model, routes, rng, max(2, removal_count // 3)
+            )
+        served = [node for route in routes for node in route]
+        if not served or draw >= self.route_ruin_probability + self.demand_probability:
+            return ruin(
+                model, routes, rng, removal_count=removal_count,
+                radial_probability=0.75,
+            )
+        weights = self._weights[served]
+        total = float(weights.sum())
+        if total <= 0.0:
+            return ruin(
+                model, routes, rng, removal_count=removal_count,
+                radial_probability=0.75,
+            )
+        seed = int(rng.choice(served, p=weights / total))
+        distances = np.asarray(model.distances[seed], dtype=float)
+        wanted = min(removal_count, len(served))
+        removed = set(sorted(served, key=lambda node: distances[node])[:wanted])
+        remainder = [
+            [node for node in route if node not in removed] for route in routes
+        ]
+        return [route for route in remainder if route], sorted(removed)
+
+    def polish(self, model, state, routes, touched, deadline):
+        routes = [route for route in routes if route]
+        pairs = _adjacent_pairs(
+            routes, self._neighbour_lists, model.node_count, focus=touched
+        )
+        if len(pairs) > self.max_pairs:
+            pairs = pairs[: self.max_pairs]
+        exact_pair_reoptimize(
+            model, routes, pairs, max_union=self.max_union, deadline=deadline,
+            memo=self._memo,
+        )
+        return [route for route in routes if route]
+
+
+# ----------------------------------------------------------------------
+# d05-quadrant-demand
+# ----------------------------------------------------------------------
+
+
+@register_solver
+class QuadrantSpecialist(SpecialistBase):
+    """Complementary heavy/light construction and re-pairing ruin.
+
+    Planted exploit, read straight out of ``instances/vrp.py``'s
+    ``_demands``: under the ``quadrant`` shape a customer draws 51-100 when
+    ``(x >= 500) == (y >= 500)`` and 1-50 otherwise.  Demand is a
+    deterministic function of position, and this is the only shape in the
+    generator that couples the two -- its own source comment says so.
+
+    The coupling is stronger than the card says, and that is what the
+    specialist uses.  The family is ``clustered`` with sigma = 6% of the
+    grid, so a cluster's 60-unit spread almost never straddles a quadrant
+    boundary: **each suburb is essentially all-heavy or all-light**.  A
+    vehicle confined to a heavy suburb carries about five customers and one
+    in a light suburb about sixteen, so the assignment question is not
+    "which customers are heavy" -- it is where the vehicles that *straddle*
+    a heavy and a light region go, and how much of each they take.
+
+    Specialization, in the roster's own words: pair a heavy-quadrant chunk
+    with a light-quadrant chunk so every vehicle leaves nearly full.  The
+    construction cuts the heavy customers into bearing-ordered chunks of
+    roughly ``heavy_share`` of a vehicle and lets regret-2 insertion fill
+    the remaining capacity with light ones; the ruin then removes one
+    route's heavy customers *together with* the light customers nearest
+    them, which is the removal whose repair can re-pair a heavy chunk with a
+    different light chunk.  A capacity-blocked relocate cannot: moving a
+    90-unit customer needs 90 units of slack somewhere.
+
+    On top of that the exact two-route re-partition of ``d07`` is run on the
+    smaller unions, which is where a heavy/light pairing decision lives.
+    """
+
+    polish_only_promising = True
+    id = "vrp-spec-quadrant"
+    display = "Quadrant specialist (complementary heavy/light assignment)"
+    default_neighbours = 12
+    default_removal_fraction = 0.15
+
+    def __init__(
+        self,
+        *,
+        heavy_share: float = 0.6,
+        pair_probability: float = 0.6,
+        max_union: int = 11,
+        max_pairs: int = 40,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.heavy_share = float(heavy_share)
+        self.pair_probability = float(pair_probability)
+        self.max_union = int(max_union)
+        self.max_pairs = int(max_pairs)
+        self._heavy: list[int] = []
+        self._light: list[int] = []
+        self._is_heavy: np.ndarray = np.empty(0, dtype=bool)
+        self._points: np.ndarray = np.empty(0)
+        self._neighbour_lists: list[list[int]] = []
+        self._memo: dict[frozenset[int], Any] = {}
+
+    def prepare(self, model: RouteModel, state: CVRPState) -> None:
+        points = state.points
+        if points is None:
+            raise InapplicableError("the quadrant specialist needs coordinates")
+        coordinates = np.asarray(points, dtype=float)
+        self._points = coordinates
+        # The generator's own rule, and a deployment solver for a real city
+        # would know its own demand map just as literally.
+        grid_half = 500.0
+        heavy = (coordinates[:, 0] >= grid_half) == (coordinates[:, 1] >= grid_half)
+        heavy[0] = False
+        self._is_heavy = heavy
+        self._heavy = [int(node) for node in range(1, model.node_count) if heavy[node]]
+        self._light = [
+            int(node) for node in range(1, model.node_count) if not heavy[node]
+        ]
+        self._neighbour_lists = candidate_neighbours(model, self.neighbours)
+        self._memo = {}
+
+    def _complementary(self, model: RouteModel) -> list[list[int]] | None:
+        """Bearing-ordered heavy chunks, filled with light customers."""
+        if not self._heavy or not self._light:
+            return None
+        order = _polar_order(self._points)
+        heavy_order = [int(node) for node in order if self._is_heavy[node]]
+        ceiling = self.heavy_share * model.capacity
+        seeds: list[list[int]] = []
+        current: list[int] = []
+        load = 0.0
+        for node in heavy_order:
+            demand = model.demands[node]
+            if current and load + demand > ceiling:
+                seeds.append(current)
+                current, load = [], 0.0
+            current.append(node)
+            load += demand
+        if current:
+            seeds.append(current)
+        filled = recreate(model, seeds, list(self._light))
+        return filled
+
+    def construct(self, model, state, neighbour_lists, deadline):
+        routes, cost = multistart_savings(model, neighbour_lists, deadline)
+        complementary = self._complementary(model)
+        if complementary is not None:
+            complementary = variable_neighbourhood_descent(
+                model, complementary, neighbour_lists, deadline=deadline
+            )
+            if (
+                model.solution_cost(complementary) < cost
+                and model.fleet_feasible(complementary)
+            ):
+                return complementary
+        return routes
+
+    def disturb(self, model, state, routes, rng, removal_count):
+        """Break one route's heavy/light pairing and its nearest alternatives."""
+        live = [index for index, route in enumerate(routes) if route]
+        if not live or rng.random() >= self.pair_probability:
+            return ruin(
+                model, routes, rng, removal_count=removal_count,
+                radial_probability=0.75,
+            )
+        chosen = routes[int(rng.choice(live))]
+        removed = {node for node in chosen if self._is_heavy[node]}
+        if not removed:
+            removed = {int(rng.choice(chosen))}
+        centre = self._points[sorted(removed)].mean(axis=0)
+        served = [
+            node
+            for route in routes
+            for node in route
+            if node not in removed and not self._is_heavy[node]
+        ]
+        if served:
+            distance = np.linalg.norm(self._points[served] - centre[None, :], axis=1)
+            wanted = min(len(served), max(removal_count, len(removed)))
+            for index in np.argsort(distance, kind="stable")[:wanted]:
+                removed.add(int(served[int(index)]))
+        remainder = [
+            [node for node in route if node not in removed] for route in routes
+        ]
+        return [route for route in remainder if route], sorted(removed)
+
+    def polish(self, model, state, routes, touched, deadline):
+        routes = [route for route in routes if route]
+        pairs = _adjacent_pairs(
+            routes, self._neighbour_lists, model.node_count, focus=touched
+        )
+        if len(pairs) > self.max_pairs:
+            pairs = pairs[: self.max_pairs]
+        exact_pair_reoptimize(
+            model, routes, pairs, max_union=self.max_union, deadline=deadline,
+            memo=self._memo,
+        )
+        return [route for route in routes if route]
+
+
+# ----------------------------------------------------------------------
+# d10-unitary-balanced
+# ----------------------------------------------------------------------
+
+
+class CardinalityRouteModel(RouteModel):
+    """A route model for unit demands, where capacity is a cardinality bound.
+
+    Not an approximation.  When every customer demand is exactly 1, a
+    route's load *is* its length, so ``len(route) <= capacity`` is the same
+    predicate as summing the demand vector -- and it is the single hottest
+    predicate in the search, evaluated once per candidate move by every
+    operator, by the regret repair, and by the descent's feasibility guard.
+    :meth:`SpecialistBase.build_model` installs it only after checking the
+    instance really has unit demands, and ``assert_matches_state`` scores
+    the final routing against the problem state itself, so a wrong
+    installation raises rather than reporting a mis-scored solution.
+    """
+
+    limit: int = 0
+
+    def route_load(self, route: Sequence[int]) -> float:
+        return float(len(route))
+
+    def capacity_feasible(self, route: Sequence[int]) -> bool:
+        return len(route) <= self.limit
+
+    def feasible(self, route: Sequence[int]) -> bool:
+        return len(route) <= self.limit
+
+
+@register_solver
+class UnitaryBalancedSpecialist(SpecialistBase):
+    """Cardinality capacity, balanced construction, and cyclic transfer.
+
+    Planted exploit: every demand is 1 and capacity is 9, so capacity is a
+    pure cardinality constraint -- a route holds exactly nine customers and
+    there is no packing search to run at all.
+
+    Three consequences, and the specialist uses all three.
+
+    **The capacity check is O(1).**  ``CardinalityRouteModel`` replaces the
+    demand-vector sum with a length test.  This is not a specialization of
+    the *decision* -- it is exactly the same predicate -- it is a
+    specialization of the *cost of asking*, and at a matched wall-clock
+    budget a cheaper inner predicate buys iterations, which is the only
+    currency the comparison is denominated in.
+
+    **The packing is already solved and there is nothing to win there.**
+    The baseline reaches ``ceil(n / 9)`` routes on every ``train`` instance
+    and fills every route to exactly nine bar the remainder, matching the
+    bin-packing bound.  So the specialist does not construct by packing; it
+    constructs by *balance* -- an angular sweep cut into exact nine-customer
+    cells, best of several rotation offsets -- which is the cheapest way to
+    put a good equal-cardinality partition in front of the descent.
+
+    **Relocation is dead, so the move that matters is the cyclic transfer.**
+    With every route at exactly nine there is nowhere for a relocated
+    customer to land: or-opt can only reach the one remainder route.  The
+    surviving inter-route moves are the cardinality-preserving ones, and the
+    smallest one the descent cannot construct for itself is the three-route
+    rotation -- ``v1: R1 -> R2``, ``v2: R2 -> R3``, ``v3: R3 -> R1``.  It is
+    a product of two swaps, so the swap neighbourhood contains it, but only
+    through an intermediate the first-improvement descent will not enter.
+    See :func:`cyclic_transfer` for the measurement that shows the operator
+    works.
+
+    Nothing is forbidden: the ruin, the repair and the descent all see the
+    ordinary problem.
+    """
+
+    polish_only_promising = True
+    id = "vrp-spec-unitary"
+    display = "Unitary specialist (cardinality capacity, cyclic transfer)"
+    default_neighbours = 14
+    default_removal_fraction = 0.15
+
+    def __init__(
+        self,
+        *,
+        sweep_offsets: int = 8,
+        cycle_budget: int = 6000,
+        route_ruin_probability: float = 0.45,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.sweep_offsets = int(sweep_offsets)
+        self.cycle_budget = int(cycle_budget)
+        self.route_ruin_probability = float(route_ruin_probability)
+        self._order: np.ndarray = np.empty(0, dtype=int)
+        self._neighbour_lists: list[list[int]] = []
+
+    def build_model(self, state: CVRPState) -> RouteModel:
+        model = CardinalityRouteModel.from_state(state)
+        demands = np.asarray(state.demands, dtype=float)
+        capacity = float(state.capacity)
+        if (
+            not np.all(demands[1:] == 1.0)
+            or abs(capacity - round(capacity)) > 1e-9
+            or isinstance(model, type(None))
+        ):
+            # Not a unit-demand instance after all: fall back rather than
+            # optimize a different problem than the one being scored.
+            return RouteModel.from_state(state)
+        model.limit = int(round(capacity))
+        return model
+
+    def prepare(self, model: RouteModel, state: CVRPState) -> None:
+        points = state.points
+        if points is None:
+            raise InapplicableError("the unitary specialist needs coordinates")
+        self._order = _polar_order(np.asarray(points, dtype=float))
+        self._neighbour_lists = candidate_neighbours(model, self.neighbours)
+
+    def construct(self, model, state, neighbour_lists, deadline):
+        routes, cost = multistart_savings(model, neighbour_lists, deadline)
+        count = len(self._order)
+        for step in range(self.sweep_offsets):
+            if deadline():
+                break
+            start = (step * count) // max(1, self.sweep_offsets)
+            balanced = _sweep_routes(model, self._order, start)
+            balanced = variable_neighbourhood_descent(
+                model, balanced, neighbour_lists, deadline=deadline
+            )
+            value = model.solution_cost(balanced)
+            if value < cost and model.fleet_feasible(balanced):
+                routes, cost = balanced, value
+        return routes
+
+    def disturb(self, model, state, routes, rng, removal_count):
+        """Empty whole cells of the partition, or ruin radially."""
+        if rng.random() < self.route_ruin_probability:
+            return _whole_route_ruin(model, routes, rng, max(1, removal_count // 6))
+        return ruin(
+            model, routes, rng, removal_count=removal_count,
+            radial_probability=0.8,
+        )
+
+    def polish(self, model, state, routes, touched, deadline):
+        routes = [route for route in routes if route]
+        focus = list(touched) if touched is not None else None
+        for _step in range(6):
+            if deadline():
+                break
+            if not cyclic_transfer(
+                model,
+                routes,
+                self._neighbour_lists,
+                budget=self.cycle_budget,
+                focus=focus,
+            ):
+                break
+            focus = None
+        return [route for route in routes if route]
+
+
 __all__ = [
     "BarrierSpecialist",
+    "CardinalityRouteModel",
     "ClusterSpecialist",
     "HeavyTailSpecialist",
+    "LargeDemandSpecialist",
     "LongRadialSpecialist",
+    "QuadrantSpecialist",
     "ShortRouteSpecialist",
     "SpecialistBase",
+    "UnitaryBalancedSpecialist",
+    "cyclic_transfer",
+    "eliminate_route",
     "exact_pair_reoptimize",
+    "multistart_savings",
 ]

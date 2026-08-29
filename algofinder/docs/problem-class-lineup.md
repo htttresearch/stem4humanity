@@ -789,6 +789,20 @@ selection, acceptance schedule, precomputed spatial decomposition — and
 should use split sizes an order of magnitude larger than these probes
 used.
 
+**Update, 2026-08-29.** Both recommendations in that last sentence were
+followed, at scale, in `vrp-headroom-roster.md`: nine hand-specialists that
+change the *search* rather than the construction, measured on 48 to 280
+validation instances each. The verdict is unchanged and now much better
+powered — see that document's §8. Zero of nine distributions clear the
+0.25% gate; seven are *resolved* nulls rather than undetected effects; one
+(`d03`) is significantly worse than the baseline; and one (`d07`, the
+capacity-tightness row) is significantly *better* at +0.124%, which is
+resolved at about half the size a usable denominator needs. The diagnosis
+recorded there is that every prior the roster plants is expressible in the
+distance matrix, and every `vrp-ils` operator is defined in terms of that
+matrix, so a hard-coded prior is a lower-resolution copy of what the general
+solver already recomputes per instance.
+
 ---
 
 ## 6. Disposition of the existing problem list
