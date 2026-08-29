@@ -130,6 +130,17 @@ class TemplateBackend(ABC):
         """Behavior identities that are the campaign's control, not a discovery."""
         return frozenset()
 
+    @abstractmethod
+    def archive_axes(self) -> tuple[str, ...]:
+        """Descriptor keys this lane's MAP-Elites archive is binned on.
+
+        The axes are a property of the representation, not of the driver that
+        happens to launch a campaign, so they are declared here alongside
+        :meth:`describe_rendered`, which is what produces them.  A driver that
+        asked "which representation is this?" instead had to grow a branch per
+        problem class; asking the registered backend does not.
+        """
+
     def state_identity(self, state: Mapping[str, Any]) -> str | None:
         return self.parse_state(state)[1]
 
@@ -290,6 +301,11 @@ class FormulaTemplateBackend(TemplateBackend):
         self.validate_rendered(template, source)
         return render_template(template.template_id, checked)
 
+    def archive_axes(self) -> tuple[str, ...]:
+        return tuple(
+            f"{_axis_label(axis)}_monotonicity" for axis in self.monotonicity_axes
+        ) + ("uses_angular_offset",)
+
     def parse_state(self, state: Mapping[str, Any]) -> tuple[Any | None, str | None]:
         expression = state.get(self.state_key)
         if not isinstance(expression, str):
@@ -403,6 +419,9 @@ class GenomeTemplateBackend(TemplateBackend):
             "algorithm_family": self._dialect.algorithm_family,
             "runtime_class": self._dialect.runtime_class,
         }
+
+    def archive_axes(self) -> tuple[str, ...]:
+        return self._dialect.archive_axes()
 
     def identity(self, genome: TypedGenome) -> str:
         return f"{self.identity_prefix}:{genome.to_json()}"
@@ -811,12 +830,35 @@ def template_relative_path(template_id: str) -> str:
     return str(PurePosixPath(get_template(template_id).relative_path))
 
 
+def template_archive_axes(template_id: str) -> tuple[str, ...]:
+    return template_backend(template_id).archive_axes()
+
+
+def template_for(problem_id: str, representation: str) -> CandidateTemplate:
+    """The one registered lane that searches ``problem_id`` with ``representation``.
+
+    This is the lookup that replaces a hard-coded representation-to-template
+    map: adding a problem class stays a :func:`register_template` call.
+    """
+    matches = [
+        template for template in templates_for_problem(problem_id)
+        if template.representation == representation
+    ]
+    if len(matches) != 1:
+        raise TemplateError(
+            f"expected exactly one {representation!r} template for problem "
+            f"{problem_id!r}, found {len(matches)}"
+        )
+    return matches[0]
+
+
 __all__ = [
     "CandidateTemplate", "FormulaTemplateBackend", "GenomeTemplateBackend", "TemplateBackend",
     "TemplateError", "TemplateScreenOutcome", "TSP_EDGE_FORMULA_TEMPLATE", "TSP_HIR_TEMPLATE",
     "VRP_HIR_TEMPLATE", "all_templates", "apply_values_to_template",
     "extract_genome_from_template", "get_template", "register_template", "render_genome_template",
-    "render_hir_template", "render_template", "require_template_in_scope", "template_backend",
+    "render_hir_template", "render_template", "require_template_in_scope", "template_archive_axes",
+    "template_backend", "template_for",
     "template_dialect", "template_problem_id", "template_relative_path", "template_strata",
     "templates_for_problem", "templates_for_scope", "trusted_template_ids",
     "validate_rendered_template", "validate_values",

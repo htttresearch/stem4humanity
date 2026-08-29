@@ -49,7 +49,8 @@ from typing import Any, Iterable, Sequence
 from algofinder.agents.candidate_templates import TemplateError, template_backend
 from algofinder.agents.learning.normalization import NormalizationError, action_identity
 from algofinder.agents.ledger import CampaignLedger, LedgerError
-from algofinder.agents.pilot import REPRESENTATIONS, _resolve_base_commit, run_pilot
+from algofinder.agents.pilot import DEFAULT_PROBLEM, REPRESENTATIONS, _resolve_base_commit, run_pilot
+from algofinder.agents.problem_lanes import ProblemLaneError, get_lane, lane_ids
 from algofinder.agents.research import objective_from_mapping, primary_metric_value
 from algofinder.trace.serialize import canonical_dumps
 
@@ -194,6 +195,7 @@ def preregistration(
     evaluations_per_arm: int,
     budget_seconds: float,
     representation: str,
+    problem: str,
     backend: str,
     model: str,
     manifest_digest: str,
@@ -215,6 +217,7 @@ def preregistration(
         "evaluations_per_arm": evaluations_per_arm,
         "budget_seconds": budget_seconds,
         "representation": representation,
+        "problem": problem,
         "backend": backend,
         "model": model,
         "manifest_digest": manifest_digest,
@@ -263,6 +266,7 @@ def run_calibration(
     seeds: Sequence[int],
     pool_size: int,
     representation: str = "hir",
+    problem: str = DEFAULT_PROBLEM,
     backend: str = "evolution",
     model_name: str = "qwen3.5:9b",
     endpoint: str = "http://127.0.0.1:11434",
@@ -284,6 +288,11 @@ def run_calibration(
         raise ValueError("at least one replicate seed is required")
     if representation not in REPRESENTATIONS:
         raise ValueError(f"unknown representation {representation!r}")
+    try:
+        lane = get_lane(problem)
+        template = lane.template(representation)
+    except ProblemLaneError as exc:
+        raise ValueError(str(exc)) from exc
     arms = tuple(arms) if arms is not None else default_arms(pool_size)
 
     # Resolved once, then pinned for every replicate.  Letting each pilot call
@@ -299,6 +308,7 @@ def run_calibration(
         evaluations_per_arm=evaluations_per_arm,
         budget_seconds=budget_seconds,
         representation=representation,
+        problem=lane.problem_id,
         backend=backend,
         model=model_name,
         manifest_digest=manifest_digest,
@@ -307,8 +317,8 @@ def run_calibration(
     digest = prereg_digest(prereg)
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    experiment_id = f"harness-calibration-{representation}-{backend}-{stamp}"
-    template_id = REPRESENTATIONS[representation]
+    experiment_id = f"harness-calibration-{lane.problem_id}-{representation}-{backend}-{stamp}"
+    template_id = None if template is None else template.template_id
 
     arm_records: list[dict[str, Any]] = []
     infrastructure_errors: list[dict[str, Any]] = []
@@ -329,6 +339,7 @@ def run_calibration(
                     target_candidates=evaluations_per_arm,
                     per_cell_budget_seconds=budget_seconds,
                     representation=representation,
+                    problem=lane.problem_id,
                     backend=backend,
                     model_seed=int(seed),
                     pool_size=arm.pool_size,
@@ -398,6 +409,8 @@ def run_calibration(
         "model": model_name,
         "model_identity": resolved_model_identity,
         "representation": representation,
+        "problem": lane.problem_id,
+        "paired_baseline_solver_ids": list(lane.baseline_solver_ids),
         "candidate_template": template_id,
         "manifest_path": str(manifest_path),
         "manifest_digest": manifest_digest,
@@ -682,6 +695,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="replicate seed; repeat for several replicates")
     parser.add_argument("--pool-size", type=int, default=6)
     parser.add_argument("--representation", choices=tuple(REPRESENTATIONS), default="hir")
+    parser.add_argument("--problem", choices=lane_ids(), default=DEFAULT_PROBLEM)
     parser.add_argument("--backend", choices=("model", "evolution"), default="evolution")
     parser.add_argument("--model", default="qwen3.5:9b")
     parser.add_argument("--endpoint", default="http://127.0.0.1:11434")
@@ -704,6 +718,7 @@ def main(argv: list[str] | None = None) -> None:
         seeds=list(seeds),
         pool_size=args.pool_size,
         representation=args.representation,
+        problem=args.problem,
         backend=args.backend,
         model_name=args.model,
         endpoint=args.endpoint,

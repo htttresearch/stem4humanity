@@ -11,7 +11,7 @@ import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import subprocess
 from time import perf_counter
 
@@ -31,7 +31,15 @@ from algofinder.agents.research import (
     QualityDiversityResearchAgent,
     TEMPLATE_METHOD_PROMPT_DIGEST,
 )
-from algofinder.agents.hir_evolution import EvolutionaryHIRModel
+from algofinder.agents.candidate_templates import template_archive_axes, template_backend
+from algofinder.agents.hir_evolution import EvolutionaryGenomeModel
+from algofinder.agents.problem_lanes import (
+    REPRESENTATION_BACKENDS,
+    ProblemLane,
+    ProblemLaneError,
+    get_lane,
+    lane_ids,
+)
 from algofinder.agents.screening import (
     ScreenedResearchAgent,
     ScreeningConfig,
@@ -47,47 +55,40 @@ from algofinder.agents.workspace import PatchPolicy, WorkspaceService
 
 
 SOURCE_PATHS: tuple[str, ...] = ()
-REPRESENTATIONS = {
-    "formula": "tsp-edge-formula-v1",
-    "hir": "tsp-hir-v1",
-    "full-code": None,
-}
-FULL_CODE_SOURCE_PATHS = (
-    "algofinder/algofinder/solvers/base.py",
-    "algofinder/algofinder/solvers/tsp/euclidean_geometry.py",
-    "algofinder/algofinder/solvers/tsp/euclidean_local_search.py",
-    "algofinder/algofinder/solvers/tsp/distance_ranked.py",
-)
 
-FORBIDDEN_SOLVER_IMPORTS = (
-    "algofinder.solvers.registry",
-    "algofinder.solvers.tsp.candidates",
-    "algofinder.solvers.tsp.constructors",
-    "algofinder.solvers.tsp.general_two_opt",
-    "algofinder.solvers.tsp.held_karp",
-    "algofinder.solvers.tsp.incremental_exact",
-    "algofinder.solvers.tsp.learned_candidate",
-    "algofinder.solvers.tsp.move_engine",
-    "algofinder.solvers.tsp.strong_ils",
-)
+#: Kept as the CLI's representation vocabulary and as the membership test other
+#: drivers import.  The value used to be the TSP template id, which is exactly
+#: what made this module unable to launch any other problem class; the template
+#: is now resolved from the problem lane instead (see
+#: :mod:`algofinder.agents.problem_lanes`).
+REPRESENTATIONS = REPRESENTATION_BACKENDS
+
+#: The problem searched when a caller does not say.  Every pre-existing caller
+#: launched Euclidean TSP, so that stays the default and their records are
+#: unchanged.
+DEFAULT_PROBLEM = "tsp"
 
 
-def _archive_config(representation: str) -> ArchiveConfig:
-    if representation == "formula":
-        axes = (
-            DescriptorAxis("rank_monotonicity"),
-            DescriptorAxis("distance_monotonicity"),
-            DescriptorAxis("uses_angular_offset"),
-        )
-    elif representation == "hir":
-        axes = (DescriptorAxis("hir_niche"),)
-    else:
-        axes = (
+def _archive_config(lane: ProblemLane, representation: str) -> ArchiveConfig:
+    """MAP-Elites axes for one lane, asked of the registered backend.
+
+    The axes a candidate can be binned on are exactly the descriptors its
+    template backend produces, so the backend is what declares them.  Asking it
+    is what lets a new problem class arrive as a registration: the alternative,
+    a representation-to-axes table here, silently binned every genome lane on
+    ``hir_niche`` -- a key the VRP dialect does not emit -- and would have
+    collapsed the whole VRP archive into one cell.
+    """
+    template = lane.template(representation)
+    if template is None:
+        return ArchiveConfig(axes=(
             DescriptorAxis("algorithm_family"),
             DescriptorAxis("runtime_class"),
             DescriptorAxis("generation_operator"),
-        )
-    return ArchiveConfig(axes=axes)
+        ))
+    return ArchiveConfig(
+        axes=tuple(DescriptorAxis(name) for name in template_archive_axes(template.template_id))
+    )
 
 
 def run_pilot(
@@ -100,6 +101,7 @@ def run_pilot(
     target_candidates: int,
     per_cell_budget_seconds: float,
     representation: str = "formula",
+    problem: str = DEFAULT_PROBLEM,
     backend: str = "model",
     model_seed: int = 75348,
     holdout_splits: tuple[str, ...] = (),
@@ -144,15 +146,17 @@ def run_pilot(
         raise ValueError("screen_enabled=False requires a pool (pool_size > 1)")
     campaigns_root.mkdir(parents=True, exist_ok=True)
     try:
-        candidate_template = REPRESENTATIONS[representation]
-    except KeyError as exc:
-        raise ValueError(f"unknown pilot representation {representation!r}") from exc
+        lane = get_lane(problem)
+        template = lane.template(representation)
+    except ProblemLaneError as exc:
+        raise ValueError(str(exc)) from exc
+    candidate_template = None if template is None else template.template_id
     if backend not in {"model", "evolution"}:
         raise ValueError(f"unknown pilot backend {backend!r}")
     if backend == "evolution" and representation != "hir":
         raise ValueError("the evolution backend requires representation='hir'")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    campaign_id = f"tsp-{representation}-pilot-{stamp}"
+    campaign_id = f"{lane.problem_id}-{representation}-pilot-{stamp}"
     agent_id = f"{representation}-research-{stamp}"
     digest = sha256(manifest_path.read_bytes()).hexdigest()
     holdout_digest = (
@@ -169,7 +173,7 @@ def run_pilot(
             "allow_dirty_worktree=True to record the divergence explicitly."
         )
     source_provenance = {
-        **_experiment_source_provenance(repo_root),
+        **_experiment_source_provenance(repo_root, lane=lane),
         "base_commit": base_commit,
         "worktree_clean": not worktree_dirty,
         "worktree_dirty_paths": worktree_dirty,
@@ -244,7 +248,7 @@ def run_pilot(
     spec = CampaignSpec(
         campaign_id=campaign_id,
         base_commit=base_commit,
-        allowed_paths=("algofinder/algofinder/solvers/tsp/campaign_candidate_*.py",),
+        allowed_paths=lane.candidate_allowed_paths(),
         suites=suites,
         budgets=BudgetLimits(
             # Template candidates are cheap to evaluate but weak local models
@@ -263,14 +267,16 @@ def run_pilot(
             "primary": "paired_gap_percent",
             "direction": "minimize",
             "secondary": ["mean_wall_seconds", "ok_rate"],
-            "archive_axes": [axis.name for axis in _archive_config(representation).axes],
+            "archive_axes": [axis.name for axis in _archive_config(lane, representation).axes],
             "experiment_source_digest": source_provenance["source_digest"],
+            # Recorded so a later reader -- and ``finalize_deferred_holdout`` --
+            # can resolve the lane the campaign actually ran without guessing it
+            # back out of the stratum names.
+            "problem": lane.problem_id,
+            "paired_baseline_solver_ids": list(lane.baseline_solver_ids),
         },
-        goal=(
-            f"Improve Euclidean TSP quality with the {representation} representation "
-            "against distance-ranked-2opt without importing later solver code."
-        ),
-        problem_scope=("tsp:euclidean", "tsp:clustered"),
+        goal=lane.goal.format(representation=representation),
+        problem_scope=lane.problem_scope(),
         network_policy="deny",
         distribution_profile_id=distribution_profile_id,
         distribution_profile_digest=distribution_profile_digest,
@@ -311,15 +317,22 @@ def run_pilot(
         ledger=campaign.ledger,
         policy=PatchPolicy(
             allowed_paths=spec.allowed_paths,
-            forbidden_imports=FORBIDDEN_SOLVER_IMPORTS,
+            forbidden_imports=lane.forbidden_imports,
         ),
     )
     tools = AgentTools(campaign, workspaces)
     authority = EvaluationAuthority(campaign, workspaces)
     benchmark = PublicBenchmarkAdapter(
         authority_package_root=repo_root / "algofinder",
-        baseline_solver_ids=("distance-ranked-2opt",),
-        cell_timeout_seconds=per_cell_budget_seconds,
+        baseline_solver_ids=lane.baseline_solver_ids,
+        # The harness kills a cell at this cap and keeps nothing, so it has to
+        # sit above the cooperative solver budget or an anytime baseline is
+        # killed at the instant it would have returned.
+        cell_timeout_seconds=lane.cell_timeout_seconds(per_cell_budget_seconds),
+        # The adapter has always known how to refuse a candidate whose template
+        # searches strata the campaign never declared; until now the pilot never
+        # told it what the campaign declared, so the check could not fire.
+        problem_scope=spec.problem_scope,
         memory_bytes=evaluation_memory_bytes,
     )
     evaluator = AuthorityEvaluator(
@@ -332,7 +345,13 @@ def run_pilot(
         ),
     )
     model = (
-        EvolutionaryHIRModel(seed=model_seed)
+        # The dialect comes from the registered template, so the same backend
+        # drives every genome lane; hard-coding the TSP dialect here is what
+        # made the VRP genome lane unreachable.
+        EvolutionaryGenomeModel(
+            seed=model_seed,
+            dialect=template_backend(str(candidate_template)).dialect,
+        )
         if backend == "evolution"
         else OllamaResearchModel(
             OllamaModelConfig(
@@ -359,13 +378,13 @@ def run_pilot(
         rng_seed=model_seed,
     )
     search = QualityDiversitySearch(
-        tools, config=_archive_config(representation), seed=model_seed
+        tools, config=_archive_config(lane, representation), seed=model_seed
     )
     baseline_policy = QualityDiversityPolicy(
         tools,
         search=search,
         max_context_candidates=24,
-        source_paths=FULL_CODE_SOURCE_PATHS if representation == "full-code" else SOURCE_PATHS,
+        source_paths=lane.full_code_source_paths if representation == "full-code" else SOURCE_PATHS,
         max_source_bytes=70_000,
     )
     runtime_policy = (
@@ -407,7 +426,7 @@ def run_pilot(
             evaluator=evaluator,
             search=search,
             policy=runtime_policy,
-            source_paths=FULL_CODE_SOURCE_PATHS if representation == "full-code" else SOURCE_PATHS,
+            source_paths=lane.full_code_source_paths if representation == "full-code" else SOURCE_PATHS,
             max_source_bytes=70_000,
             max_validation_attempts=3,
             producing_episode_id=episode.episode_id,
@@ -459,6 +478,7 @@ def run_pilot(
     agent_run = recorder.finish_run(
         inputs={
             "target_candidates": target_candidates,
+            "problem": lane.problem_id,
             "representation": representation,
             "backend": backend,
             "model_seed": model_seed,
@@ -556,6 +576,11 @@ def run_pilot(
         "campaign_root": str(campaign.root),
         "base_commit": base_commit,
         "model": model_name,
+        "problem": lane.problem_id,
+        "candidate_template": candidate_template,
+        "paired_baseline_solver_ids": list(lane.baseline_solver_ids),
+        "per_cell_budget_seconds": per_cell_budget_seconds,
+        "per_cell_timeout_seconds": lane.cell_timeout_seconds(per_cell_budget_seconds),
         "representation": representation,
         "backend": backend,
         "model_seed": model_seed,
@@ -605,8 +630,13 @@ def finalize_deferred_holdout(
     holdout_manifest_path = holdout_manifest_path.resolve()
     campaign = Campaign.open(campaigns_root.resolve(), campaign_id)
     campaign.require_active()
-    expected_source_digest = campaign.spec.get("objective", {}).get("experiment_source_digest")
-    actual_source_digest = _experiment_source_provenance(repo_root)["source_digest"]
+    objective = campaign.spec.get("objective", {})
+    objective = objective if isinstance(objective, dict) else {}
+    # Campaigns frozen before the problem dimension existed carry no ``problem``
+    # key and were all Euclidean TSP, so that is what they resolve to.
+    lane = get_lane(str(objective.get("problem", DEFAULT_PROBLEM)))
+    expected_source_digest = objective.get("experiment_source_digest")
+    actual_source_digest = _experiment_source_provenance(repo_root, lane=lane)["source_digest"]
     if actual_source_digest != expected_source_digest:
         raise RuntimeError("experiment control-plane source changed before deferred holdout")
     holdout_suite = next(
@@ -628,15 +658,16 @@ def finalize_deferred_holdout(
         ledger=campaign.ledger,
         policy=PatchPolicy(
             allowed_paths=tuple(campaign.spec["allowed_paths"]),
-            forbidden_imports=FORBIDDEN_SOLVER_IMPORTS,
+            forbidden_imports=lane.forbidden_imports,
         ),
     )
     tools = AgentTools(campaign, workspaces)
     authority = EvaluationAuthority(campaign, workspaces)
     benchmark = PublicBenchmarkAdapter(
         authority_package_root=repo_root / "algofinder",
-        baseline_solver_ids=("distance-ranked-2opt",),
-        cell_timeout_seconds=per_cell_budget_seconds,
+        baseline_solver_ids=lane.baseline_solver_ids,
+        cell_timeout_seconds=lane.cell_timeout_seconds(per_cell_budget_seconds),
+        problem_scope=tuple(str(item) for item in campaign.spec.get("problem_scope", ())),
     )
     splits = tuple(str(item) for item in holdout_suite.get("splits", ()))
     try:
@@ -751,18 +782,21 @@ def _worktree_dirty_paths(repo_root: Path) -> list[str]:
     return [line[3:] for line in status if len(line) > 3]
 
 
-def _experiment_source_provenance(repo_root: Path) -> dict[str, object]:
-    """Content-address the dirty or committed control plane actually executed."""
+def _experiment_source_provenance(
+    repo_root: Path, *, lane: ProblemLane | None = None
+) -> dict[str, object]:
+    """Content-address the dirty or committed control plane actually executed.
+
+    ``lane`` names the problem-specific solver sources that belong to the
+    control plane for this campaign; without it the Euclidean-TSP set is used,
+    which is what every pre-existing caller means.
+    """
+    lane = lane if lane is not None else get_lane(DEFAULT_PROBLEM)
     package = repo_root / "algofinder" / "algofinder"
     files = sorted((package / "agents").rglob("*.py"))
     files.extend(
         package / relative
-        for relative in (
-            "harness/benchmark.py",
-            "solvers/tsp/distance_ranked.py",
-            "solvers/tsp/euclidean_geometry.py",
-            "solvers/tsp/euclidean_local_search.py",
-        )
+        for relative in ("harness/benchmark.py", *lane.provenance_paths)
     )
     digests = {
         str(path.relative_to(repo_root)): sha256(path.read_bytes()).hexdigest()
@@ -774,7 +808,10 @@ def _experiment_source_provenance(repo_root: Path) -> dict[str, object]:
             "git", "status", "--porcelain=v1", "--untracked-files=all", "--",
             "algofinder/algofinder/agents",
             "algofinder/algofinder/harness/benchmark.py",
-            "algofinder/algofinder/solvers/tsp",
+            *sorted({
+                f"algofinder/algofinder/{PurePosixPath(relative).parent}"
+                for relative in lane.provenance_paths
+            }),
         ),
         cwd=repo_root,
         text=True,
@@ -882,6 +919,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--model", default="qwen2.5-coder:7b")
     parser.add_argument("--representation", choices=tuple(REPRESENTATIONS), default="formula")
+    parser.add_argument("--problem", choices=lane_ids(), default=DEFAULT_PROBLEM)
     parser.add_argument("--backend", choices=("model", "evolution"), default="model")
     parser.add_argument("--endpoint", default="http://127.0.0.1:11434")
     parser.add_argument("--candidates", type=int, default=4)
@@ -917,6 +955,7 @@ def main(argv: list[str] | None = None) -> None:
         target_candidates=args.candidates,
         per_cell_budget_seconds=args.budget_seconds,
         representation=args.representation,
+        problem=args.problem,
         backend=args.backend,
         model_seed=args.model_seed,
         holdout_splits=tuple(args.holdout_split),
