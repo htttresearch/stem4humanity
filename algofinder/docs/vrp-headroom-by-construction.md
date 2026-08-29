@@ -178,3 +178,63 @@ number.
 The expected first sweep is 512 solver runs plus bounds: approximately
 15–25 minutes sequentially on the shared machine.  A null is a complete result
 and will be reported without changing the gate or tuning until something wins.
+
+---
+
+## 7. Addition after the original pre-registration
+
+**Added 2026-08-29, by a different author, after §1–§6 were committed and after
+the first sweep had produced numbers. Declared here, and committed, before the
+row was generated or solved.** It is recorded as an addition rather than folded
+into §3 so that the boundary between what was fixed in advance and what was
+added later stays visible.
+
+### Why the original roster cannot settle its own interpretation
+
+c01 through c04 hold the map fixed and vary only the vehicle-day cost. That
+isolates the objective axis cleanly, and the monotone route-count mechanism
+(specialist minus general: +0.09, −0.28, −0.34, −0.66 routes as the cost rises)
+is good evidence that the fixed cost is what the specialist is exploiting.
+
+It does not distinguish two readings of *why* the specialist wins:
+
+- **(A) planted structure.** Near-full routes make ordinary relocate, swap and
+  2-opt* moves capacity-blocked, so crossing to a smaller fleet needs a chain of
+  temporarily infeasible-looking assignments. This is a property of the declared
+  deployment distribution, and recovering it is specialization.
+- **(B) a missing general operator.** The corrected baseline simply has no
+  route-elimination neighbourhood, and would be beaten by one on *any* instance
+  where fleet cost is high. That is a generally better solver, which
+  `thesis-distributional-specialization.md` §1 explicitly does not claim and
+  does not want to claim.
+
+Reading (B) would make the two passing rows a statement about `vrp-ils`'s move
+set rather than about the distribution, and `specialization_recovery` would be
+measuring the wrong thing.
+
+### c05 — `c05-fleet-cost-loose-packing` *(discriminating control)*
+
+`vehicle_fixed_cost = 10,000` — **identical to c04** — with `avg_route_size`
+raised from 4.0 to 10.0 and every other parameter unchanged. Mean fill falls far
+below c04's ~93%, so the capacity barrier is removed while the objective that
+rewards a smaller fleet is held exactly fixed.
+
+The incentive is, if anything, *stronger* than c04's: fewer, larger routes mean
+each elimination saves a larger share of the total objective.
+
+**Prediction under (A):** headroom at or near zero. With slack in every route the
+corrected generic descent consolidates on its own, and the chain adds nothing.
+**Prediction under (B):** headroom comparable to c04's +2.2%, because the
+baseline still lacks the operator regardless of tightness.
+
+**Verdict rule, fixed now.** If c05 clears the +0.25% gate with its interval
+above zero, reading (B) is supported: the study is then reporting a general
+solver improvement, the c03/c04 passes must be reported as such, and they must
+not be described as distributional headroom or fed to `specialization_recovery`.
+If c05 is a resolved null while c03/c04 pass, reading (A) is supported and the
+capacity barrier is the operative planted structure.
+
+Protocol is otherwise unchanged from §6: `validation` zone, 64 instances, one
+replicate, 2.0 s matched budget, arms interleaved, the canonical paired
+bootstrap, and the same `vrp-spec-fleet-cost` at the same configuration. No
+tuning is authorized for this row.

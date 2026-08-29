@@ -148,6 +148,46 @@ CONSTRUCTED_ROSTER: tuple[Distribution, ...] = (
             "fixed_cost_level": "high",
         },
     ),
+    Distribution(
+        id="c05-fleet-cost-loose-packing",
+        subproblem="cvrp",
+        base_seed=57_000,
+        params={
+            "n_customers": (60, 80),
+            "family": "uniform",
+            "depot_position": "central",
+            "demand_shape": "large",
+            "avg_route_size": 10.0,
+            "vehicle_fixed_cost": 10_000.0,
+        },
+        exploit=(
+            "the same high vehicle-day cost as c04 with the capacity barrier "
+            "removed: routes average ten customers rather than four, so mean "
+            "fill is far below c04's 93% and ordinary relocate, swap and "
+            "2-opt* moves are not capacity-blocked"
+        ),
+        intended_specialization=(
+            "none should be available.  The ejection chain exists to cross a "
+            "capacity barrier; with slack in every route the corrected generic "
+            "descent can consolidate routes on its own"
+        ),
+        cost_of_not_knowing=(
+            "zero, if the mechanism claim is right.  This row is the "
+            "discriminating control: it holds the objective fixed at c04's "
+            "level and removes only the tightness, so a gain here would show "
+            "the specialist's advantage is a general missing operator rather "
+            "than the planted packing structure"
+        ),
+        specialist_solver="vrp-spec-fleet-cost",
+        tranche=3,
+        metadata={
+            "study": "headroom-by-construction",
+            "axis": "capacity_tightness",
+            "fixed_cost_level": "high",
+            "added": "2026-08-29, after the original pre-registration; see the "
+                     "study document section 7",
+        },
+    ),
 )
 
 CONSTRUCTED_BY_ID: dict[str, Distribution] = {
