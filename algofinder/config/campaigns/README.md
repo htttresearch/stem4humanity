@@ -83,12 +83,39 @@ fixture: generated patches are frozen in Git worktrees and each candidate is
 paired against `distance-ranked-2opt` by `EvaluationAuthority` on the 28
 `validation` instances.
 
-The pilot accepts changes only in
-`algofinder/algofinder/solvers/tsp/campaign_candidate_*.py` and rejects imports
-of the repository's later learned/strong TSP implementations. This makes it a
-baseline-rediscovery experiment rather than an invitation to wrap an existing
-answer. The validation split is treated as public development data here; it is
-not a claim about a sealed challenge score.
+The pilot accepts changes only in the candidate scaffold path its problem lane
+declares -- `algofinder/algofinder/solvers/tsp/campaign_candidate_*.py` for TSP
+-- and rejects imports of the repository's later learned/strong implementations
+for that problem. This makes it a baseline-rediscovery experiment rather than an
+invitation to wrap an existing answer. The validation split is treated as public
+development data here; it is not a claim about a sealed challenge score.
+
+`--problem` selects the problem class. It is registered, not branched: one
+`ProblemLane` in `algofinder/agents/problem_lanes.py` names the paired baseline,
+the forbidden imports, the campaign goal and the per-cell hard-timeout headroom,
+and everything else -- template, patch allowlist, problem scope, MAP-Elites axes
+-- is derived from the registered candidate templates.
+
+| `--problem` | representations | paired baseline | candidate scaffold |
+|---|---|---|---|
+| `tsp` (default) | `formula`, `hir`, `full-code` | `distance-ranked-2opt` | `solvers/tsp/campaign_candidate_*.py` |
+| `vrp` | `hir` | `vrp-ils` | `solvers/vrp/campaign_candidate_*.py` |
+
+The headroom matters for anytime baselines. The harness kills a cell at its hard
+timeout and keeps nothing, so a baseline handed `timeout == budget` is killed at
+the instant it would have returned its incumbent; `vrp-ils` spends its whole
+budget by construction, so with no headroom every VRP gate_1 comes back
+`blocked/baseline` at every budget.
+
+```bash
+python -m algofinder.agents.pilot \
+  --repo-root /path/to/stem4humanity \
+  --campaigns-root /path/to/agent-pilots \
+  --manifest /path/to/cvrp-validation.json \
+  --problem vrp --representation hir --backend evolution \
+  --pool-size 6 --max-evaluated-per-step 1 \
+  --candidates 8 --budget-seconds 0.5
+```
 
 ```bash
 ollama pull qwen2.5-coder:7b

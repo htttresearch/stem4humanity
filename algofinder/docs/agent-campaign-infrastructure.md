@@ -136,7 +136,23 @@ python -m algofinder.agents.pilot ... --representation hir --backend model
 
 # Matched non-LLM mutation/crossover control
 python -m algofinder.agents.pilot ... --representation hir --backend evolution
+
+# The same driver on the vehicle-routing lane
+python -m algofinder.agents.pilot ... --problem vrp --representation hir --backend evolution
 ```
+
+`--problem` on `agents.pilot` and `agents.harness_calibration` selects the
+problem class from `algofinder.agents.problem_lanes`, which registers one
+`ProblemLane` per class holding only what the template registry cannot answer:
+the paired baseline solver, the imports a candidate may not use, the campaign
+goal, the provenance sources, and the hard-timeout headroom the baseline needs
+above its cooperative budget. The template, the patch allowlist, the campaign
+`problem_scope` and the MAP-Elites axes are all derived from the registered
+`CandidateTemplate`, so a new problem class is a registration rather than a
+branch in the driver. The axes in particular come from
+`TemplateBackend.archive_axes()`: a genome lane is binned on the niche key its
+own dialect emits (`hir_niche` for TSP, `vrp_niche` for VRP), and a driver that
+assumed one of them would collapse the other lane's archive into a single cell.
 
 `python -m algofinder.agents.ablation` orchestrates matched formula, HIR
 evolution, and HIR-model arms. Its fourth `full-code-strong` control remains
