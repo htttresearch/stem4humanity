@@ -431,7 +431,14 @@ def index_all(
         from algofinder.harness.benchmark import BenchmarkRun
         from algofinder.harness.leaderboard import summarize
 
-        runs = [BenchmarkRun(**mapping) for path in results_files for mapping in json.loads(Path(path).read_text())["runs"]]
+        runs = [
+            BenchmarkRun(**mapping)
+            for path in results_files
+            # ``.get`` for the same reason ``_run_entries`` uses it: a file
+            # without a ``runs`` array is not a run record.  ``find_results_files``
+            # already screens those out, so this is the belt to that braces.
+            for mapping in json.loads(Path(path).read_text()).get("runs", [])
+        ]
         py_rows = summarize(runs)
         with duckdb.connect(str(db_path)) as con:
             diffs = parity_check(py_rows, con, results_files)

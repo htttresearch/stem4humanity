@@ -71,10 +71,22 @@ def _load_instances(manifest_paths: list[str], instances_dir: Path) -> list[obje
     return instances
 
 
-def _manifest_paths(args: argparse.Namespace, instances_dir: Path) -> list[Path]:
-    paths = [Path(path) for path in args.manifest]
-    if not paths and instances_dir.exists():
-        paths = sorted(instances_dir.glob("*.json"))
+def _selected_manifests(args: argparse.Namespace, cfg: Config) -> list[str]:
+    """Manifests for this run: explicit ``--manifest`` flags, else the config.
+
+    ``--manifest`` is an ``append`` action, so its argparse default must stay
+    ``None``: seeding it with the config list would make every flag *add* to
+    the configured manifests instead of replacing them, and the documented
+    precedence is defaults < config file < flags.
+    """
+    selected = getattr(args, "manifest", None)
+    return list(selected) if selected else list(cfg.manifests)
+
+
+def _manifest_paths(args: argparse.Namespace, cfg: Config) -> list[Path]:
+    paths = [Path(path) for path in _selected_manifests(args, cfg)]
+    if not paths and cfg.instances_dir.exists():
+        paths = sorted(cfg.instances_dir.glob("*.json"))
     return paths
 
 
@@ -100,6 +112,18 @@ def command_generate(args: argparse.Namespace, cfg: Config) -> None:
     _log(cfg, f"manifests written to {output_dir}")
 
 
+def _off_if_zero(value: float | int | None) -> float | int | None:
+    """Apply the config's "0 means off / unlimited" convention to a flag.
+
+    ``[benchmark] budget_seconds = 0`` and ``memory_bytes = 0`` already resolve
+    to ``None`` in :mod:`algofinder.config`.  The command line has to agree:
+    ``--memory-bytes 0`` reaching the harness as a literal zero-byte cap makes
+    every cell whose RSS moves at all record ``memory_limit`` and throws its
+    solution away, silently, with no error anywhere.
+    """
+    return None if value is not None and value <= 0 else value
+
+
 def command_benchmark(args: argparse.Namespace, cfg: Config) -> None:
     from algofinder.harness.benchmark import run_benchmark
     from algofinder.trace.session import DevSession
@@ -119,7 +143,9 @@ def command_benchmark(args: argparse.Namespace, cfg: Config) -> None:
         session.__enter__()
         _log(cfg, f"dev mode: session {session.session_id} at {session.dir}")
         _log(cfg, f"dev mode: trace profile {trace_profile}")
-    instances = _load_instances(args.manifest, cfg.instances_dir)
+    budget_seconds = _off_if_zero(args.budget_seconds)
+    memory_bytes = _off_if_zero(args.memory_bytes)
+    instances = _load_instances(_selected_manifests(args, cfg), cfg.instances_dir)
     splits = tuple(args.split) if getattr(args, "split", None) else cfg.splits
     solver_include = (
         tuple(args.solver_include) if getattr(args, "solver_include", None)
@@ -132,21 +158,21 @@ def command_benchmark(args: argparse.Namespace, cfg: Config) -> None:
     _log(
         cfg,
         f"benchmarking {len(instances)} instances "
-        f"(budget={args.budget_seconds}s, timeout={args.timeout_seconds}s, "
-        f"seed={args.seed}, memory={args.memory_bytes} bytes, "
+        f"(budget={budget_seconds}s, timeout={args.timeout_seconds}s, "
+        f"seed={args.seed}, memory={memory_bytes} bytes, "
         f"mode={mode}, splits={splits}, include={solver_include}, exclude={solver_exclude})",
     )
     try:
         runs = run_benchmark(
             instances,
-            budget_seconds=args.budget_seconds,
+            budget_seconds=budget_seconds,
             timeout_seconds=args.timeout_seconds,
             splits=splits,
             session=session,
             solver_include=solver_include,
             solver_exclude=solver_exclude,
             seed=args.seed,
-            memory_bytes=args.memory_bytes,
+            memory_bytes=memory_bytes,
         )
     finally:
         if session is not None:
@@ -154,17 +180,17 @@ def command_benchmark(args: argparse.Namespace, cfg: Config) -> None:
     record = {
         "config": {
             "profile": cfg.profile,
-            "budget_seconds": args.budget_seconds,
+            "budget_seconds": budget_seconds,
             "timeout_seconds": args.timeout_seconds,
             "seed": args.seed,
-            "memory_bytes": args.memory_bytes,
+            "memory_bytes": memory_bytes,
             "mode": mode,
             "splits": list(splits),
             "solver_include": list(solver_include),
             "solver_exclude": list(solver_exclude),
             "trace_profile": trace_profile,
             "session": session.session_id if session else None,
-            "manifests": [str(path) for path in _manifest_paths(args, cfg.instances_dir)],
+            "manifests": [str(path) for path in _manifest_paths(args, cfg)],
         },
         "runs": [run.to_mapping() for run in runs],
     }
@@ -178,7 +204,7 @@ def command_features(args: argparse.Namespace, cfg: Config) -> None:
     from algofinder.features import enabled_feature_sets
     from algofinder.features.storage import features_dir, write_feature_set
 
-    instances = _load_instances(args.manifest, cfg.instances_dir)
+    instances = _load_instances(_selected_manifests(args, cfg), cfg.instances_dir)
     feature_sets = enabled_feature_sets(
         {"enabled": cfg.feature_sets} if cfg.feature_sets else None
     )
@@ -217,7 +243,7 @@ def command_portfolio(args: argparse.Namespace, cfg: Config) -> None:
     from algofinder.harness.benchmark import BenchmarkRun
     from algofinder.report.portfolio import portfolio, render_portfolio
 
-    instances = _load_instances(args.manifest, cfg.instances_dir)
+    instances = _load_instances(_selected_manifests(args, cfg), cfg.instances_dir)
     record = _json.loads(Path(args.runs).read_text())
     runs = [BenchmarkRun(**mapping) for mapping in record["runs"]]
     summary = portfolio(runs, instances, cfg.instances_dir)
@@ -303,11 +329,11 @@ def command_train(args: argparse.Namespace, cfg: Config) -> None:
         train_uc_storage,
     )
 
-    instances = _load_instances(args.manifest, cfg.instances_dir)
+    instances = _load_instances(_selected_manifests(args, cfg), cfg.instances_dir)
     train_instances = [instance for instance in instances if instance.split == "train"]
     if not train_instances:
         raise SystemExit(
-            f"no train-split instances in {_manifest_paths(args, cfg.instances_dir)}; "
+            f"no train-split instances in {_manifest_paths(args, cfg)}; "
             "run 'python -m algofinder.harness.runner generate' first"
         )
     _log(cfg, f"training on {len(train_instances)} train-split instances")
@@ -425,9 +451,9 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     benchmark.add_argument(
         "--manifest",
         action="append",
-        default=list(cfg.manifests),
-        help="manifest file (repeatable; defaults to config 'manifests' "
-        "or all under the instances dir)",
+        default=None,
+        help="manifest file (repeatable; replaces the config 'manifests' "
+        "list; defaults to config 'manifests' or all under the instances dir)",
     )
     benchmark.add_argument(
         "--split",
@@ -552,9 +578,9 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     train.add_argument(
         "--manifest",
         action="append",
-        default=list(cfg.manifests),
-        help="manifest file (repeatable; defaults to config 'manifests' "
-        "or all under the instances dir)",
+        default=None,
+        help="manifest file (repeatable; replaces the config 'manifests' "
+        "list; defaults to config 'manifests' or all under the instances dir)",
     )
     train.add_argument(
         "--output",
@@ -583,9 +609,9 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     features.add_argument(
         "--manifest",
         action="append",
-        default=list(cfg.manifests),
-        help="manifest file (repeatable; defaults to config 'manifests' "
-        "or all under the instances dir)",
+        default=None,
+        help="manifest file (repeatable; replaces the config 'manifests' "
+        "list; defaults to config 'manifests' or all under the instances dir)",
     )
     features.set_defaults(func=lambda args: command_features(args, cfg))
 
@@ -608,9 +634,9 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     portfolio.add_argument(
         "--manifest",
         action="append",
-        default=list(cfg.manifests),
-        help="manifest file (repeatable; defaults to config 'manifests' "
-        "or all under the instances dir)",
+        default=None,
+        help="manifest file (repeatable; replaces the config 'manifests' "
+        "list; defaults to config 'manifests' or all under the instances dir)",
     )
     portfolio.add_argument(
         "--runs",
@@ -652,9 +678,9 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     all_command.add_argument(
         "--manifest",
         action="append",
-        default=list(cfg.manifests),
-        help="manifest file (repeatable; defaults to config 'manifests' "
-        "or all under the instances dir)",
+        default=None,
+        help="manifest file (repeatable; replaces the config 'manifests' "
+        "list; defaults to config 'manifests' or all under the instances dir)",
     )
     all_command.add_argument(
         "--output",

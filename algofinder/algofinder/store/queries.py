@@ -12,6 +12,8 @@ from typing import Any, Iterable
 
 import duckdb
 
+from algofinder.harness.leaderboard import BEST_ON_TOLERANCE_PERCENT
+
 _RUNS_CTE = """
 WITH runs AS (
   SELECT r.*
@@ -19,29 +21,68 @@ WITH runs AS (
 )
 """.strip()
 
-LEADERBOARD_SQL = _RUNS_CTE + """
+# Run-record fields the aggregates read, with the SQL type each one is used
+# at.  Two things make a bare column reference unsafe here:
+#
+#   * A results file written before a field existed does not have the column
+#     at all, and DuckDB binds by name -- one pre-bounds ``benchmark.json``
+#     in the results directory would fail the whole gate with a binder error.
+#   * ``read_json_auto`` types an all-null column as JSON, not as the value
+#     type.  A results file holding only VRP runs has ``gap_percent`` null on
+#     every row (the class has certified bounds and no exact best-known), so
+#     ``AVG(gap_percent)`` becomes ``avg(JSON)`` and the gate dies.
+#
+# ``_bindings`` therefore resolves each name against the columns the files
+# actually carry: the bare column when the type already matches, a cast out
+# of JSON when it does not, and a typed NULL when the column is absent.
+_LEADERBOARD_COLUMNS = {
+    "gap_percent": "DOUBLE",
+    "certified_gap_percent": "DOUBLE",
+    "wall_seconds": "DOUBLE",
+    "exact": "BOOLEAN",
+    "status": "VARCHAR",
+}
+
+_LEADERBOARD_TEMPLATE = """
 SELECT
   problem,
   subproblem,
   solver,
-  COUNT(*) FILTER (WHERE status = 'ok')                         AS ok,
-  COUNT(*) FILTER (WHERE status = 'skipped')                    AS skipped,
-  COUNT(*) FILTER (WHERE status = 'unsupported')                AS unsupported,
-  COUNT(*) FILTER (WHERE status = 'error')                      AS error,
-  COUNT(*) FILTER (WHERE status = 'invalid')                    AS invalid,
-  COUNT(*) FILTER (WHERE status = 'timeout')                    AS timeout,
-  COUNT(*) FILTER (WHERE status = 'memory_limit')               AS memory_limit,
-  AVG(gap_percent) FILTER (WHERE status = 'ok'
-                           AND gap_percent IS NOT NULL)         AS mean_gap_percent,
-  AVG(wall_seconds) FILTER (WHERE status = 'ok'
-                            AND wall_seconds > 0)               AS mean_wall_seconds,
-  COUNT(*) FILTER (WHERE status = 'ok' AND gap_percent IS NOT NULL
-                   AND gap_percent <= 0.0)                      AS best_on,
-  COALESCE(BOOL_OR(exact) FILTER (WHERE status = 'ok'), false)  AS exact
+  COUNT(*) FILTER (WHERE {status} = 'ok')                       AS ok,
+  COUNT(*) FILTER (WHERE {status} = 'skipped')                  AS skipped,
+  COUNT(*) FILTER (WHERE {status} = 'unsupported')              AS unsupported,
+  COUNT(*) FILTER (WHERE {status} = 'error')                    AS error,
+  COUNT(*) FILTER (WHERE {status} = 'invalid')                  AS invalid,
+  COUNT(*) FILTER (WHERE {status} = 'timeout')                  AS timeout,
+  COUNT(*) FILTER (WHERE {status} = 'memory_limit')             AS memory_limit,
+  AVG({gap_percent}) FILTER (WHERE {status} = 'ok'
+                           AND {gap_percent} IS NOT NULL)       AS mean_gap_percent,
+  AVG({certified_gap_percent}) FILTER (
+        WHERE {status} = 'ok'
+        AND {certified_gap_percent} IS NOT NULL)                AS mean_certified_gap_percent,
+  COUNT(*) FILTER (WHERE {status} = 'ok'
+                   AND {certified_gap_percent} IS NOT NULL)     AS certified,
+  AVG({wall_seconds}) FILTER (WHERE {status} = 'ok'
+                            AND {wall_seconds} > 0)             AS mean_wall_seconds,
+  COUNT(DISTINCT instance) FILTER (
+        WHERE {status} = 'ok' AND {gap_percent} IS NOT NULL
+        AND {gap_percent} <= {best_on_tolerance})               AS best_on,
+  COALESCE(BOOL_OR({exact}) FILTER (WHERE {status} = 'ok'), false) AS exact
 FROM runs
 GROUP BY problem, subproblem, solver
 ORDER BY problem, subproblem, solver
 """
+
+# ``best_on`` counts *instances*, not rows: the Python renderer collects a set
+# of instance names, and a results file that carries a run more than once (two
+# seeds of one cell, or one cell present in two files) made a row count double
+# while the set did not, so the parity gate failed on every solver.  The
+# tolerance is shared with the renderer for the same reason.
+_SQL_CONSTANTS = {"best_on_tolerance": repr(BEST_ON_TOLERANCE_PERCENT)}
+
+LEADERBOARD_SQL = _RUNS_CTE + _LEADERBOARD_TEMPLATE.format(
+    **{name: name for name in _LEADERBOARD_COLUMNS}, **_SQL_CONSTANTS
+)
 
 
 def _list_literal(paths: Iterable[str]) -> str:
@@ -57,9 +98,43 @@ def runs_sql(paths: Iterable[str]) -> str:
     return _RUNS_CTE.format(_list_literal(paths))
 
 
+def _run_columns(
+    con: duckdb.DuckDBPyConnection, paths: Iterable[str]
+) -> dict[str, str]:
+    """Column name -> DuckDB type for the flattened run records."""
+    con.execute(runs_sql(paths) + " SELECT * FROM runs LIMIT 0")
+    return {column[0]: str(column[1]) for column in con.description}
+
+
+def _bindings(observed: dict[str, str]) -> dict[str, str]:
+    """SQL expression to use for each leaderboard column."""
+    expressions: dict[str, str] = {}
+    for name, kind in _LEADERBOARD_COLUMNS.items():
+        actual = observed.get(name)
+        if actual is None:
+            expressions[name] = f"CAST(NULL AS {kind})"
+        elif actual.upper().startswith(kind[:4]):
+            expressions[name] = name
+        elif kind == "VARCHAR":
+            # A JSON string renders as '"ok"' under a plain cast; ``->> '$'``
+            # unwraps it to ok.
+            expressions[name] = f"({name} ->> '$')"
+        else:
+            expressions[name] = f"TRY_CAST({name} AS {kind})"
+    return expressions
+
+
+def leaderboard_sql(con: duckdb.DuckDBPyConnection, paths: Iterable[str]) -> str:
+    """Leaderboard SQL bound to the columns these results files carry."""
+    return runs_sql(paths) + _LEADERBOARD_TEMPLATE.format(
+        **_bindings(_run_columns(con, paths)), **_SQL_CONSTANTS
+    )
+
+
 def leaderboard_rows(con: duckdb.DuckDBPyConnection, paths: Iterable[str]) -> list[dict[str, Any]]:
     """Leaderboard rows computed in SQL over the canonical results files."""
-    return con.execute(LEADERBOARD_SQL.format(_list_literal(paths))).fetchall()
+    paths = list(paths)
+    return con.execute(leaderboard_sql(con, paths)).fetchall()
 
 
 LEADERBOARD_FIELDS = (
@@ -74,12 +149,18 @@ LEADERBOARD_FIELDS = (
     "timeout",
     "memory_limit",
     "mean_gap_percent",
+    "mean_certified_gap_percent",
+    "certified",
     "mean_wall_seconds",
     "best_on",
     "exact",
 )
 
-_FLOAT_FIELDS = ("mean_gap_percent", "mean_wall_seconds")
+_FLOAT_FIELDS = (
+    "mean_gap_percent",
+    "mean_certified_gap_percent",
+    "mean_wall_seconds",
+)
 
 
 def parity_compare(
@@ -136,6 +217,7 @@ __all__ = [
     "LEADERBOARD_FIELDS",
     "LEADERBOARD_SQL",
     "leaderboard_rows",
+    "leaderboard_sql",
     "parity_check",
     "parity_compare",
     "runs_sql",

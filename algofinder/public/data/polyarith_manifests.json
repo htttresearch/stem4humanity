@@ -1,0 +1,925 @@
+[
+  {
+    "name": "poly-arith:multiply:square-n320-s9101-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "square",
+    "seed": 9101,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 16,
+          "m": 16,
+          "seed": 9101,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 48,
+          "m": 48,
+          "seed": 9102,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 128,
+          "m": 128,
+          "seed": 9103,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 320,
+          "m": 320,
+          "seed": 9104,
+          "sparsity": 0.0,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10092,
+      "band": [
+        16,
+        48,
+        128,
+        320
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "ratio": 1.0,
+      "sparsity": 0.0,
+      "bits": 0
+    },
+    "split": "test"
+  },
+  {
+    "name": "poly-arith:multiply:square-n192-s9201-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "square",
+    "seed": 9201,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 24,
+          "m": 24,
+          "seed": 9201,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 64,
+          "m": 64,
+          "seed": 9202,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 192,
+          "m": 192,
+          "seed": 9203,
+          "sparsity": 0.0,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10192,
+      "band": [
+        24,
+        64,
+        192
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "ratio": 1.0,
+      "sparsity": 0.0,
+      "bits": 0
+    },
+    "split": "train"
+  },
+  {
+    "name": "poly-arith:multiply:skewed-n320-s9101-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "skewed",
+    "seed": 9101,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 16,
+          "m": 1,
+          "seed": 9101,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 48,
+          "m": 2,
+          "seed": 9102,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 128,
+          "m": 6,
+          "seed": 9103,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 320,
+          "m": 16,
+          "seed": 9104,
+          "sparsity": 0.0,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10092,
+      "band": [
+        16,
+        48,
+        128,
+        320
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "ratio": 0.05,
+      "sparsity": 0.0,
+      "bits": 0
+    },
+    "split": "test"
+  },
+  {
+    "name": "poly-arith:multiply:skewed-n192-s9201-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "skewed",
+    "seed": 9201,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 24,
+          "m": 1,
+          "seed": 9201,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 64,
+          "m": 3,
+          "seed": 9202,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 192,
+          "m": 10,
+          "seed": 9203,
+          "sparsity": 0.0,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10192,
+      "band": [
+        24,
+        64,
+        192
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "ratio": 0.05,
+      "sparsity": 0.0,
+      "bits": 0
+    },
+    "split": "train"
+  },
+  {
+    "name": "poly-arith:multiply:sparse-n320-s9101-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "sparse",
+    "seed": 9101,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 16,
+          "m": 16,
+          "seed": 9101,
+          "sparsity": 0.5,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 48,
+          "m": 48,
+          "seed": 9102,
+          "sparsity": 0.5,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 128,
+          "m": 128,
+          "seed": 9103,
+          "sparsity": 0.5,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 320,
+          "m": 320,
+          "seed": 9104,
+          "sparsity": 0.5,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10092,
+      "band": [
+        16,
+        48,
+        128,
+        320
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "ratio": 1.0,
+      "sparsity": 0.5,
+      "bits": 0
+    },
+    "split": "test"
+  },
+  {
+    "name": "poly-arith:multiply:sparse-n192-s9201-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "sparse",
+    "seed": 9201,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 24,
+          "m": 24,
+          "seed": 9201,
+          "sparsity": 0.5,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 64,
+          "m": 64,
+          "seed": 9202,
+          "sparsity": 0.5,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 192,
+          "m": 192,
+          "seed": 9203,
+          "sparsity": 0.5,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10192,
+      "band": [
+        24,
+        64,
+        192
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "ratio": 1.0,
+      "sparsity": 0.5,
+      "bits": 0
+    },
+    "split": "train"
+  },
+  {
+    "name": "poly-arith:multiply:narrow-coefficients-n320-s9101-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "narrow-coefficients",
+    "seed": 9101,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 16,
+          "m": 16,
+          "seed": 9101,
+          "sparsity": 0.0,
+          "bits": 12
+        },
+        {
+          "kind": "multiply",
+          "n": 48,
+          "m": 48,
+          "seed": 9102,
+          "sparsity": 0.0,
+          "bits": 12
+        },
+        {
+          "kind": "multiply",
+          "n": 128,
+          "m": 128,
+          "seed": 9103,
+          "sparsity": 0.0,
+          "bits": 12
+        },
+        {
+          "kind": "multiply",
+          "n": 320,
+          "m": 320,
+          "seed": 9104,
+          "sparsity": 0.0,
+          "bits": 12
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10092,
+      "band": [
+        16,
+        48,
+        128,
+        320
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "ratio": 1.0,
+      "sparsity": 0.0,
+      "bits": 12
+    },
+    "split": "test"
+  },
+  {
+    "name": "poly-arith:multiply:narrow-coefficients-n192-s9201-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "narrow-coefficients",
+    "seed": 9201,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 24,
+          "m": 24,
+          "seed": 9201,
+          "sparsity": 0.0,
+          "bits": 12
+        },
+        {
+          "kind": "multiply",
+          "n": 64,
+          "m": 64,
+          "seed": 9202,
+          "sparsity": 0.0,
+          "bits": 12
+        },
+        {
+          "kind": "multiply",
+          "n": 192,
+          "m": 192,
+          "seed": 9203,
+          "sparsity": 0.0,
+          "bits": 12
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10192,
+      "band": [
+        24,
+        64,
+        192
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "ratio": 1.0,
+      "sparsity": 0.0,
+      "bits": 12
+    },
+    "split": "train"
+  },
+  {
+    "name": "poly-arith:multiply:generic-modulus-n320-s9101-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "generic-modulus",
+    "seed": 9101,
+    "data": {
+      "modulus": 1000000007,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 16,
+          "m": 16,
+          "seed": 9101,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 48,
+          "m": 48,
+          "seed": 9102,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 128,
+          "m": 128,
+          "seed": 9103,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 320,
+          "m": 320,
+          "seed": 9104,
+          "sparsity": 0.0,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10092,
+      "band": [
+        16,
+        48,
+        128,
+        320
+      ],
+      "modulus_family": "generic",
+      "ntt_capacity": 2,
+      "ratio": 1.0,
+      "sparsity": 0.0,
+      "bits": 0
+    },
+    "split": "test"
+  },
+  {
+    "name": "poly-arith:multiply:generic-modulus-n192-s9201-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "generic-modulus",
+    "seed": 9201,
+    "data": {
+      "modulus": 1000000007,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 24,
+          "m": 24,
+          "seed": 9201,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 64,
+          "m": 64,
+          "seed": 9202,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 192,
+          "m": 192,
+          "seed": 9203,
+          "sparsity": 0.0,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10192,
+      "band": [
+        24,
+        64,
+        192
+      ],
+      "modulus_family": "generic",
+      "ntt_capacity": 2,
+      "ratio": 1.0,
+      "sparsity": 0.0,
+      "bits": 0
+    },
+    "split": "train"
+  },
+  {
+    "name": "poly-arith:multiply:narrow-capacity-n320-s9101-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "narrow-capacity",
+    "seed": 9101,
+    "data": {
+      "modulus": 536887553,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 16,
+          "m": 16,
+          "seed": 9101,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 48,
+          "m": 48,
+          "seed": 9102,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 128,
+          "m": 128,
+          "seed": 9103,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 320,
+          "m": 320,
+          "seed": 9104,
+          "sparsity": 0.0,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10092,
+      "band": [
+        16,
+        48,
+        128,
+        320
+      ],
+      "modulus_family": "narrow-capacity",
+      "ntt_capacity": 256,
+      "ratio": 1.0,
+      "sparsity": 0.0,
+      "bits": 0
+    },
+    "split": "test"
+  },
+  {
+    "name": "poly-arith:multiply:narrow-capacity-n192-s9201-i0",
+    "problem": "poly-arith",
+    "subproblem": "multiply",
+    "family": "narrow-capacity",
+    "seed": 9201,
+    "data": {
+      "modulus": 536872321,
+      "tasks": [
+        {
+          "kind": "multiply",
+          "n": 24,
+          "m": 24,
+          "seed": 9201,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 64,
+          "m": 64,
+          "seed": 9202,
+          "sparsity": 0.0,
+          "bits": 0
+        },
+        {
+          "kind": "multiply",
+          "n": 192,
+          "m": 192,
+          "seed": 9203,
+          "sparsity": 0.0,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10192,
+      "band": [
+        24,
+        64,
+        192
+      ],
+      "modulus_family": "narrow-capacity",
+      "ntt_capacity": 128,
+      "ratio": 1.0,
+      "sparsity": 0.0,
+      "bits": 0
+    },
+    "split": "train"
+  },
+  {
+    "name": "poly-arith:ntt:power-band-n512-s9301-i0",
+    "problem": "poly-arith",
+    "subproblem": "ntt",
+    "family": "power-band",
+    "seed": 9301,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "ntt",
+          "n": 8,
+          "seed": 9301,
+          "bits": 0
+        },
+        {
+          "kind": "ntt",
+          "n": 32,
+          "seed": 9302,
+          "bits": 0
+        },
+        {
+          "kind": "ntt",
+          "n": 128,
+          "seed": 9303,
+          "bits": 0
+        },
+        {
+          "kind": "ntt",
+          "n": 512,
+          "seed": 9304,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10292,
+      "band": [
+        8,
+        32,
+        128,
+        512
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "bits": 0
+    },
+    "split": "test"
+  },
+  {
+    "name": "poly-arith:ntt:power-band-n256-s9401-i0",
+    "problem": "poly-arith",
+    "subproblem": "ntt",
+    "family": "power-band",
+    "seed": 9401,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "ntt",
+          "n": 16,
+          "seed": 9401,
+          "bits": 0
+        },
+        {
+          "kind": "ntt",
+          "n": 64,
+          "seed": 9402,
+          "bits": 0
+        },
+        {
+          "kind": "ntt",
+          "n": 256,
+          "seed": 9403,
+          "bits": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10392,
+      "band": [
+        16,
+        64,
+        256
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "bits": 0
+    },
+    "split": "train"
+  },
+  {
+    "name": "poly-arith:multipoint-eval:fresh-points-n64-s9501-i0",
+    "problem": "poly-arith",
+    "subproblem": "multipoint-eval",
+    "family": "fresh-points",
+    "seed": 9501,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "multipoint-eval",
+          "n": 16,
+          "m": 16,
+          "seed": 9501,
+          "points_seed": 9508
+        },
+        {
+          "kind": "multipoint-eval",
+          "n": 32,
+          "m": 32,
+          "seed": 9502,
+          "points_seed": 9509
+        },
+        {
+          "kind": "multipoint-eval",
+          "n": 64,
+          "m": 64,
+          "seed": 9503,
+          "points_seed": 9510
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10492,
+      "band": [
+        16,
+        32,
+        64
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "points_reused": false
+    },
+    "split": "test"
+  },
+  {
+    "name": "poly-arith:multipoint-eval:fixed-points-n64-s9501-i0",
+    "problem": "poly-arith",
+    "subproblem": "multipoint-eval",
+    "family": "fixed-points",
+    "seed": 9501,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "multipoint-eval",
+          "n": 16,
+          "m": 16,
+          "seed": 9501,
+          "points_seed": 509501
+        },
+        {
+          "kind": "multipoint-eval",
+          "n": 32,
+          "m": 32,
+          "seed": 9502,
+          "points_seed": 509501
+        },
+        {
+          "kind": "multipoint-eval",
+          "n": 64,
+          "m": 64,
+          "seed": 9503,
+          "points_seed": 509501
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10492,
+      "band": [
+        16,
+        32,
+        64
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608,
+      "points_reused": true
+    },
+    "split": "test"
+  },
+  {
+    "name": "poly-arith:gcd:coprime-n64-s9601-i0",
+    "problem": "poly-arith",
+    "subproblem": "gcd",
+    "family": "coprime",
+    "seed": 9601,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "gcd",
+          "n": 16,
+          "m": 15,
+          "seed": 9601,
+          "common_degree": 0
+        },
+        {
+          "kind": "gcd",
+          "n": 32,
+          "m": 31,
+          "seed": 9602,
+          "common_degree": 0
+        },
+        {
+          "kind": "gcd",
+          "n": 64,
+          "m": 63,
+          "seed": 9603,
+          "common_degree": 0
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10592,
+      "band": [
+        16,
+        32,
+        64
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608
+    },
+    "split": "test"
+  },
+  {
+    "name": "poly-arith:gcd:shared-factor-n64-s9601-i0",
+    "problem": "poly-arith",
+    "subproblem": "gcd",
+    "family": "shared-factor",
+    "seed": 9601,
+    "data": {
+      "modulus": 998244353,
+      "tasks": [
+        {
+          "kind": "gcd",
+          "n": 16,
+          "m": 15,
+          "seed": 9601,
+          "common_degree": 2
+        },
+        {
+          "kind": "gcd",
+          "n": 32,
+          "m": 31,
+          "seed": 9602,
+          "common_degree": 4
+        },
+        {
+          "kind": "gcd",
+          "n": 64,
+          "m": 63,
+          "seed": 9603,
+          "common_degree": 8
+        }
+      ],
+      "repeats": 3,
+      "warmup": 1,
+      "probe_seed": 10592,
+      "band": [
+        16,
+        32,
+        64
+      ],
+      "modulus_family": "ntt-friendly",
+      "ntt_capacity": 8388608
+    },
+    "split": "test"
+  }
+]

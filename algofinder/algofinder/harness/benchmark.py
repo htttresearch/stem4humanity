@@ -39,6 +39,9 @@ from algofinder.trace.recorder import TraceRecorder
 from algofinder.trace.session import DevSession
 from algofinder.trace.serialize import sha256_hex, strict_dumps
 
+_BOUND_TOLERANCE_PERCENT = 1e-9
+"""Percent.  Below this a negative certified gap is float noise, not a false bound."""
+
 Status = Literal[
     "ok", "skipped", "error", "invalid", "timeout", "memory_limit", "unsupported"
 ]
@@ -413,22 +416,117 @@ def _instance_sha(instance: Instance) -> str:
     return sha256_hex(instance.to_mapping())
 
 
+_REFERENCE_KINDS_CACHE: dict[str, set[tuple[str, str, float]]] | None = None
+
+
+def _reference_kinds() -> dict[str, set[tuple[str, str, float]]]:
+    """``instance_id -> {(kind, status, value)}`` from the reference ledger.
+
+    Read once per process.  The ledger is the only place the *provenance* of a
+    reference value survives; the instance manifest keeps the number and drops
+    the kind, which is what made an upper bound indistinguishable from a proven
+    optimum downstream.
+    """
+    global _REFERENCE_KINDS_CACHE
+    if _REFERENCE_KINDS_CACHE is not None:
+        return _REFERENCE_KINDS_CACHE
+    from algofinder.store.canonical import references_paths
+
+    index: dict[str, set[tuple[str, str, float]]] = {}
+    registry_path, _ = references_paths()
+    try:
+        with open(registry_path, encoding="utf-8") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                status = record.get("status")
+                if status in ("superseded", "disputed"):
+                    continue
+                identifier = record.get("instance_id")
+                kind = record.get("kind")
+                value = record.get("value")
+                if not identifier or not kind or value is None:
+                    continue
+                index.setdefault(str(identifier), set()).add(
+                    (str(kind), str(status), float(value))
+                )
+    except OSError:
+        pass
+    _REFERENCE_KINDS_CACHE = index
+    return index
+
+
+def _instance_reference_kinds(instance: Instance, value: float) -> set[tuple[str, str]]:
+    """``(kind, status)`` pairs the ledger records for ``value`` on this instance.
+
+    An instance carries several objective-scoped ids (``instance_id``,
+    ``instance_id_raw_l2``, ``instance_id_ceil_2d``); the ledger is keyed by
+    whichever one matches the objective the reference was scored under, so all
+    of them are consulted.
+    """
+    index = _reference_kinds()
+    kinds: set[tuple[str, str]] = set()
+    for key, identifier in instance.data.items():
+        if not key.startswith("instance_id") or not isinstance(identifier, str):
+            continue
+        for kind, status, recorded in index.get(identifier, ()):
+            if abs(recorded - value) <= 1e-9 * max(1.0, abs(value)):
+                kinds.add((kind, status))
+    return kinds
+
+
 def _instance_lower_bound(instance: Instance) -> tuple[float | None, str | None]:
     """Read a precomputed certified lower bound off the instance descriptor.
 
     Instances are annotated ahead of time (``held_karp_bound.annotate``) so
     that bound computation never competes with solvers for the run budget.
-    An exact ``best_known`` is itself the tightest possible lower bound and is
-    used when no separate record exists.
+
+    ``best_known`` is only the tightest possible lower bound when it is a
+    *proven optimum*.  It is not always one: ``benchmark.compiler`` fills
+    ``best_known`` for the ``anytime_quality`` suite from a strong-ILS tour it
+    records as ``kind="upper_bound", status="imported_unverified"``, and the
+    manifest keeps the number while dropping the kind.  Used as a lower bound
+    that value sits *above* the optimum -- on the shipped instance
+    ``uniform_rect-0-s3000-i0`` it is 1.63% above the Held--Karp certificate --
+    so any solver that beats the incumbent scores a negative certified gap,
+    which no real certificate can produce.  The ledger keeps the provenance, so
+    consult it before treating ``best_known`` as a certificate.
     """
     record = instance.data.get("lower_bound")
     if isinstance(record, dict) and record.get("value") is not None:
         return float(record["value"]), str(record.get("method") or "unknown")
     if isinstance(record, (int, float)):
         return float(record), "unknown"
-    if instance.best_known is not None:
-        return float(instance.best_known), "certified_optimum"
-    return None, None
+    if instance.best_known is None:
+        return None, None
+    value = float(instance.best_known)
+    kinds = _instance_reference_kinds(instance, value)
+    optima = {status for kind, status in kinds if kind == "certified_optimum"}
+    if "verified" in optima:
+        return value, "certified_optimum"
+    if optima:
+        # A published optimum with no re-scored artifact behind it.  It is a
+        # sound lower bound if the publication is, but ``references`` is
+        # explicit that it must not be reported as proven, so it is labelled
+        # for what it is.
+        return value, "published_optimum"
+    if kinds:
+        # The ledger accounts for this value and does not call it an optimum
+        # (``upper_bound``, ``asymptotic_diagnostic``): not a lower bound.
+        return None, None
+    if "suite" in instance.data:
+        # A compiled-suite instance always gets a ledger record.  Reaching here
+        # means the value has no attested provenance, so it is not a certificate.
+        return None, None
+    # No ledger entry and not from a compiled suite: the value came from
+    # ``instances.base.annotate_best_known``, which accepts a solver's claim
+    # only after ``result.exact`` plus independent re-verification of both
+    # feasibility and the objective.  That is a proof.
+    return value, "certified_optimum"
 
 
 def _build_run(
@@ -469,9 +567,19 @@ def _build_run(
                 run.cost, float(instance.best_known)
             )
         if run.lower_bound is not None and problem.minimize:
-            run.certified_gap_percent = certified_gap_percent(
-                run.cost, run.lower_bound
-            )
+            gap = certified_gap_percent(run.cost, run.lower_bound)
+            # A lower bound an accepted feasible solution beats is not a lower
+            # bound, and a negative certified gap is not a number any real
+            # certificate can produce.  Refuse to publish it: the bound and its
+            # method stay on the record so the contradiction stays inspectable.
+            if gap is not None and gap < -_BOUND_TOLERANCE_PERCENT:
+                run.lower_bound_method = (
+                    f"{run.lower_bound_method or 'unknown'}/contradicted"
+                )
+                gap = None
+            elif gap is not None and gap < 0.0:
+                gap = 0.0  # float noise against a genuine certificate
+            run.certified_gap_percent = gap
     run.cpu_seconds = outcome.get("cpu_seconds")
     run.peak_rss_bytes = outcome.get("peak_rss_bytes")
     run.seed = outcome.get("seed")
