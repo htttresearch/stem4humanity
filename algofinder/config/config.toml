@@ -165,9 +165,13 @@ best_known_budget_seconds = 60.0
 #  BENCHMARK — how benchmarks run
 # ============================================================================
 [benchmark]
-# Per-solver cooperative time budget in seconds; 0 = no budget (solvers
-# run to completion, only the hard timeout below applies).  When set,
-# solvers that implement early termination use it to cut work short.
+# Per-solver cooperative time budget in seconds.  0 = unset, in which
+# case the harness derives one from `timeout_seconds` below (that minus a
+# margin for verification and serialization) rather than telling solvers
+# they have forever.  It has to: a cell that hits the hard timeout is
+# killed in its worker process and its incumbent is lost, so an anytime
+# solver with no deadline records nothing at all.  Set this only to give
+# solvers *less* time than the timeout allows.
 budget_seconds = 0
 
 # Hard wall-clock cap in seconds per (instance, solver) cell.  Cells that

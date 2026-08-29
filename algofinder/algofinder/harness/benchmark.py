@@ -42,6 +42,49 @@ from algofinder.trace.serialize import sha256_hex, strict_dumps
 _BOUND_TOLERANCE_PERCENT = 1e-9
 """Percent.  Below this a negative certified gap is float noise, not a false bound."""
 
+SOLVE_MARGIN_FRACTION = 0.1
+"""Fraction of the hard timeout withheld from the solver's own budget."""
+
+SOLVE_MARGIN_SECONDS = 2.0
+"""Floor, in seconds, on that withheld margin."""
+
+
+def solve_budget_seconds(
+    budget_seconds: float | None, timeout_seconds: float | None
+) -> float | None:
+    """The budget a cell's solver is actually given.
+
+    An explicit ``budget_seconds`` wins.  Otherwise the budget is derived
+    from the harness's own hard timeout, less a margin, so that an anytime
+    solver stops itself *before* the worker process is killed.
+
+    Deriving it is not a nicety.  ``[benchmark] budget_seconds = 0``
+    normalizes to ``None``, every solver reads ``None`` as "no deadline",
+    and the only remaining stop condition is an iteration cap of 100k
+    (``vrp-ils``) or 1M (``jssp-iterated-greedy``, ``fssp-iterated-greedy``)
+    that no instance reaches inside 30 seconds.  The harness then kills the
+    worker and records ``cost=null``: the incumbent the solver had in hand
+    dies with the process, so the cell contributes nothing.  Those three
+    solvers scored 0 ok / all-timeout on every published leaderboard for
+    that reason alone, which is also why nobody could tell whether
+    ``vrp-ils`` was any good.
+
+    The margin has to cover everything the worker still does after the
+    search loop returns: finishing the current iteration (the coarsest
+    deadline check granularity), verifying the solution against the
+    problem state, and pickling the result back to the parent.  Ten
+    percent of the timeout, at least two seconds, and never more than half
+    of it.
+    """
+    if budget_seconds is not None and float(budget_seconds) > 0.0:
+        return float(budget_seconds)
+    if timeout_seconds is None or float(timeout_seconds) <= 0.0:
+        return None
+    timeout = float(timeout_seconds)
+    margin = max(SOLVE_MARGIN_SECONDS, timeout * SOLVE_MARGIN_FRACTION)
+    return max(timeout - margin, timeout * 0.5)
+
+
 Status = Literal[
     "ok", "skipped", "error", "invalid", "timeout", "memory_limit", "unsupported"
 ]
@@ -659,6 +702,13 @@ def run_benchmark(
     wall-clock cap per (instance, solver) cell, enforced by running the
     cell in a worker process that is terminated when it fires.
 
+    The two are not independent.  When no ``budget_seconds`` is
+    configured the harness derives one from ``timeout_seconds`` (see
+    :func:`solve_budget_seconds`) rather than telling solvers they have
+    forever: a killed worker takes its incumbent with it, so an anytime
+    solver with no deadline contributes nothing at all.  The derived
+    budget is what the run records report.
+
     ``seed`` selects each solver's random stream when the adapter
     declares ``seed_control`` (the harness treats every seed as an
     independent individual run, spec 8.2). ``memory_bytes`` is a
@@ -674,6 +724,11 @@ def run_benchmark(
     pool: mp.pool.Pool | None = None
     if timeout_seconds is not None and timeout_seconds > 0:
         pool = mp.get_context("fork").Pool(1)
+
+    # What the solvers actually get.  With no configured budget this is the
+    # hard timeout minus a margin, so an anytime solver self-terminates and
+    # returns its incumbent instead of being killed with it.
+    solve_budget = solve_budget_seconds(budget_seconds, timeout_seconds)
 
     trace_config = session.trace_config() if session else TraceConfig(enabled=False)
     session_root = str(session.dir) if session else None
@@ -709,14 +764,14 @@ def run_benchmark(
                         solver_id=solver_cls.id,
                         solver_display=solver_cls.display,
                         solver_config=_default_config(solver_cls),
-                        budget_seconds=budget_seconds,
+                        budget_seconds=solve_budget,
                         seed=seed,
                         memory_bytes=memory_bytes,
                         environment_id=env_id,
                     )
                 if pool is None:
                     outcome = _run_cell(
-                        solver_cls.id, state, budget_seconds,
+                        solver_cls.id, state, solve_budget,
                         trace_config, session_root,
                         invocation.run_id if invocation else "",
                         session.session_id if session else None,
@@ -727,7 +782,7 @@ def run_benchmark(
                     future = pool.apply_async(
                         _run_cell,
                         (
-                            solver_cls.id, state, budget_seconds,
+                            solver_cls.id, state, solve_budget,
                             trace_config, session_root,
                             invocation.run_id if invocation else "",
                             session.session_id if session else None,
@@ -753,9 +808,21 @@ def run_benchmark(
                             "error": (
                                 f"exceeded the {timeout_seconds:g}s "
                                 "wall-clock timeout"
+                                + (
+                                    " despite a "
+                                    f"{solve_budget:g}s solver budget "
+                                    "(the solver did not honour it; its "
+                                    "incumbent was lost with the worker)"
+                                    if solve_budget is not None
+                                    else " (no solver budget was in force)"
+                                )
                             ),
                             "solution": None,
-                            "metadata": {},
+                            "metadata": {
+                                "solve_budget_seconds": solve_budget,
+                                "timeout_seconds": float(timeout_seconds),
+                                "budget_honoured": False,
+                            },
                             "trace": None,
                         }
                         if session and invocation is not None:

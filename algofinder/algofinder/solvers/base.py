@@ -4,10 +4,43 @@ from __future__ import annotations
 
 import inspect
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from time import perf_counter
 from typing import Any, ClassVar
 
 from algofinder.problems.base import Problem, ProblemState
+
+
+def budget_deadline(
+    budget_seconds: float | None, started: float | None = None
+) -> Callable[[], bool]:
+    """The one deadline predicate every anytime solver should use.
+
+    Returns a callable that is ``False`` until ``budget_seconds`` have
+    elapsed since ``started`` (default: now), then ``True`` forever.
+
+    ``None`` -- and, following the config's "0 means off" convention, any
+    non-positive budget -- means *no* deadline.  That convention is a trap
+    when the harness is also enforcing a hard wall-clock timeout in a
+    worker process it kills: an anytime solver with no deadline runs until
+    its iteration cap, gets killed, and its incumbent dies with the worker,
+    so the cell contributes nothing at all.  ``vrp-ils``,
+    ``jssp-iterated-greedy`` and ``fssp-iterated-greedy`` each scored 0 ok /
+    all-timeout on the published leaderboard for exactly that reason.
+
+    The fix lives on the caller's side and is not optional: the harness
+    (:func:`algofinder.harness.benchmark.solve_budget_seconds`) derives a
+    real budget from its own ``timeout_seconds`` whenever the config
+    supplies none, so ``None`` reaches a solver only on a direct,
+    untimed call.
+    """
+    if budget_seconds is None or float(budget_seconds) <= 0.0:
+        return lambda: False
+    limit = (perf_counter() if started is None else float(started)) + float(
+        budget_seconds
+    )
+    return lambda: perf_counter() >= limit
 
 
 class InapplicableError(Exception):

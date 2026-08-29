@@ -236,6 +236,10 @@ def iterated_greedy_flow_shop(
         "destruction": destruction,
         "temperature": float(temperature),
         "acceptance_threshold": threshold,
+        # Which stop condition actually fired.  ``iteration_cap`` with a
+        # 1M cap means the deadline never fired -- the signature of an
+        # anytime solver running until the harness kills it.
+        "stop_reason": "budget" if expired() else "iteration_cap",
     }
     return best_order, int(best_makespan), stats
 
@@ -380,6 +384,7 @@ def iterated_greedy_job_shop(
         "destruction": destruction,
         "candidate_positions": int(candidate_positions),
         "acceptance_threshold": threshold,
+        "stop_reason": "budget" if expired() else "iteration_cap",
     }
     return best_sequences, int(best_makespan), stats
 

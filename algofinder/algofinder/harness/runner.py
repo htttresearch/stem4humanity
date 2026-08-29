@@ -125,7 +125,7 @@ def _off_if_zero(value: float | int | None) -> float | int | None:
 
 
 def command_benchmark(args: argparse.Namespace, cfg: Config) -> None:
-    from algofinder.harness.benchmark import run_benchmark
+    from algofinder.harness.benchmark import run_benchmark, solve_budget_seconds
     from algofinder.trace.session import DevSession
 
     session: DevSession | None = None
@@ -145,6 +145,9 @@ def command_benchmark(args: argparse.Namespace, cfg: Config) -> None:
         _log(cfg, f"dev mode: trace profile {trace_profile}")
     budget_seconds = _off_if_zero(args.budget_seconds)
     memory_bytes = _off_if_zero(args.memory_bytes)
+    # What solvers are actually handed: an unset budget is derived from the
+    # hard timeout so anytime solvers stop themselves before the kill.
+    effective_budget = solve_budget_seconds(budget_seconds, args.timeout_seconds)
     instances = _load_instances(_selected_manifests(args, cfg), cfg.instances_dir)
     splits = tuple(args.split) if getattr(args, "split", None) else cfg.splits
     solver_include = (
@@ -158,7 +161,8 @@ def command_benchmark(args: argparse.Namespace, cfg: Config) -> None:
     _log(
         cfg,
         f"benchmarking {len(instances)} instances "
-        f"(budget={budget_seconds}s, timeout={args.timeout_seconds}s, "
+        f"(budget={budget_seconds}s -> solver budget {effective_budget}s, "
+        f"timeout={args.timeout_seconds}s, "
         f"seed={args.seed}, memory={memory_bytes} bytes, "
         f"mode={mode}, splits={splits}, include={solver_include}, exclude={solver_exclude})",
     )
@@ -181,6 +185,7 @@ def command_benchmark(args: argparse.Namespace, cfg: Config) -> None:
         "config": {
             "profile": cfg.profile,
             "budget_seconds": budget_seconds,
+            "solve_budget_seconds": effective_budget,
             "timeout_seconds": args.timeout_seconds,
             "seed": args.seed,
             "memory_bytes": memory_bytes,

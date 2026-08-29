@@ -55,6 +55,7 @@ from algofinder.solvers.base import (
     InapplicableError,
     Solver,
     SolverResult,
+    budget_deadline,
     register_solver,
 )
 from algofinder.solvers.disjunctive.dispatch import (
@@ -75,13 +76,6 @@ from algofinder.solvers.disjunctive.list_scheduling import (
 )
 from algofinder.solvers.disjunctive.model import ScheduleModel, assert_matches_state
 from algofinder.solvers.disjunctive.tabu import critical_block_tabu
-
-
-def _deadline(budget_seconds: float | None, started: float):
-    if budget_seconds is None:
-        return lambda: False
-    limit = started + float(budget_seconds)
-    return lambda: perf_counter() >= limit
 
 
 def _require_job_shop(state: Any) -> DisjunctiveState:
@@ -147,7 +141,7 @@ class JobShopDispatchSolver(Solver):
     ) -> SolverResult:
         started = perf_counter()
         job_shop = _require_job_shop(state)
-        expired = _deadline(budget_seconds, started)
+        expired = budget_deadline(budget_seconds, started)
         if self.rule == "portfolio":
             sequences, makespan, chosen = best_dispatch(
                 job_shop, seed=self.seed, deadline=expired
@@ -217,7 +211,7 @@ class JobShopTabuSolver(Solver):
     ) -> SolverResult:
         started = perf_counter()
         job_shop = _require_job_shop(state)
-        expired = _deadline(budget_seconds, started)
+        expired = budget_deadline(budget_seconds, started)
         if self.start_rule == "portfolio":
             start, construction, _ = best_dispatch(
                 job_shop, seed=self.seed, deadline=expired
@@ -257,6 +251,12 @@ class JobShopTabuSolver(Solver):
                 ),
                 "trivial_lower_bound": bound,
                 "gap_to_trivial_bound_percent": _gap_to_bound(verified, bound),
+                "budget_seconds": (
+                    float(budget_seconds) if budget_seconds is not None else None
+                ),
+                "deadline_enforced": bool(
+                    budget_seconds is not None and float(budget_seconds) > 0.0
+                ),
                 **stats,
             },
         )
@@ -302,7 +302,7 @@ class JobShopIteratedGreedySolver(Solver):
     ) -> SolverResult:
         started = perf_counter()
         job_shop = _require_job_shop(state)
-        expired = _deadline(budget_seconds, started)
+        expired = budget_deadline(budget_seconds, started)
         if self.start_rule == "portfolio":
             start, construction, _ = best_dispatch(
                 job_shop, seed=self.seed, deadline=expired
@@ -337,6 +337,12 @@ class JobShopIteratedGreedySolver(Solver):
                 "construction_makespan": int(construction),
                 "trivial_lower_bound": bound,
                 "gap_to_trivial_bound_percent": _gap_to_bound(verified, bound),
+                "budget_seconds": (
+                    float(budget_seconds) if budget_seconds is not None else None
+                ),
+                "deadline_enforced": bool(
+                    budget_seconds is not None and float(budget_seconds) > 0.0
+                ),
                 **stats,
             },
         )
@@ -420,7 +426,7 @@ class FlowShopIteratedGreedySolver(Solver):
     ) -> SolverResult:
         started = perf_counter()
         flow_shop = _require_flow_shop(state)
-        expired = _deadline(budget_seconds, started)
+        expired = budget_deadline(budget_seconds, started)
         times = np.asarray(flow_shop.times)
         construction_order, construction = neh(times)
         order, makespan, stats = iterated_greedy_flow_shop(
@@ -454,6 +460,12 @@ class FlowShopIteratedGreedySolver(Solver):
                 ),
                 "trivial_lower_bound": bound,
                 "gap_to_trivial_bound_percent": _gap_to_bound(verified, bound),
+                "budget_seconds": (
+                    float(budget_seconds) if budget_seconds is not None else None
+                ),
+                "deadline_enforced": bool(
+                    budget_seconds is not None and float(budget_seconds) > 0.0
+                ),
                 **stats,
             },
         )
@@ -498,7 +510,7 @@ class ParallelDagListSolver(Solver):
     ) -> SolverResult:
         started = perf_counter()
         dag = _require_parallel_dag(state)
-        expired = _deadline(budget_seconds, started)
+        expired = budget_deadline(budget_seconds, started)
         queues, construction = list_schedule(dag, bottom_levels(dag))
         stats: dict[str, Any] = {}
         makespan = construction

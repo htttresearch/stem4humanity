@@ -40,6 +40,7 @@ from algofinder.solvers.base import (
     InapplicableError,
     Solver,
     SolverResult,
+    budget_deadline,
     register_solver,
 )
 from algofinder.solvers.vrp.local_search import (
@@ -78,13 +79,6 @@ def _require_vrp_state(state: Any) -> CVRPState:
             f"expected a CVRP/VRPTW state, got {type(state).__name__}"
         )
     return state
-
-
-def _deadline(budget_seconds: float | None, started: float):
-    if budget_seconds is None:
-        return lambda: False
-    limit = started + float(budget_seconds)
-    return lambda: perf_counter() >= limit
 
 
 def _fleet_refusal(model: RouteModel) -> str:
@@ -181,7 +175,7 @@ class VRPSavingsLocalSearchSolver(Solver):
         sink = getattr(context, "incumbents", None) if context is not None else None
         vrp = _require_vrp_state(state)
         model = RouteModel.from_state(vrp)
-        expired = _deadline(budget_seconds, started)
+        expired = budget_deadline(budget_seconds, started)
 
         routes = clarke_wright(model, lambda_=self.lambda_, mu=self.mu)
         construction_cost = model.solution_cost(routes)
@@ -332,7 +326,7 @@ class VRPIteratedLocalSearchSolver(Solver):
         sink = getattr(context, "incumbents", None) if context is not None else None
         vrp = _require_vrp_state(state)
         model = RouteModel.from_state(vrp)
-        expired = _deadline(budget_seconds, started)
+        expired = budget_deadline(budget_seconds, started)
         rng = np.random.default_rng(self.seed)
         neighbour_lists = candidate_neighbours(model, self.neighbours)
 
@@ -387,7 +381,9 @@ class VRPIteratedLocalSearchSolver(Solver):
         iterations = 0
         accepted = 0
         improvements = 0
-        stop_reason = "iteration_cap"
+        # Left as ``unset`` on purpose: every exit below names itself, so a
+        # reason that survives to the record is a path nobody accounted for.
+        stop_reason = "unset"
         while iterations < self.max_iterations and not expired():
             iterations += 1
             remainder, removed = ruin(
@@ -495,6 +491,19 @@ class VRPIteratedLocalSearchSolver(Solver):
             seed=self.seed,
             metadata={
                 "algorithm": "savings-multistart+ruin-recreate-ils",
+                # ``stop_reason`` used to live only in a dev-mode trace
+                # event, so an "iteration_cap" stop with no deadline in
+                # force -- the runaway that made every cell time out --
+                # left no mark on any prod run record.  It does now, and
+                # ``deadline_enforced`` says whether ``expired()`` could
+                # ever have fired at all.
+                "stop_reason": stop_reason,
+                "budget_seconds": (
+                    float(budget_seconds) if budget_seconds is not None else None
+                ),
+                "deadline_enforced": bool(
+                    budget_seconds is not None and float(budget_seconds) > 0.0
+                ),
                 "starts": starts,
                 "iterations": iterations,
                 "accepted": accepted,

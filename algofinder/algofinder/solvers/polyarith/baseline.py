@@ -70,6 +70,7 @@ from algofinder.solvers.base import (
     InapplicableError,
     Solver,
     SolverResult,
+    budget_deadline,
     register_solver,
 )
 from algofinder.solvers.polyarith.kernels import DISABLED_THRESHOLD, MAX_PROBE_SIZE
@@ -159,13 +160,6 @@ def _require_polyarith_state(state: Any) -> "PolyArithState":
             f"expected a poly-arith state, got {type(state).__name__}"
         )
     return state
-
-
-def _deadline(budget_seconds: float | None, started: float) -> Callable[[], bool]:
-    if budget_seconds is None:
-        return lambda: False
-    limit = started + float(budget_seconds)
-    return lambda: perf_counter() >= limit
 
 
 def legal_kernels(state: PolyArithState) -> tuple[str, ...]:
@@ -534,7 +528,7 @@ class PolyAutotuneSolver(Solver):
     ) -> SolverResult:
         started = perf_counter()
         poly = _require_polyarith_state(state)
-        expired = _deadline(budget_seconds, started)
+        expired = budget_deadline(budget_seconds, started)
 
         ladder = [name for name in poly.ladder if name in set(legal_kernels(poly))]
         by_size: dict[int, list[dict[str, Any]]] = {}

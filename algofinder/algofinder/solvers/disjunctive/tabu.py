@@ -160,6 +160,7 @@ def critical_block_tabu(
         "aspirations": aspirations,
         "empty_neighbourhoods": empty_neighbourhoods,
         "tenure": tenure,
+        "stop_reason": "budget" if expired() else "iteration_cap",
     }
     return best_sequences, int(best_makespan), stats
 
