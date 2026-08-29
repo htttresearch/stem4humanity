@@ -56,6 +56,57 @@ from algofinder.trace.serialize import canonical_dumps
 SCHEMA_ID = "algofinder.agents.harness-calibration-run"
 SCHEMA_VERSION = "1"
 
+#: The prose pre-registration this module implements.  Repo-relative; its
+#: sha256 is recorded per run so the plan a run claims to follow can be checked
+#: against the plan that actually existed when it ran.
+PREREG_DOCUMENT = "algofinder/docs/prereg-p0.5-harness-calibration.md"
+
+#: Falsifiers, fixed before the first arm runs.  A result matching one of these
+#: is reported as that verdict; it is not re-cut by step, operator, or seed
+#: subset looking for a surviving effect.
+PREREGISTERED_FALSIFIERS: tuple[dict[str, str], ...] = (
+    {
+        "id": "F1",
+        "condition": "pooled_screened does not beat single on O1 with the paired CI excluding zero",
+        "verdict": "pooling plus screening is not an efficiency multiplier at this budget on this lane",
+    },
+    {
+        "id": "F2",
+        "condition": "pooled_screened beats single on O2 but not on O1",
+        "verdict": "the screen removes junk the authority would have discarded anyway; it is bookkeeping, not a multiplier",
+    },
+    {
+        "id": "F3",
+        "condition": "pooled_screened is indistinguishable from pooled_unscreened",
+        "verdict": "the gain is oversampling, not screening; must not be reported as a screening result",
+    },
+    {
+        "id": "F4",
+        "condition": "the static screen rejects less than 10 percent of drawn proposals on the model backend",
+        "verdict": "no mechanism to detect; Stage 1 does not run",
+    },
+)
+
+#: Conditions that void a run outright.  Voided runs are re-run, never adjusted
+#: after the fact.
+VOID_CONDITIONS: tuple[dict[str, str], ...] = (
+    {
+        "id": "V1",
+        "condition": "arms differ in spent authority evaluations by more than one",
+        "action": "void and re-run; never reconcile by dropping evaluations",
+    },
+    {
+        "id": "V2",
+        "condition": "more than 10 percent of evaluations return ok_rate == 0",
+        "action": "void and re-run at a larger per-cell budget; a spent, signal-free evaluation weakens the comparison silently instead of surfacing as an error",
+    },
+    {
+        "id": "V3",
+        "condition": "any challenge-zone submission is reserved",
+        "action": "void; this experiment measures the harness and must not spend the sealed holdout",
+    },
+)
+
 #: Outcomes are fixed here, in this order, before any arm runs.  The analysis
 #: module reports all of them regardless of sign; nothing may be added after a
 #: run without a new ``prereg_digest``.
@@ -146,6 +197,7 @@ def preregistration(
     backend: str,
     model: str,
     manifest_digest: str,
+    document_sha256: str,
 ) -> dict[str, Any]:
     """The analysis plan, fixed before the first arm runs."""
     return {
@@ -166,13 +218,36 @@ def preregistration(
         "backend": backend,
         "model": model,
         "manifest_digest": manifest_digest,
+        "document": PREREG_DOCUMENT,
+        "document_sha256": document_sha256,
         "outcomes": [dict(item) for item in PREREGISTERED_OUTCOMES],
+        "falsifiers": [dict(item) for item in PREREGISTERED_FALSIFIERS],
+        "void_conditions": [dict(item) for item in VOID_CONDITIONS],
+        "stage0_gate": (
+            "the screen rejection rate is measured on the model backend and gates Stage 1 at "
+            "10 percent; the non-LLM evolution backend emits only type-valid, self-deduplicated "
+            "edits, so its rejection rate is reported for contrast and never used as the gate"
+        ),
         "replicate_exclusion_rule": (
             "no replicate is dropped except for a recorded infrastructure error, "
             "which is counted and shown"
         ),
         "arm_selection_rule": "all arms reported regardless of sign; no post-hoc selection",
     }
+
+
+def _prereg_document_sha256(repo_root: Path) -> str:
+    """Digest the prose pre-registration, or say plainly that it was absent.
+
+    A missing document is recorded rather than raised: the machine-readable plan
+    above is self-contained, and a run that cannot find the prose copy should
+    still produce a record that says so.
+    """
+    document = repo_root / PREREG_DOCUMENT
+    try:
+        return sha256(document.read_bytes()).hexdigest()
+    except OSError:
+        return "absent"
 
 
 def prereg_digest(prereg: dict[str, Any]) -> str:
@@ -227,6 +302,7 @@ def run_calibration(
         backend=backend,
         model=model_name,
         manifest_digest=manifest_digest,
+        document_sha256=_prereg_document_sha256(repo_root),
     )
     digest = prereg_digest(prereg)
 
