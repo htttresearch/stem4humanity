@@ -1215,13 +1215,15 @@ def _template_behavior_identity(descriptors: dict[str, Any]) -> str | None:
     return None
 
 
-def campaign_objective(tools: AgentTools) -> tuple[str, bool]:
-    """Return the campaign's primary metric name and whether lower is better.
+def objective_from_mapping(objective: dict[str, Any] | None) -> tuple[str, bool]:
+    """Read a campaign objective mapping into (primary metric, minimize?).
 
-    The direction is read from the campaign snapshot rather than inferred by a
-    policy, so every consumer ranks authority-recorded evidence the same way.
+    Split out of :func:`campaign_objective` so an offline reader -- a report, an
+    experiment driver -- ranks authority evidence by exactly the rule the live
+    cascade in :meth:`ScreenedResearchAgent._select_by_authority` uses, instead
+    of a second copy of it that can drift.
     """
-    objective = tools.campaign_snapshot()["campaign"].get("objective", {})
+    objective = objective if isinstance(objective, dict) else {}
     primary = str(objective.get("primary", "mean_gap_percent"))
     direction = str(objective.get("direction", "")).lower()
     if direction in {"min", "minimize", "lower"}:
@@ -1230,6 +1232,15 @@ def campaign_objective(tools: AgentTools) -> tuple[str, bool]:
         return primary, False
     minimize_tokens = ("gap", "regret", "loss", "time", "seconds", "rss", "memory", "cost")
     return primary, any(token in primary.lower() for token in minimize_tokens)
+
+
+def campaign_objective(tools: AgentTools) -> tuple[str, bool]:
+    """Return the campaign's primary metric name and whether lower is better.
+
+    The direction is read from the campaign snapshot rather than inferred by a
+    policy, so every consumer ranks authority-recorded evidence the same way.
+    """
+    return objective_from_mapping(tools.campaign_snapshot()["campaign"].get("objective", {}))
 
 
 def primary_metric_value(evaluation: dict[str, Any] | None, primary: str) -> float | None:
@@ -1297,6 +1308,7 @@ __all__ = [
     "AuthorityEvaluator",
     "CandidateEvaluator",
     "campaign_objective",
+    "objective_from_mapping",
     "CandidateProposal",
     "DEFAULT_METHOD_PROMPT",
     "DEFAULT_METHOD_PROMPT_DIGEST",

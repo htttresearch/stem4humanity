@@ -41,6 +41,21 @@ class EvolutionaryGenomeModel:
         self._rng = random.Random(self.seed)
         self._turn = 0
 
+    @property
+    def proposal_draws(self) -> int:
+        """Proposals emitted so far -- the proposal-side cost of this backend.
+
+        A pooled arm buys coverage by drawing more per evaluation.  That is the
+        hypothesis, so it has to be counted and reported as a cost rather than
+        inferred from a token bill this backend does not have.
+        """
+        return self._turn
+
+    @property
+    def backend_calls(self) -> int:
+        """One RNG draw is one backend call; there is no batching to amortize."""
+        return self._turn
+
     def propose(self, context: ResearchContext, directive: SearchDirective) -> CandidateProposal:
         self._turn += 1
         dialect = self.dialect

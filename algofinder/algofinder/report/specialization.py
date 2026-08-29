@@ -27,6 +27,113 @@ DEFAULT_BOOTSTRAP = 10_000
 DEFAULT_CONFIDENCE = 0.95
 
 
+def bootstrap_mean_ci(
+    per_pair: "np.ndarray | Sequence[float]",
+    *,
+    bootstrap: int = DEFAULT_BOOTSTRAP,
+    confidence: float = DEFAULT_CONFIDENCE,
+    seed: int = 20260828,
+) -> tuple[float, float]:
+    """Percentile CI for the mean of an already-paired per-unit statistic.
+
+    Extracted from :func:`paired_delta` so that every paired comparison in this
+    repository resamples the same way, with the same default seed, rather than
+    growing a second bootstrap next to the first one.  The resampling unit is
+    whatever the caller paired on -- an instance for ``paired_delta``, an
+    ``(replicate seed, evaluation index)`` pair for the harness calibration.
+    """
+    values = np.asarray(per_pair, dtype=float)
+    if values.size == 0:
+        raise ValueError("no pairs to resample")
+    rng = np.random.default_rng(seed)
+    draws = rng.integers(0, values.size, size=(bootstrap, values.size))
+    means = values[draws].mean(axis=1)
+    tail = (1.0 - confidence) / 2.0
+    low, high = np.quantile(means, [tail, 1.0 - tail])
+    return float(low), float(high)
+
+
+@dataclass(frozen=True)
+class PairedDifference:
+    """Paired difference between two arms in the primary metric's own units.
+
+    ``paired_delta`` expresses an improvement as a percentage of the baseline,
+    which is undefined when the baseline can legitimately be zero or negative.
+    The calibration's primary metric is itself a percentage gap that a good
+    candidate drives to zero and through it, so the paired statistic there has
+    to be a difference in percentage points, not a ratio.
+    """
+
+    label: str
+    pairs: int
+    mean: float
+    median: float
+    ci_low: float
+    ci_high: float
+    win_rate: float
+    mean_reference: float
+    mean_arm: float
+
+    @property
+    def significant(self) -> bool:
+        """True when the paired bootstrap interval excludes zero."""
+        return self.ci_low > 0.0 or self.ci_high < 0.0
+
+    def to_mapping(self) -> dict[str, Any]:
+        return {
+            "label": self.label,
+            "pairs": self.pairs,
+            "mean": self.mean,
+            "median": self.median,
+            "ci_low": self.ci_low,
+            "ci_high": self.ci_high,
+            "win_rate": self.win_rate,
+            "mean_reference": self.mean_reference,
+            "mean_arm": self.mean_arm,
+            "significant": self.significant,
+        }
+
+
+def paired_difference(
+    label: str,
+    reference: Sequence[float],
+    arm: Sequence[float],
+    *,
+    minimize: bool = True,
+    bootstrap: int = DEFAULT_BOOTSTRAP,
+    confidence: float = DEFAULT_CONFIDENCE,
+    seed: int = 20260828,
+) -> PairedDifference:
+    """Paired improvement of ``arm`` over ``reference``, in metric units.
+
+    Positive always means ``arm`` is better, whichever way the metric points,
+    so a reader never has to remember the objective's direction to read a sign.
+    """
+    reference_values = np.asarray(reference, dtype=float)
+    arm_values = np.asarray(arm, dtype=float)
+    if reference_values.shape != arm_values.shape:
+        raise ValueError("a paired comparison needs one value per pair in both arms")
+    if reference_values.size == 0:
+        raise ValueError("no pairs to compare")
+    improvement = (
+        reference_values - arm_values if minimize else arm_values - reference_values
+    )
+    low, high = bootstrap_mean_ci(
+        improvement, bootstrap=bootstrap, confidence=confidence, seed=seed
+    )
+    return PairedDifference(
+        label=label,
+        pairs=int(improvement.size),
+        mean=float(improvement.mean()),
+        median=float(np.median(improvement)),
+        ci_low=low,
+        ci_high=high,
+        win_rate=float((improvement > 0.0).mean()),
+        mean_reference=float(reference_values.mean()),
+        mean_arm=float(arm_values.mean()),
+    )
+
+
 @dataclass(frozen=True)
 class PairedDelta:
     """Paired improvement of one solver over the baseline, in percent."""
@@ -97,11 +204,9 @@ def paired_delta(
         )
     per_instance = 100.0 * (baseline - candidate) / baseline
 
-    rng = np.random.default_rng(seed)
-    draws = rng.integers(0, per_instance.size, size=(bootstrap, per_instance.size))
-    means = per_instance[draws].mean(axis=1)
-    tail = (1.0 - confidence) / 2.0
-    low, high = np.quantile(means, [tail, 1.0 - tail])
+    low, high = bootstrap_mean_ci(
+        per_instance, bootstrap=bootstrap, confidence=confidence, seed=seed
+    )
 
     return PairedDelta(
         label=label,
@@ -331,9 +436,12 @@ __all__ = [
     "DEFAULT_CONFIDENCE",
     "MINIMUM_CREDIBLE_HEADROOM",
     "PairedDelta",
+    "PairedDifference",
     "SpecializationRecovery",
+    "bootstrap_mean_ci",
     "from_run_records",
     "paired_delta",
+    "paired_difference",
     "render_markdown",
     "specialization_recovery",
 ]

@@ -112,6 +112,10 @@ def run_pilot(
     evidence_partition_id: str | None = None,
     pool_size: int = 1,
     max_evaluated_per_step: int = 1,
+    screen_enabled: bool = True,
+    base_commit: str | None = None,
+    allow_dirty_worktree: bool = False,
+    evaluation_memory_bytes: int | None = None,
 ) -> dict[str, object]:
     campaign_started = perf_counter()
     repo_root = repo_root.resolve()
@@ -133,6 +137,11 @@ def run_pilot(
     screened = pool_size > 1 or max_evaluated_per_step > 1
     if screened and representation == "full-code":
         raise ValueError("screened pooling requires a typed representation")
+    if not screen_enabled and not screened:
+        # The screen only exists on the pooled path, so silently accepting
+        # ``screen_enabled=False`` at pool_size 1 would hand back a control arm
+        # that is not the arm the caller asked for.
+        raise ValueError("screen_enabled=False requires a pool (pool_size > 1)")
     campaigns_root.mkdir(parents=True, exist_ok=True)
     try:
         candidate_template = REPRESENTATIONS[representation]
@@ -150,10 +159,22 @@ def run_pilot(
         sha256(holdout_manifest_path.read_bytes()).hexdigest()
         if holdout_manifest_path is not None else None
     )
-    base_commit = _git_head(repo_root)
-    if base_commit != "753d48d93fbbd773f75cefb602b4a046dc715585":
-        raise RuntimeError(f"pilot requires commit 753d48d, found {base_commit}")
-    source_provenance = _experiment_source_provenance(repo_root)
+    base_commit = _resolve_base_commit(repo_root, base_commit)
+    worktree_dirty = _worktree_dirty_paths(repo_root)
+    if worktree_dirty and not allow_dirty_worktree:
+        raise RuntimeError(
+            "pilot refuses to run against a dirty working tree: the campaign record pins "
+            f"{base_commit[:7]} but these paths differ from it -- {worktree_dirty[:12]}"
+            f"{' ...' if len(worktree_dirty) > 12 else ''}. Commit them, or pass "
+            "allow_dirty_worktree=True to record the divergence explicitly."
+        )
+    source_provenance = {
+        **_experiment_source_provenance(repo_root),
+        "base_commit": base_commit,
+        "worktree_clean": not worktree_dirty,
+        "worktree_dirty_paths": worktree_dirty,
+        "dirty_worktree_allowed": bool(allow_dirty_worktree),
+    }
     model_identity = (
         {"backend": "evolution", "implementation": "typed-hir-evolution-v2"}
         if backend == "evolution"
@@ -299,6 +320,7 @@ def run_pilot(
         authority_package_root=repo_root / "algofinder",
         baseline_solver_ids=("distance-ranked-2opt",),
         cell_timeout_seconds=per_cell_budget_seconds,
+        memory_bytes=evaluation_memory_bytes,
     )
     evaluator = AuthorityEvaluator(
         authority=authority,
@@ -367,6 +389,7 @@ def run_pilot(
             config=ScreeningConfig(
                 pool_size=pool_size,
                 max_evaluated=min(max_evaluated_per_step, pool_size),
+                screen_enabled=screen_enabled,
             ),
             evaluator=evaluator,
             tools=tools,
@@ -414,7 +437,12 @@ def run_pilot(
         measured = getattr(step, "evaluated_candidate_ids", ())
         if measured:
             row["evaluated_candidate_ids"] = list(measured)
-            row["screen_report"] = getattr(step, "screen_report", {})
+        # A pool where nothing survived the screen is the most informative row
+        # for a screen-yield analysis, and it has no evaluated candidate, so the
+        # report must not be conditioned on one.
+        screen_report = getattr(step, "screen_report", None)
+        if screen_report is not None:
+            row["screen_report"] = screen_report
         steps.append(row)
         print(json.dumps(row, ensure_ascii=False, allow_nan=False), flush=True)
         # A screened step can measure several siblings, so budget accounting
@@ -436,6 +464,7 @@ def run_pilot(
             "model_seed": model_seed,
             "pool_size": pool_size,
             "max_evaluated_per_step": max_evaluated_per_step,
+            "screen_enabled": screen_enabled,
         },
         produced_candidate_ids=tuple(
             # A screened step freezes several siblings, so the run must claim
@@ -540,9 +569,14 @@ def run_pilot(
         "agent_run_id": agent_run.agent_run_id,
         "provenance": source_provenance,
         "campaign_state": campaign.state,
+        "pool_size": pool_size,
+        "max_evaluated_per_step": max_evaluated_per_step,
+        "screen_enabled": screen_enabled,
         "target_candidates": target_candidates,
         "max_proposal_rounds": max_attempts,
         "evaluated_candidates": evaluated,
+        "proposal_draws": int(getattr(model, "proposal_draws", 0)),
+        "backend_calls": int(getattr(model, "backend_calls", 0)),
         "model_usage": getattr(model, "usage", []),
         "budget": campaign.budget_status().to_mapping(),
         "steps": steps,
@@ -672,6 +706,49 @@ def _git_head(repo_root: Path) -> str:
         text=True, capture_output=True, check=True,
     )
     return result.stdout.strip()
+
+
+def _resolve_base_commit(repo_root: Path, requested: str | None) -> str:
+    """Pin the exact commit every candidate worktree will be built from.
+
+    The base commit used to be a hard-coded constant.  That pinned provenance,
+    but it pinned it to one repository's history, so the pilot could not run
+    anywhere else -- including in this repository, whose history no longer
+    contains that commit.  The guarantee it was protecting is not "this one
+    commit"; it is that the campaign record names a *reachable, unambiguous*
+    commit and that the tree the control plane actually executed matches it.
+    Both halves are enforced here and recorded in the campaign, so the run is
+    still reconstructable, while the identity of the commit is now an input.
+    """
+    revision = requested or "HEAD"
+    resolved = subprocess.run(
+        ("git", "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"),
+        cwd=repo_root, text=True, capture_output=True,
+    )
+    if resolved.returncode != 0 or not resolved.stdout.strip():
+        raise RuntimeError(
+            f"pilot base commit {revision!r} is not a commit reachable from {repo_root}"
+        )
+    commit = resolved.stdout.strip()
+    # ``WorkspaceService.create`` runs ``git worktree add --detach <commit>``, so
+    # an object that resolves but is not present fails much later, after the
+    # campaign record has already claimed it.
+    present = subprocess.run(
+        ("git", "cat-file", "-e", f"{commit}^{{commit}}"),
+        cwd=repo_root, text=True, capture_output=True,
+    )
+    if present.returncode != 0:
+        raise RuntimeError(f"pilot base commit {commit} is not present in {repo_root}")
+    return commit
+
+
+def _worktree_dirty_paths(repo_root: Path) -> list[str]:
+    """Paths that differ from the index/HEAD, ignoring gitignored output."""
+    status = subprocess.run(
+        ("git", "status", "--porcelain=v1"),
+        cwd=repo_root, text=True, capture_output=True, check=True,
+    ).stdout.splitlines()
+    return [line[3:] for line in status if len(line) > 3]
 
 
 def _experiment_source_provenance(repo_root: Path) -> dict[str, object]:
@@ -820,6 +897,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--evidence-partition-id")
     parser.add_argument("--pool-size", type=int, default=1)
     parser.add_argument("--max-evaluated-per-step", type=int, default=1)
+    parser.add_argument("--no-screen", action="store_true")
+    parser.add_argument("--evaluation-memory-bytes", type=int, default=None)
+    parser.add_argument("--base-commit", default=None)
+    parser.add_argument("--allow-dirty-worktree", action="store_true")
     return parser
 
 
@@ -848,6 +929,10 @@ def main(argv: list[str] | None = None) -> None:
         evidence_partition_id=args.evidence_partition_id,
         pool_size=args.pool_size,
         max_evaluated_per_step=args.max_evaluated_per_step,
+        screen_enabled=not args.no_screen,
+        base_commit=args.base_commit,
+        allow_dirty_worktree=args.allow_dirty_worktree,
+        evaluation_memory_bytes=args.evaluation_memory_bytes,
     )
 
 

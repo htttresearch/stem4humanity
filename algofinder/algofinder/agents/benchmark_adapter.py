@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import site
 import sys
 from typing import Any, Literal
 
@@ -38,12 +40,16 @@ class PublicBenchmarkAdapter:
         baseline_solver_ids: tuple[str, ...] = (),
         cell_timeout_seconds: float | None = None,
         problem_scope: tuple[str, ...] = (),
+        memory_bytes: int | None = None,
     ) -> None:
         self.authority_package_root = Path(authority_package_root).resolve()
         self.runner = runner or SandboxRunner()
         self.allow_trusted_local = allow_trusted_local
         self.baseline_solver_ids = baseline_solver_ids
         self.cell_timeout_seconds = cell_timeout_seconds
+        # Per-cell RSS cap handed to the harness; ``None`` keeps the historical
+        # unbounded behavior.
+        self.memory_bytes = memory_bytes
         # The problem is resolved from the campaign spec, never assumed. An
         # empty scope means the campaign declared none and stays permissive.
         self.problem_scope = tuple(problem_scope)
@@ -102,17 +108,31 @@ class PublicBenchmarkAdapter:
         if self.runner.isolated_available:
             # The worker is self-contained standard-library code.  Supplying
             # it through ``-c`` lets Bubblewrap expose only the candidate
-            # worktree, the explicit public manifest, and this virtualenv.
+            # worktree, the explicit public manifest, and this interpreter.
             runtime = Path(sys.executable).absolute().parent.parent
             base_runtime = Path(sys.base_prefix).resolve()
-            site_packages = f"/runtime/0/lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages"
+            # Slots 0 and 1 are the interpreter's prefixes and must stay put:
+            # the command below runs ``/runtime/1/bin/python3``.  Third-party
+            # dependencies, however, do not always live under either prefix --
+            # a ``pip install --user`` puts them in the user site directory --
+            # and a sandbox that mounts only the prefixes then raises
+            # ``ModuleNotFoundError: numpy`` inside the worker, which the
+            # authority records as a *candidate* build failure.  Every real
+            # import root is therefore mounted and named on PYTHONPATH.
+            extra_site_dirs = _extra_site_dirs()
+            python_path = os.pathsep.join(
+                [
+                    f"/runtime/0/lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages",
+                    *(f"/runtime/{2 + index}" for index in range(len(extra_site_dirs))),
+                ]
+            )
             command = [
-                "/usr/bin/env", f"PYTHONPATH={site_packages}",
+                "/usr/bin/env", f"PYTHONPATH={python_path}",
                 "/runtime/1/bin/python3", "-c", worker.read_text(encoding="utf-8"),
                 "--package-root", "/workspace/algofinder", "--manifest", "/inputs/0",
                 "--timeout-seconds", str(cell_timeout), "--seed", str(experiment.seeds[0]),
             ]
-            runtime_paths = (runtime, base_runtime)
+            runtime_paths = (runtime, base_runtime, *extra_site_dirs)
         else:
             command = [
                 sys.executable, str(worker), "--package-root", str(package_root),
@@ -121,6 +141,8 @@ class PublicBenchmarkAdapter:
             ]
         if experiment.budget_seconds is not None:
             command.extend(("--budget-seconds", str(experiment.budget_seconds)))
+        if self.memory_bytes is not None:
+            command.extend(("--memory-bytes", str(int(self.memory_bytes))))
         for split in splits:
             command.extend(("--split", split))
         for entrypoint in candidate.solver_entrypoints:
@@ -175,6 +197,25 @@ class PublicBenchmarkAdapter:
         )
         solvers = len(tuple(dict.fromkeys((*candidate.solver_entrypoints, *self.baseline_solver_ids))))
         return float(per_cell_budget_seconds) * instances * solvers
+
+
+def _extra_site_dirs() -> tuple[Path, ...]:
+    """Existing import roots that the interpreter prefix mounts do not cover."""
+    candidates: list[str] = []
+    try:
+        candidates.extend(site.getsitepackages())
+    except AttributeError:  # pragma: no cover - some embedded interpreters
+        pass
+    try:
+        candidates.append(site.getusersitepackages())
+    except AttributeError:  # pragma: no cover
+        pass
+    resolved: list[Path] = []
+    for entry in candidates:
+        path = Path(entry).resolve()
+        if path.is_dir() and path not in resolved:
+            resolved.append(path)
+    return tuple(resolved)
 
 
 __all__ = ["BenchmarkAdapterError", "PublicBenchmarkAdapter"]

@@ -43,6 +43,7 @@ def run_public_suite(
     *, package_root: Path, manifest: Path, entrypoints: list[str],
     budget_seconds: float | None, timeout_seconds: float, seed: int,
     splits: tuple[str, ...], baseline_solver_ids: tuple[str, ...] = (),
+    memory_bytes: int | None = None,
 ) -> dict[str, Any]:
     sys.path.insert(0, str(package_root))
     from algofinder.harness.benchmark import run_benchmark
@@ -62,6 +63,7 @@ def run_public_suite(
         solver_include=requested_solver_ids,
         splits=splits,
         seed=seed,
+        memory_bytes=memory_bytes,
     )
     mappings = [run.to_mapping() for run in runs]
     candidate_runs = [run for run in mappings if run["solver"] in solver_ids]
@@ -163,6 +165,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--budget-seconds", type=float)
     parser.add_argument("--timeout-seconds", type=float, required=True)
     parser.add_argument("--seed", type=int, default=0)
+    # A candidate solver is model-written code on a shared machine.  The harness
+    # already knows how to record an over-cap run as ``memory_limit``; without
+    # this flag the authority had no way to ask it to.
+    parser.add_argument("--memory-bytes", type=int, default=None)
     return parser
 
 
@@ -175,6 +181,7 @@ def main(argv: list[str] | None = None) -> None:
             timeout_seconds=args.timeout_seconds, seed=args.seed,
             splits=tuple(args.split) or ("test",),
             baseline_solver_ids=tuple(args.baseline_solver),
+            memory_bytes=args.memory_bytes,
         )
     except Exception as exc:
         result = {"gate": "blocked", "reason": "build", "metric_vector": {}, "error": f"{type(exc).__name__}: {exc}"}

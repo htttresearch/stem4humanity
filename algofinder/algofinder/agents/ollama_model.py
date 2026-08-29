@@ -275,12 +275,24 @@ class OllamaResearchModel:
         self.campaign = campaign
         self.usage: list[dict[str, int]] = []
         self._request_count = 0
+        self._proposal_count = 0
         # The recorder consumes the most recent exchange after a proposal call.
         # It is not written by this adapter itself, keeping retention policy in
         # the campaign-owned learning recorder.
         self.last_exchange: dict[str, Any] | None = None
 
+    @property
+    def backend_calls(self) -> int:
+        """HTTP generations issued, including structured-output retries."""
+        return self._request_count
+
+    @property
+    def proposal_draws(self) -> int:
+        """Proposals returned to the agent, which a pooled call amortizes."""
+        return self._proposal_count
+
     def propose(self, context: ResearchContext, directive: SearchDirective) -> CandidateProposal:
+        self._proposal_count += 1
         mapping = context.to_mapping()
         lane = _lane(context.candidate_template)
         if isinstance(lane, FormulaTemplateBackend):
@@ -631,19 +643,24 @@ class OllamaResearchModel:
         mapping = context.to_mapping()
         lane = _lane(context.candidate_template)
         if isinstance(lane, FormulaTemplateBackend):
-            return tuple(
+            pool = tuple(
                 _formula_proposal(item, lane)
                 for item in self._formula_pool(
                     mapping, directive, limit=count,
                     template_id=str(context.candidate_template), backend=lane,
                 )
             )
-        if isinstance(lane, GenomeTemplateBackend):
-            return tuple(
+        elif isinstance(lane, GenomeTemplateBackend):
+            pool = tuple(
                 _genome_proposal(item, lane.dialect)
                 for item in self._genome_pool(mapping, directive, limit=count, dialect=lane.dialect)
             )
-        return (self.propose(context, directive),)
+        else:
+            # ``propose`` counts its own draw, so returning here twice would
+            # double-count the unconstrained lane's proposal-side cost.
+            return (self.propose(context, directive),)
+        self._proposal_count += len(pool)
+        return pool
 
     def analyze(
         self,

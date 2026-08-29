@@ -302,6 +302,17 @@ class ScreeningConfig:
     max_generation_rounds: int = 2
     max_evaluated: int = 2
     require_novelty: bool = True
+    screen_enabled: bool = True
+    """Turn the static screen off while keeping the pool and the cascade.
+
+    This exists for one reason: a pooled arm that beats a single-proposal arm
+    has two candidate explanations -- it drew more samples, or it screened
+    them -- and a two-arm experiment cannot tell them apart.  With
+    ``screen_enabled=False`` the agent draws at the same width and selects with
+    the same seeded permutation, but admits every draw, which isolates
+    screening from pooling.  It is never a performance setting.
+    """
+
     policy_version: str = SCREENING_POLICY_VERSION
 
     def __post_init__(self) -> None:
@@ -357,7 +368,13 @@ class ScreenedResearchAgent(AIDETreeResearchAgent):
                 candidate_template=self.candidate_template,
             )
             pool = self._screen_pool(context, directive)
-            report = {**pool.report(), "generation_round": round_index + 1}
+            report = {
+                **pool.report(),
+                "generation_round": round_index + 1,
+                "screen_enabled": self.config.screen_enabled,
+                "pool_size": self.config.pool_size,
+                "max_evaluated": self.config.max_evaluated,
+            }
             if pool.admitted:
                 admitted = self._cascade(pool.admitted, directive, round_index)
                 break
@@ -452,6 +469,20 @@ class ScreenedResearchAgent(AIDETreeResearchAgent):
             # the campaign loop, which has no handler, and the remaining
             # evaluator budget is lost to one bad sample.
             drawn = ()
+        if not self.config.screen_enabled:
+            # The unscreened-pool control: same sampling width, same seeded
+            # cascade, no filter at all.  Nothing is deduplicated either, since
+            # in-pool novelty is part of the screen being isolated.
+            return ScreenedPool(
+                tuple(drawn),
+                tuple(
+                    (
+                        proposal,
+                        ScreenVerdict(True, "admitted", "static screen disabled for this arm"),
+                    )
+                    for proposal in drawn
+                ),
+            )
         # Seeding from the archive is what turns novelty into a free filter:
         # a repetitive small model cannot spend the cascade re-measuring an
         # elite that the authority already scored.
