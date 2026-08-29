@@ -238,3 +238,94 @@ Protocol is otherwise unchanged from §6: `validation` zone, 64 instances, one
 replicate, 2.0 s matched budget, arms interleaved, the canonical paired
 bootstrap, and the same `vrp-spec-fleet-cost` at the same configuration. No
 tuning is authorized for this row.
+
+---
+
+## 8. Results
+
+Measured on `validation`, 64 instances per row, one replicate, 2.0 s matched
+budget, arms interleaved. 512 solver runs for c01–c04 plus 128 for c05, all
+`ok`, no timeouts, no infeasible routings, and no negative certified gap.
+
+| row | fixed cost | n | headroom % | 95% CI | wins | gate |
+| --- | --- | --- | --- | --- | --- | --- |
+| `c01-fleet-cost-control` | 0 | 64 | −0.784 | −0.991 .. −0.589 | 16% | no — **worse** |
+| `c02-fleet-cost-low` | 2,000 | 64 | +0.205 | −0.023 .. +0.450 | 39% | no — underpowered |
+| `c03-fleet-cost-medium` | 6,000 | 64 | +0.963 | +0.640 .. +1.305 | 72% | **yes** |
+| `c04-fleet-cost-high` | 10,000 | 64 | +2.232 | +1.765 .. +2.676 | 86% | **yes** |
+| `c05-fleet-cost-loose-packing` | 10,000 | 64 | +0.833 | +0.286 .. +1.481 | 34% | **yes** |
+
+The negative control behaved: at zero fixed cost the specialist is significantly
+*worse*, which is what a specialist that spends budget on a move with no payoff
+should be. The mechanism §6 requires is present and monotone in the fixed cost —
+mean routes, specialist minus general:
+
+| | c01 | c02 | c03 | c04 | c05 |
+| --- | --- | --- | --- | --- | --- |
+| route delta | +0.094 | −0.281 | −0.344 | −0.656 | −0.141 |
+
+and the specialist wins while running ~3 ILS iterations against the baseline's
+~40, so the gain is move quality rather than more search.
+
+## 9. Verdict: reading (B). This is a general operator, not distributional headroom.
+
+**c05 clears the gate at +0.833% with its interval above zero.** §7 fixed the
+consequence before the row was generated, and it applies without amendment:
+
+> If c05 clears the +0.25% gate with its interval above zero, reading (B) is
+> supported: the study is then reporting a general solver improvement, the
+> c03/c04 passes must be reported as such, and they must not be described as
+> distributional headroom or fed to `specialization_recovery`.
+
+So the honest statement of what was found is:
+
+**A capacity-feasible ejection chain is a real improvement to `vrp-ils` wherever
+a vehicle-day cost is high. Tight packing amplifies it about 2.7-fold — +2.232%
+at 93% fill against +0.833% with the barrier removed — but does not create it.**
+
+The amplification is genuine and the mechanism is consistent: with slack routes
+the chain fires far less often (−0.141 mean eliminations against −0.656), but
+each elimination is worth a larger share of a smaller fleet's objective, so the
+row still clears the gate. Capacity tightness changes the *rate* at which the
+missing move pays, not whether the baseline is missing it.
+
+**`specialization_recovery` must not be computed from c03 or c04.** Its
+denominator is defined as what a human specialist can win *on a declared
+distribution*; a move that wins on every distribution in the family is
+`thesis-distributional-specialization.md` §1's explicitly disclaimed target — a
+generally better algorithm — and reporting it as headroom would inflate the
+denominator with a solver defect. The project still has no usable denominator.
+
+### What this does establish
+
+1. **`vrp-ils` has a missing neighbourhood**, and the fix is known and already
+   implemented: put route-targeted ejection-chain elimination on the general
+   solver's own path, not only the specialist's. This is a straightforward
+   improvement to the baseline and should be made.
+2. **The objective-correctness work in `b8b1367` stands on its own.** Making
+   `or_opt`, `_try_reinsert` and `two_opt_star` score route creation and
+   destruction was a genuine scoring-defect fix. Verified F=0-neutral by
+   differential sweep: 20 instances across four historical distributions,
+   iteration-capped, bit-identical costs and route counts against the landed
+   solver, so no earlier result moves.
+3. **The apparatus discriminates.** A four-row roster that varied only the
+   objective produced two gate-clearing rows that looked like the project's
+   first usable denominator. One control row, holding the objective fixed and
+   removing the capacity barrier, reclassified them. That is the roster protocol
+   working as designed.
+
+### What would settle the distributional question
+
+Give the corrected `vrp-ils` the ejection chain, then re-measure c04 and c05
+against *that* baseline. If a specialist still beats it on the tight row and not
+on the loose one, the residual is distributional structure and the denominator
+is real. If neither survives, the fleet-cost axis is a solver-quality axis and
+this direction is exhausted. That comparison is the honest next experiment and
+is a few hours of work, most of it running rather than writing.
+
+### Not done
+
+`c02` remains underpowered (its interval still contains +0.25%). §6 prescribes
+extending it to 160 instances. It was not extended: under reading (B) the row
+would refine a number that cannot be used as headroom regardless of where it
+lands. It is left open rather than quietly dropped.
