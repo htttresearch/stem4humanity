@@ -151,7 +151,7 @@ def default_genome() -> TspGenome:
         edge_score=default_expression(),
         move_schedule={"kind": "two_opt", "max_iterations": 2_000, "or_opt_segment": 1, "three_opt_trials": 0},
         acceptance={"kind": "first", "initial": 0.0, "decay": 1.0},
-        diversification={"kind": "double_bridge", "restarts": 4, "ruin_fraction": 0.15},
+        diversification={"kind": "double_bridge", "restarts": 8, "ruin_fraction": 0.15},
         adaptation={"stagnation_limit": 24, "budget_share": 1.0},
     )
 

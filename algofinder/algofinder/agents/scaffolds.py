@@ -580,28 +580,38 @@ class TspHIRCandidateSolver(Solver):
             problem, tour, candidate_lists, limit=limit,
             mean_distance=mean_distance, rng=rng,
         )
-        best = tour
-        best_cost = problem.objective_value(best)
+        # Parity with ``distance-ranked-2opt`` (the lane's paired baseline):
+        # perturb the *current* tour, accept a kick laterally on ``<=`` so
+        # the chain can drift, and give every restart the full iteration
+        # limit.  Before this the scaffold kicked ``best`` with a quarter
+        # limit, so the default genome started 0.3-0.9% behind the very
+        # baseline it is measured against, and only compute inflation could
+        # close that gap.
+        current = tour
+        current_cost = problem.objective_value(current)
+        best, best_cost = current, current_cost
         stagnation = 0
         diversification = _GENOME["diversification"]
         for _ in range(diversification["restarts"]):
             if diversification["kind"] == "none":
                 break
             if diversification["kind"] == "double_bridge":
-                perturbed = self._double_bridge(best, rng)
+                perturbed = self._double_bridge(current, rng)
             elif diversification["kind"] == "ruin_recreate":
                 perturbed = self._ruin_recreate(
-                    problem, best, rng, float(diversification["ruin_fraction"])
+                    problem, current, rng, float(diversification["ruin_fraction"])
                 )
             else:
                 perturbed = self._restart_tour(problem, rng)
             candidate, extra_accepted, extra_evaluations = self._local_search(
-                problem, perturbed, candidate_lists, limit=max(20, limit // 4),
+                problem, perturbed, candidate_lists, limit=limit,
                 mean_distance=mean_distance, rng=rng,
             )
             accepted += extra_accepted
             evaluations += extra_evaluations
             cost = problem.objective_value(candidate)
+            if cost <= current_cost:
+                current, current_cost = candidate, cost
             if cost < best_cost:
                 best, best_cost, stagnation = candidate, cost, 0
             else:
