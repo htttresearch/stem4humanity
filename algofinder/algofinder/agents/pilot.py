@@ -358,7 +358,14 @@ def run_pilot(
                 model=model_name,
                 endpoint=endpoint,
                 seed=model_seed,
-                context_tokens=16_384 if representation == "full-code" else 4096,
+                # The pooled proposal request reserves ``context_tokens // 2``
+                # output tokens, and Ollama truncates the *prompt* to what is
+                # left.  A typed-HIR pool prompt with parent genomes and
+                # evaluator evidence is ~4.6k tokens, so at 4096 the model saw
+                # only its tail -- no instructions, no schema -- and most
+                # pooled draws died at the static screen (measured: 0 drawn on
+                # 4 of the first 5 steps).
+                context_tokens=16_384 if representation in {"full-code", "hir"} else 4096,
                 temperature=0.2,
                 proposal_tokens=6_000 if representation == "full-code" else (1_200 if representation == "hir" else 512),
                 analysis_tokens=450,

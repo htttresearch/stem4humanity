@@ -105,3 +105,19 @@ as an algorithmic gain, whatever its gap.
 - Same confirmed / partial / failure rules, same 1.5× wall rule as B2.
 - Selection between B2 and C champions is *not* performed; each is opened on
   its own holdout once.
+
+### Deviation D1 — 2026-08-30, Track C first launch void
+Campaign `tsp-hir-pilot-20260830-225553` (Track C, first launch) is **void**:
+step 1 drew 8 / admitted 5 / evaluated 2, then steps 2–5 drew **0** (8 steps,
+4 evaluated when it was stopped). The Ollama server log shows `truncating
+input prompt limit=2050 prompt=4624`: the pooled request asks for
+`context_tokens // 2 = 2048` output tokens and Ollama truncates the prompt to
+the remainder of the 4096-token window, so the model received the tail of its
+own prompt. This is a harness defect on the typed-HIR model path (historical
+formula-lane prompts were short enough to fit); fixed by giving the HIR lane
+the 16 384-token window the full-code lane already used. **Consequence for
+P0.5:** a screen-rejection rate measured on this path at 4096 tokens would be
+an artefact of truncation, not a property of the model. Track C is relaunched
+on the same fresh pair (seed offset 40 260 830): no holdout was opened and no
+selection was made, so the pair is still unseen by any decision. The evaluated
+candidates of the void run are not carried over.
