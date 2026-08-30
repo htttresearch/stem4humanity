@@ -329,3 +329,110 @@ is a few hours of work, most of it running rather than writing.
 extending it to 160 instances. It was not extended: under reading (B) the row
 would refine a number that cannot be used as headroom regardless of where it
 lands. It is left open rather than quietly dropped.
+
+---
+
+## 10. Verification of the improvement itself
+
+§9 reclassified the fleet-cost result: it is a general operator, not
+distributional headroom. That settles what it is *not*. This section asks the
+separate question of whether it is **real** — a genuine improvement to
+`vrp-ils`, or an artifact of how it was measured. Three tests, all on
+`validation`, all against the corrected baseline.
+
+Raw output and the throwaway scripts are archived outside the repository at
+`~/Labora/artifacts/fleet-chain-verification/`; per `AGENTS.md` the scripts are
+not committed.
+
+### 10.1 Attribution — is it the chain, or the other thing?
+
+`vrp-spec-fleet-cost` adds **two** things to the corrected baseline: a
+route-targeted ejection chain (`max_targets`) and an extra whole-route ruin half
+the time (`route_ruin_probability`). The headline +2.232% cannot tell them
+apart. A 2×2 on c04, n=64, 2.0 s, arms interleaved per instance:
+
+| arm | mean cost | routes | gain % | 95% CI | wins |
+| --- | --- | --- | --- | --- | --- |
+| general | 206926.5 | 18.812 | — | — | — |
+| ruin only (`max_targets=0`) | 206463.0 | 18.766 | +0.207 | −0.288 .. +0.712 | 45% |
+| **chain only** (`route_ruin_probability=0`) | 202404.7 | **18.188** | **+2.130** | **+1.675 .. +2.562** | 86% |
+| both (as measured) | 202438.1 | 18.188 | +2.115 | +1.656 .. +2.553 | 86% |
+
+**The chain carries the entire gain.** The extra ruin contributes nothing
+measurable and barely moves the route count. Chain-only is fractionally *better*
+than the full specialist, so `route_ruin_probability` is dead weight and can be
+dropped.
+
+Both knobs still consume their RNG draw when disabled, so the arms remain
+comparable rather than diverging through the random stream.
+
+### 10.2 Durability — does it survive more compute?
+
+The precedent in this repository is unkind: the synthetic-city headroom went
++0.325% → +0.010% → −0.059% as its budget grew 0.25 s → 4 s. c04, chain-only:
+
+| budget | n | gain % | 95% CI | wins | routes, general → chain |
+| --- | --- | --- | --- | --- | --- |
+| 2.0 s | 64 | +2.130 | +1.675 .. +2.562 | 86% | 18.81 → 18.19 |
+| 8.0 s | 48 | +1.374 | +0.882 .. +1.882 | 65% | 18.71 → 18.23 |
+
+It shrinks by about a third and stays five times clear of the gate. The
+mechanism explains the shrinkage: with four times the time the baseline improves
+on its own and wins more often, but it still **cannot shed the vehicles** —
+18.81 → 18.71 routes with all that extra budget, against the chain's 18.23. More
+search does not substitute for a move the solver does not have.
+
+The deployment-realistic 27 s budget remains untested.
+
+### 10.3 Generality — which maps does it pay on?
+
+Historical distributions, each given a fleet cost normalised to its own scale
+(6× mean per-route travel, above the ~4.8× crossover), n=32, 2.0 s.
+**These are robustness probes, not pre-registered rows**: F was derived
+per-instance rather than declared in advance, and n=32 is small. They are
+reported as indicative, and no number here should be quoted as a study result.
+
+| distribution | family | route Δ | gain % | 95% CI | wins |
+| --- | --- | --- | --- | --- | --- |
+| `d06-heavy-tail-demand` | uniform | −0.60 | +4.748 | +3.350 .. +6.128 | 72% |
+| `d02-short-routes` | uniform | −0.65 | +1.652 | +1.254 .. +2.052 | 88% |
+| `d04-suburbs` | clustered | −0.06 | +0.564 | −0.093 .. +1.481 | 19% |
+| `d09-barrier-one-bridge` | barrier | −0.03 | +0.225 | −0.088 .. +0.791 | 28% |
+
+**The improvement is conditional, and the route-count column says why.** The
+chain pays exactly when it manages to remove a vehicle, and on clustered and
+barrier maps it barely fires — 0.03 to 0.06 routes against 0.6 on uniform maps.
+That is mechanically sensible: closing a chain means reinserting a displaced
+customer somewhere affordable, and on a clustered map the only slack is in a
+*different* suburb, which costs more than the vehicle saves. The move exists;
+the geometry denies it.
+
+Note this is a *family* effect, not merely a tightness effect: c05 (uniform,
+loose) paid +0.833% while d04 (clustered, similarly loose) did not.
+
+`d04` and `d09` are **not detected**, not shown absent — d04's interval spans
+−0.09 to +1.48, so an effect of a full percent could hide inside it.
+
+### 10.4 Verdict
+
+The ejection chain is a **real, conditional improvement** to `vrp-ils`:
+
+- not noise — tight intervals at n=64, monotone in the fixed cost across c01–c04;
+- correctly attributed — the chain alone, the other component contributes nothing;
+- mechanism-verified — vehicles are shed only in the arms that should shed them;
+- durable — survives 4× compute with the interval still well clear of the gate;
+- correctly *negative* where it should be — −0.784% at zero fixed cost;
+- measured on held-out instances against a baseline whose scoring defect was
+  fixed first and proven neutral at F=0 by differential sweep.
+
+It remains **recovery of known art** — Nagata–Bräysy route minimization, which
+the ejection-chain implementation already cites — over a baseline that was below
+the field's standard on this axis. It is not a discovery, and the claim should
+never be stated as one.
+
+**What it is good for.** `vrp-ils` should simply be given the move. And until it
+is, c04 is a target with a verified payoff, an identified mechanism and a known
+correct answer — which is what a rediscovery benchmark needs and what this
+project has not previously had. d02 and d06 with a declared fleet cost look like
+two more, and d06's +4.748% is the largest effect the project has measured; both
+would need pre-registering properly before they count.
