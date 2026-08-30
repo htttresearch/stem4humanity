@@ -55,3 +55,53 @@ Exploration branch: `agent/real-algorithm-discovery-copy-5`
 - No GPU use in either track. Any later local-model campaign gets its own
   manifest pair and runs serially only after checking occupancy.
 - No tests are added. Verification is by the real candidate/evaluator pipeline.
+
+---
+
+## Amendment A1 — registered 2026-08-30, after Track A completed and while Track B was still searching (its holdout unopened)
+
+### What Track A showed (recorded in `public/results/copy5-formula-replay.md`)
+Formula vs `distance-ranked-2opt` on fresh `test_iid`: +0.202 %, CI −0.082 .. +0.517,
+n = 42; fresh validation −0.193 %. Historical +0.316 % did not replicate.
+
+### Why an amendment
+A read-only audit of the typed-HIR lane found that the scaffold's default
+genome does **not** reproduce the paired baseline: 4 restarts vs 8, restart
+2-opt limit `limit // 4` vs full, kicks from `best` rather than `current`.
+Measured on the 142 Track A instances: default genome −0.465 % vs baseline,
+83/142 exact ties, worst −10.07 %. The evolution search therefore starts
+behind its own baseline, and there is no compute-matching control — restarts
+may rise to 48 and `max_iterations` to 20 000 with only a 2.2 s hard cap as a
+brake. Commit `hir: make the default TSP genome reproduce distance-ranked-2opt
+exactly` fixes parity (142/142 ties after the change).
+
+### Track B is **not** altered
+It runs and is finalised exactly as registered, on the pre-fix scaffold; its
+result is reported as-is, with the champion's wall-time ratio to the baseline
+alongside its gap, so a compute-inflation "win" is visible as such.
+
+### Track B2 — evolution on the parity scaffold (new)
+Same as Track B in every respect except: source = the parity commit; seed
+offset **30 260 831** (a fresh pair — Track B's pair is not reused); model
+seed 6 831. Budget 64 authority-evaluated candidates, pool 8, ≤ 2 evaluated
+per step, 0.20 s per cell. Holdout `test_iid` deferred and opened once.
+**Additional pre-committed rule:** a champion whose mean solver wall time
+exceeds 1.5× the baseline's on the holdout is reported as "more compute", not
+as an algorithmic gain, whatever its gap.
+
+### Track C — model-backed search, the GPU's one job (new)
+- Backend `model`, `qwen3.5:9b` via a locally started Ollama (nobody else is
+  serving; a lease file `pool/leases/gpu.lease` is written first and removed
+  after). One model for the whole session; no swapping.
+- Representation `hir`, template `tsp-hir-v1`, parity scaffold. Pooled path:
+  pool 8, ≤ 2 evaluated per step, screen on — so the same run yields the
+  P0.5 Stage-0 quantity (screen rejection rate on real model output) as a
+  by-product; it is **not** a P0.5 run (manifest differs) and is not scored
+  as one.
+- Fresh pair, seed offset **40 260 830**, suite `copy5_model_hir_20260830`.
+  Search sees only its 28 `validation` instances; `test_iid` deferred.
+- Budget: 48 authority-evaluated candidates or 3 wall hours, whichever first.
+  Model seed 6 832, temperature 0.2 (pilot default).
+- Same confirmed / partial / failure rules, same 1.5× wall rule as B2.
+- Selection between B2 and C champions is *not* performed; each is opened on
+  its own holdout once.
