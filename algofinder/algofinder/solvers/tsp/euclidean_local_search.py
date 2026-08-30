@@ -47,15 +47,25 @@ def improve_with_candidate_two_opt(
     accepted_moves = 0
     move_evaluations = 0
     city_count = problem.city_count
+    # Hoisted out of the hot loop (same scan order, same ties, same rule):
+    # the distance matrix is a property lookup and the candidate lists do
+    # not change during a descent, so sorting them per inner loop was pure
+    # overhead.  Matters once budgets are wall-clock: a solver that spends
+    # its budget on lookups loses restarts to one that does not.
+    distances = problem.distances
+    sorted_lists = [sorted(cities) for cities in candidate_lists]
 
     while accepted_moves < max_iterations:
         positions = {city: position for position, city in enumerate(tour)}
         applied = False
         for first_edge in range(city_count):
             first_city = tour[first_edge]
-            for candidate_city in sorted(candidate_lists[first_city]):
+            for candidate_city in sorted_lists[first_city]:
                 second_edge = positions[candidate_city]
-                left, right = sorted((first_edge, second_edge))
+                if first_edge < second_edge:
+                    left, right = first_edge, second_edge
+                else:
+                    left, right = second_edge, first_edge
                 if right - left <= 1 or (left == 0 and right == city_count - 1):
                     continue
 
@@ -64,10 +74,10 @@ def improve_with_candidate_two_opt(
                 right_city = tour[right]
                 after_right = tour[(right + 1) % city_count]
                 delta = (
-                    problem.distances[left_city, right_city]
-                    + problem.distances[after_left, after_right]
-                    - problem.distances[left_city, after_left]
-                    - problem.distances[right_city, after_right]
+                    distances[left_city, right_city]
+                    + distances[after_left, after_right]
+                    - distances[left_city, after_left]
+                    - distances[right_city, after_right]
                 )
                 move_evaluations += 1
                 if delta < -1e-12:
@@ -120,8 +130,15 @@ def solve_with_candidate_lists(
     max_restarts: int,
     max_2opt_iterations: int,
     seed: int,
+    deadline: float | None = None,
 ) -> SolverResult:
-    """Construct, improve, and perturb a tour using supplied candidate edges."""
+    """Construct, improve, and perturb a tour using supplied candidate edges.
+
+    With ``deadline`` (a ``perf_counter`` instant) the double-bridge chain
+    runs until that instant instead of for ``max_restarts`` kicks, which is
+    what makes a "matched wall-clock budget" comparison actually matched.
+    Without it the behaviour is exactly the historical one.
+    """
     started = perf_counter()
     initial_tour = regret_insertion_tour(problem)
     initial_cost = problem.objective_value(initial_tour)
@@ -136,7 +153,14 @@ def solve_with_candidate_lists(
     total_accepted_moves = current.accepted_moves
     rng = np.random.default_rng(seed)
 
-    for _ in range(max_restarts):
+    restarts_done = 0
+    while True:
+        if deadline is None:
+            if restarts_done >= max_restarts:
+                break
+        elif perf_counter() >= deadline:
+            break
+        restarts_done += 1
         perturbed_tour = double_bridge_perturbation(current.tour, rng)
         candidate = improve_with_candidate_two_opt(
             problem,
@@ -161,7 +185,8 @@ def solve_with_candidate_lists(
             "candidate_edges": candidate_edge_count(candidate_lists),
             "move_evaluations": total_move_evaluations,
             "accepted_moves": total_accepted_moves,
-            "restarts": max_restarts,
+            "restarts": restarts_done,
+            "deadline_driven": deadline is not None,
         },
     )
 

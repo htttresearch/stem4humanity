@@ -363,26 +363,40 @@ class TspHIRCandidateSolver(Solver):
         tour = list(initial_tour)
         accepted = evaluations = 0
         n = problem.city_count
+        # Hoisted out of the hot loop: the genome is immutable for the life
+        # of the solver, the distance matrix is a property lookup, and the
+        # candidate lists never change during a descent.  Same scan order,
+        # same tie handling, same accept rule -- only fewer lookups.
+        kind = _GENOME["acceptance"]["kind"]
+        plain = kind in {"first", "best"}
+        distances = problem.distances
+        sorted_lists = [sorted(cities) for cities in candidate_lists]
         while accepted < max_iterations:
             positions = {city: position for position, city in enumerate(tour)}
             best: tuple[float, int, int] | None = None
             stop = False
             for first_edge, first_city in enumerate(tour):
-                for candidate_city in sorted(candidate_lists[first_city]):
+                for candidate_city in sorted_lists[first_city]:
                     second_edge = positions[candidate_city]
-                    left, right = sorted((first_edge, second_edge))
+                    if first_edge < second_edge:
+                        left, right = first_edge, second_edge
+                    else:
+                        left, right = second_edge, first_edge
                     if right - left <= 1 or (left == 0 and right == n - 1):
                         continue
                     delta = (
-                        problem.distances[tour[left], tour[right]]
-                        + problem.distances[tour[left + 1], tour[(right + 1) % n]]
-                        - problem.distances[tour[left], tour[left + 1]]
-                        - problem.distances[tour[right], tour[(right + 1) % n]]
+                        distances[tour[left], tour[right]]
+                        + distances[tour[left + 1], tour[(right + 1) % n]]
+                        - distances[tour[left], tour[left + 1]]
+                        - distances[tour[right], tour[(right + 1) % n]]
                     )
                     evaluations += 1
-                    if not cls._accept(float(delta), accepted, mean_distance):
+                    if plain:
+                        if not delta < -1e-12:
+                            continue
+                    elif not cls._accept(float(delta), accepted, mean_distance):
                         continue
-                    if _GENOME["acceptance"]["kind"] != "best":
+                    if kind != "best":
                         best = (float(delta), left, right)
                         stop = True
                         break
@@ -592,9 +606,23 @@ class TspHIRCandidateSolver(Solver):
         best, best_cost = current, current_cost
         stagnation = 0
         diversification = _GENOME["diversification"]
-        for _ in range(diversification["restarts"]):
+        # A positive budget makes diversification anytime (kicks until the
+        # deadline), mirroring the paired baseline; without a budget the
+        # genome's ``restarts`` count applies as before.
+        deadline = (
+            started + float(budget_seconds)
+            if budget_seconds is not None and budget_seconds > 0 else None
+        )
+        restarts_done = 0
+        while True:
             if diversification["kind"] == "none":
                 break
+            if deadline is None:
+                if restarts_done >= diversification["restarts"]:
+                    break
+            elif perf_counter() >= deadline:
+                break
+            restarts_done += 1
             if diversification["kind"] == "double_bridge":
                 perturbed = self._double_bridge(current, rng)
             elif diversification["kind"] == "ruin_recreate":
@@ -617,7 +645,12 @@ class TspHIRCandidateSolver(Solver):
             else:
                 stagnation += 1
             if stagnation >= _GENOME["adaptation"]["stagnation_limit"]:
-                break
+                if deadline is None:
+                    break
+                # Under a deadline, stopping early only forfeits budget the
+                # paired baseline will spend; instead snap the drifting chain
+                # back to the incumbent and keep kicking until the deadline.
+                current, current_cost, stagnation = best, best_cost, 0
         return SolverResult(
             solution=best,
             cost=best_cost,
@@ -628,6 +661,8 @@ class TspHIRCandidateSolver(Solver):
                 "candidate_edges": candidate_edge_count(candidate_lists),
                 "accepted_moves": accepted,
                 "move_evaluations": evaluations,
+                "restarts": restarts_done,
+                "deadline_driven": deadline is not None,
                 "genome": _GENOME,
             },
         )

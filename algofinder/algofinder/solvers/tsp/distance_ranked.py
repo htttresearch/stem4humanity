@@ -70,12 +70,21 @@ class DistanceRankedTwoOptSolver(Solver):
             )
         preprocessing_seconds = perf_counter() - preprocessing_started
         search_started = perf_counter()
+        # A positive budget makes the chain anytime: kicks continue until the
+        # deadline measured from the start of preprocessing, so a paired
+        # candidate given the same budget is compared at equal wall time.
+        # ``None`` (or 0) keeps the historical fixed-restart behaviour.
+        deadline = (
+            preprocessing_started + float(budget_seconds)
+            if budget_seconds is not None and budget_seconds > 0 else None
+        )
         search = solve_with_candidate_lists(
             problem,
             ranked_lists,
             max_restarts=self.max_restarts,
             max_2opt_iterations=self.max_2opt_iterations,
             seed=self.seed,
+            deadline=deadline,
         )
         search_seconds = perf_counter() - search_started
         return SolverResult(
