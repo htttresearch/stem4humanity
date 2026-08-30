@@ -121,3 +121,36 @@ an artefact of truncation, not a property of the model. Track C is relaunched
 on the same fresh pair (seed offset 40 260 830): no holdout was opened and no
 selection was made, so the pair is still unseen by any decision. The evaluated
 candidates of the void run are not carried over.
+
+---
+
+## Amendment A2 — registered 2026-08-30 after Tracks B and C were opened, before any Track D manifest existed
+
+### What B and C showed
+Both champions cleared the registered "confirmed win" rule on their fresh
+`test_iid` holdouts (B: +0.334 %, CI +0.006..+0.681; C/qwen3.5:9b: +0.378 %,
+CI +0.134..+0.649) and both were **dominated by the baseline given equal or
+less wall time** (B: matched at 20 restarts / 57 % of champion wall; C:
+matched at 16 restarts / 72 %, beaten significantly from 24). The lane's
+"matched budget" was nominal: neither arm honoured `budget_seconds`.
+
+### Track D — matched-budget search (new)
+- Source: copy 5 branch at commit `tsp: make the paired TSP comparison an
+  actual matched wall-clock budget` or later. Both arms now run anytime to
+  the same 0.20 s deadline; the default genome and the baseline are
+  indistinguishable at that budget (−0.003 %, CI −0.033..+0.031, n = 142).
+- Two arms, each its own campaign and its own fresh pair:
+  - **D-model**: `qwen3.5:9b`, pooled (8 / ≤ 2), 48 candidates, seed 6 833,
+    pair seed offset **50 260 830**.
+  - **D-evolution**: evolution backend, pooled (8 / ≤ 2), 64 candidates,
+    seed 6 834, pair seed offset **50 260 831**.
+- `test_iid` deferred and opened once per campaign by the finalizer.
+- Confirmed win: positive mean, 95 % paired bootstrap interval excludes zero
+  **and** champion mean wall ≤ 1.1× baseline wall on the holdout (both arms
+  are deadline-driven, so a larger ratio indicates a deadline overrun and
+  voids the comparison). Partial / failure as before.
+- The two arms may run concurrently with each other and with Track B2; the
+  evaluator runs both solvers of a pair interleaved per instance in one
+  process, so contention is shared. This is noted, not controlled.
+- Secondary, after the holdout: the champion against `strong-ils-euclidean`
+  at the same 0.20 s, to place any gain relative to the repo's strong solver.
