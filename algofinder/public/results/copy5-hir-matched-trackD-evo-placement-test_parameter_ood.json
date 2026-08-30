@@ -1,0 +1,599 @@
+{
+ "n": 36,
+ "repeats": 3,
+ "budget": 0.2,
+ "distance_ranked": {
+  "label": "champion_vs_distance_ranked",
+  "instances": 36,
+  "mean_percent": 0.11076807042094691,
+  "median_percent": 0.0,
+  "ci_low": -0.13154311293915144,
+  "ci_high": 0.3663056548944431,
+  "win_rate": 0.4166666666666667,
+  "mean_baseline_cost": 23.11546596722178,
+  "mean_cost": 23.028028543558126,
+  "significant": false,
+  "wins": 15,
+  "losses": 8,
+  "ties": 13,
+  "wall_baseline": 0.20163738391716765,
+  "wall_champion": 0.20060929300901384
+ },
+ "strong_ils": {
+  "label": "champion_vs_strong_ils",
+  "instances": 36,
+  "mean_percent": -0.21049045994026377,
+  "median_percent": 0.0,
+  "ci_low": -0.569489689485537,
+  "ci_high": 0.15982627613912445,
+  "win_rate": 0.3055555555555556,
+  "mean_baseline_cost": 23.04006166473448,
+  "mean_cost": 23.028028543558126,
+  "significant": false,
+  "wins": 9,
+  "losses": 16,
+  "ties": 11,
+  "wall_baseline": 0.20735893236997072,
+  "wall_champion": 0.20060929300901384
+ },
+ "strong_ils_vs_distance_ranked": {
+  "label": "strong_vs_distance",
+  "instances": 36,
+  "mean_percent": 0.3117352266819784,
+  "median_percent": 0.1354575170315871,
+  "ci_low": -0.04932562916364925,
+  "ci_high": 0.6406074727726779,
+  "win_rate": 0.6388888888888888,
+  "mean_baseline_cost": 23.11546596722178,
+  "mean_cost": 23.04006166473448,
+  "significant": false
+ },
+ "per_instance": {
+  "champion": {
+   "tsp:euclidean:narrow_strip:narrow_strip-54-s50267829-i0": [
+    1.9551462469880674,
+    1.9551462469880674,
+    1.9551462469880674
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-54-s50267830-i1": [
+    1.9361657473241995,
+    1.9361657473241995,
+    1.9361657473241995
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-54-s50267831-i2": [
+    1.9329922791804912,
+    1.9329922791804912,
+    1.9329922791804912
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-55-s50267866-i0": [
+    2.044954954253195,
+    2.044954954253195,
+    2.044954954253195
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-55-s50267867-i1": [
+    2.040670411147392,
+    2.040670411147392,
+    2.040670411147392
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-55-s50267868-i2": [
+    2.0304661735830054,
+    2.0304661735830054,
+    2.0304661735830054
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-56-s50267903-i0": [
+    3.881933852832993,
+    3.881933852832993,
+    3.881933852832993
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-56-s50267904-i1": [
+    3.5644419106715066,
+    3.5644419106715066,
+    3.5644419106715066
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-56-s50267905-i2": [
+    3.8395476281125904,
+    3.8395476281125904,
+    3.8395476281125904
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-57-s50267940-i0": [
+    3.7358624669132383,
+    3.7358624669132383,
+    3.7358624669132383
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-57-s50267941-i1": [
+    3.996463211257889,
+    3.996463211257889,
+    3.996463211257889
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-57-s50267942-i2": [
+    3.5557129703559025,
+    3.5557129703559016,
+    3.5619711718466047
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-58-s50267977-i0": [
+    44.09254324464748,
+    44.09254324464748,
+    44.09254324464748
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-58-s50267978-i1": [
+    45.50755149910662,
+    45.50755149910662,
+    45.50755149910662
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-58-s50267979-i2": [
+    44.37961288244733,
+    44.37961288244733,
+    44.37961288244733
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-59-s50268014-i0": [
+    85.26294257592613,
+    85.26294257592613,
+    85.26294257592613
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-59-s50268015-i1": [
+    87.35903733089,
+    87.35903733089,
+    87.35903733089
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-59-s50268016-i2": [
+    85.40487317318663,
+    84.44847979906959,
+    84.44847979906959
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-60-s50268051-i0": [
+    15.273903286039053,
+    15.273903286039053,
+    15.273903286039053
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-60-s50268052-i1": [
+    15.346863835090659,
+    15.346863835090659,
+    15.346863835090659
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-60-s50268053-i2": [
+    15.311030234585886,
+    15.311030234585886,
+    15.311030234585886
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-61-s50268088-i0": [
+    20.308859162565085,
+    20.308859162565085,
+    20.308859162565085
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-61-s50268089-i1": [
+    19.006004756272013,
+    19.006004756272013,
+    19.006004756272013
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-61-s50268090-i2": [
+    19.798352001824437,
+    19.798352001824437,
+    19.798352001824437
+   ],
+   "tsp:euclidean:rings:rings-62-s50268125-i0": [
+    34.74373433917685,
+    34.74373433917685,
+    34.74373433917685
+   ],
+   "tsp:euclidean:rings:rings-62-s50268126-i1": [
+    34.79198027136679,
+    34.79198027136679,
+    34.79198027136679
+   ],
+   "tsp:euclidean:rings:rings-62-s50268127-i2": [
+    34.81743923362228,
+    34.81743923362228,
+    34.81743923362228
+   ],
+   "tsp:euclidean:rings:rings-63-s50268162-i0": [
+    52.01811005865204,
+    52.01811005865204,
+    52.01811005865204
+   ],
+   "tsp:euclidean:rings:rings-63-s50268163-i1": [
+    52.35167544962599,
+    52.35167544962599,
+    52.40578664263846
+   ],
+   "tsp:euclidean:rings:rings-63-s50268164-i2": [
+    52.094933931911626,
+    52.094933931911626,
+    52.094933931911626
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-64-s50268199-i0": [
+    5.60733820950677,
+    5.60733820950677,
+    5.60733820950677
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-64-s50268200-i1": [
+    5.477204139608632,
+    5.477204139608632,
+    5.477204139608632
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-64-s50268201-i2": [
+    5.606061140670227,
+    5.606061140670227,
+    5.606061140670227
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-65-s50268236-i0": [
+    6.690782532536664,
+    6.698389033218869,
+    6.7284435045177045
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-65-s50268237-i1": [
+    6.9760157232248625,
+    6.987446224433978,
+    7.007245721213073
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-65-s50268238-i2": [
+    6.855983830278252,
+    6.855983830278252,
+    6.855983830278252
+   ]
+  },
+  "distance_ranked": {
+   "tsp:euclidean:narrow_strip:narrow_strip-54-s50267829-i0": [
+    1.9551462469880674,
+    1.9551462469880674,
+    1.9551462469880674
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-54-s50267830-i1": [
+    1.9361657473241995,
+    1.9361657473241995,
+    1.9361657473241995
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-54-s50267831-i2": [
+    1.9329922791804912,
+    1.9329922791804912,
+    1.9329922791804912
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-55-s50267866-i0": [
+    2.044954954253195,
+    2.044954954253195,
+    2.044954954253195
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-55-s50267867-i1": [
+    2.040670411147392,
+    2.040670411147392,
+    2.040670411147392
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-55-s50267868-i2": [
+    2.0304661735830054,
+    2.0304661735830054,
+    2.0304661735830054
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-56-s50267903-i0": [
+    3.884441072012841,
+    3.884441072012841,
+    3.884441072012841
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-56-s50267904-i1": [
+    3.5644419106715066,
+    3.5644419106715066,
+    3.564441910671507
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-56-s50267905-i2": [
+    3.8471827803265723,
+    3.8471827803265723,
+    3.8471827803265723
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-57-s50267940-i0": [
+    3.722558066686657,
+    3.722558066686657,
+    3.722558066686657
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-57-s50267941-i1": [
+    3.9965644626172776,
+    3.9965644626172776,
+    3.9965644626172776
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-57-s50267942-i2": [
+    3.5532599704070864,
+    3.5375359860808695,
+    3.5532599704070864
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-58-s50267977-i0": [
+    44.09254324464748,
+    44.09254324464748,
+    44.09254324464748
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-58-s50267978-i1": [
+    45.50755149910662,
+    45.50755149910662,
+    45.50755149910662
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-58-s50267979-i2": [
+    44.64717113019281,
+    44.64717113019281,
+    44.64717113019281
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-59-s50268014-i0": [
+    85.58083244864628,
+    85.58083244864628,
+    85.58083244864628
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-59-s50268015-i1": [
+    86.35079318507135,
+    86.35079318507135,
+    86.35079318507135
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-59-s50268016-i2": [
+    86.94982252442148,
+    86.94982252442148,
+    86.5427721576825
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-60-s50268051-i0": [
+    15.273903286039053,
+    15.273903286039053,
+    15.273903286039053
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-60-s50268052-i1": [
+    15.346863835090659,
+    15.346863835090659,
+    15.346863835090659
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-60-s50268053-i2": [
+    15.311030234585886,
+    15.311030234585886,
+    15.311030234585886
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-61-s50268088-i0": [
+    20.379727750479653,
+    20.37972775047965,
+    20.379727750479653
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-61-s50268089-i1": [
+    18.922517542067798,
+    18.922517542067798,
+    18.922517542067798
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-61-s50268090-i2": [
+    19.9738313152208,
+    19.9738313152208,
+    19.9738313152208
+   ],
+   "tsp:euclidean:rings:rings-62-s50268125-i0": [
+    34.849121709808934,
+    34.849121709808934,
+    34.849121709808934
+   ],
+   "tsp:euclidean:rings:rings-62-s50268126-i1": [
+    34.7797778481968,
+    34.7797778481968,
+    34.7797778481968
+   ],
+   "tsp:euclidean:rings:rings-62-s50268127-i2": [
+    34.81743923362228,
+    34.81743923362228,
+    34.81743923362228
+   ],
+   "tsp:euclidean:rings:rings-63-s50268162-i0": [
+    52.44718838680111,
+    52.348470920872224,
+    52.44718838680111
+   ],
+   "tsp:euclidean:rings:rings-63-s50268163-i1": [
+    52.93546315246202,
+    52.95316936155042,
+    52.972381647413314
+   ],
+   "tsp:euclidean:rings:rings-63-s50268164-i2": [
+    52.493049369093804,
+    52.493049369093804,
+    52.493049369093804
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-64-s50268199-i0": [
+    5.607470166354556,
+    5.607470166354556,
+    5.607470166354556
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-64-s50268200-i1": [
+    5.462315686683364,
+    5.462315686683365,
+    5.477204139608632
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-64-s50268201-i2": [
+    5.608309803777938,
+    5.608309803777938,
+    5.608309803777938
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-65-s50268236-i0": [
+    6.845269036741941,
+    6.845269036741941,
+    6.845269036741941
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-65-s50268237-i1": [
+    6.873493946403766,
+    6.873493946403767,
+    6.873493946403767
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-65-s50268238-i2": [
+    6.743103962612459,
+    6.743103962612459,
+    6.743103962612459
+   ]
+  },
+  "strong_ils": {
+   "tsp:euclidean:narrow_strip:narrow_strip-54-s50267829-i0": [
+    1.9551462469880674,
+    1.9551462469880674,
+    1.9551462469880674
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-54-s50267830-i1": [
+    1.9361657473241993,
+    1.9361657473241993,
+    1.9361657473241993
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-54-s50267831-i2": [
+    1.9329922791804912,
+    1.9329922791804912,
+    1.9329922791804912
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-55-s50267866-i0": [
+    2.0447431296853242,
+    2.0447431296853242,
+    2.0447431296853242
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-55-s50267867-i1": [
+    2.040536646465516,
+    2.040536646465516,
+    2.040536646465516
+   ],
+   "tsp:euclidean:narrow_strip:narrow_strip-55-s50267868-i2": [
+    2.0301943482484672,
+    2.0301943482484672,
+    2.0301943482484672
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-56-s50267903-i0": [
+    3.799118893856709,
+    3.799118893856709,
+    3.799118893856709
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-56-s50267904-i1": [
+    3.5644419106715066,
+    3.5644419106715066,
+    3.5644419106715066
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-56-s50267905-i2": [
+    3.8395476281125904,
+    3.8395476281125904,
+    3.8395476281125904
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-57-s50267940-i0": [
+    3.723751846546046,
+    3.723751846546046,
+    3.723751846546046
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-57-s50267941-i1": [
+    3.9958857657112836,
+    3.982836404844249,
+    3.982836404844249
+   ],
+   "tsp:clustered:gaussian_mixture:gaussian_mixture-57-s50267942-i2": [
+    3.534816062534856,
+    3.534816062534856,
+    3.534816062534856
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-58-s50267977-i0": [
+    44.09254324464748,
+    44.09254324464748,
+    44.09254324464748
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-58-s50267978-i1": [
+    45.50755149910662,
+    45.50755149910662,
+    45.50755149910662
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-58-s50267979-i2": [
+    44.37961288244734,
+    44.37961288244734,
+    44.37961288244734
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-59-s50268014-i0": [
+    85.45200637969346,
+    85.45200637969346,
+    85.45200637969346
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-59-s50268015-i1": [
+    85.58760034621622,
+    85.58760034621622,
+    85.58760034621622
+   ],
+   "tsp:euclidean:grid_jitter:grid_jitter-59-s50268016-i2": [
+    86.20875414785672,
+    86.20875414785672,
+    86.20875414785672
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-60-s50268051-i0": [
+    15.273903286039053,
+    15.273903286039053,
+    15.273903286039053
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-60-s50268052-i1": [
+    15.346863835090659,
+    15.346863835090659,
+    15.346863835090659
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-60-s50268053-i2": [
+    15.311030234585887,
+    15.311030234585887,
+    15.311030234585887
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-61-s50268088-i0": [
+    20.341588948126866,
+    20.341588948126866,
+    20.341588948126866
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-61-s50268089-i1": [
+    18.595838549880714,
+    18.594314351984384,
+    18.595838549880714
+   ],
+   "tsp:euclidean:uniform_rect:uniform_rect-61-s50268090-i2": [
+    19.813897298411828,
+    19.813897298411828,
+    19.813897298411828
+   ],
+   "tsp:euclidean:rings:rings-62-s50268125-i0": [
+    34.85217562379662,
+    34.85217562379662,
+    35.81549567298622
+   ],
+   "tsp:euclidean:rings:rings-62-s50268126-i1": [
+    36.05053355073357,
+    36.22013517002448,
+    36.22013517002448
+   ],
+   "tsp:euclidean:rings:rings-62-s50268127-i2": [
+    34.775524752778615,
+    34.775524752778615,
+    34.775524752778615
+   ],
+   "tsp:euclidean:rings:rings-63-s50268162-i0": [
+    52.23629667537365,
+    52.23629667537365,
+    52.23629667537365
+   ],
+   "tsp:euclidean:rings:rings-63-s50268163-i1": [
+    52.48612750506131,
+    52.48612750506131,
+    52.48612750506131
+   ],
+   "tsp:euclidean:rings:rings-63-s50268164-i2": [
+    51.47213090813005,
+    51.47213090813005,
+    51.47213090813005
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-64-s50268199-i0": [
+    5.552717978019804,
+    5.552717978019804,
+    5.552717978019804
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-64-s50268200-i1": [
+    5.4269430184202925,
+    5.4269430184202925,
+    5.4269430184202925
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-64-s50268201-i2": [
+    5.616854483989447,
+    5.616854483989447,
+    5.616854483989447
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-65-s50268236-i0": [
+    6.6479121655759466,
+    6.6479121655759466,
+    6.64978616545393
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-65-s50268237-i1": [
+    6.785988121651817,
+    6.785988121651817,
+    6.820659620178536
+   ],
+   "tsp:euclidean:convex_k_inner:convex_k_inner-65-s50268238-i2": [
+    6.793335367300501,
+    6.793335367300501,
+    6.793335367300501
+   ]
+  }
+ }
+}
