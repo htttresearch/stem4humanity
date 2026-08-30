@@ -1,0 +1,91 @@
+# Branch manifest, hub + all four copies, taken 2026-08-30 immediately before the prune.
+# Restore any branch with:  git -C <repo> branch <name> <sha>
+# 'unique' = patches NOT in main, by git cherry (patch-equivalence, not ancestry).
+
+## hub  (/home/vniversvs/Labora/agents/projects/stem4humanity)
+c4e31c4 agent/agentic-harness                         unique=0
+8e1f44f agent/anytime-deadline                        unique=0
+4010a3e agent/bounds-objective-correctness            unique=0
+266c6df agent/build-classes-2-4                       unique=0
+29d137e agent/challenge-list-leak                     unique=0
+94ff938 agent/development-record                      unique=0
+46d1946 agent/evidence-integrity                      unique=0
+8ec5642 agent/finetuning-pipeline                     unique=0
+6be6a26 agent/fleet-chain-verify                      unique=0
+7c733f0 agent/harness-calibration                     unique=0
+b8b1367 agent/headroom-by-construction                unique=0
+7c1655c agent/headroom-construction-pickup            unique=0
+15adf50 agent/held-karp-and-city                      unique=0
+052576a agent/integration-seams                       unique=0
+1e6f29f agent/never-run-paths                         unique=0
+4788d23 agent/no-unit-tests-rule                      unique=0
+64f748f agent/prereg-p05                              unique=0
+c0faea5 agent/problem-agnostic-search                 unique=0
+445beda agent/total-run-capture                       unique=0
+fc94b35 agent/trace-integration-gaps                  unique=0
+0aa3fa3 agent/tsp-timeout-headroom                    unique=0
+7f0b57d agent/vrp-agent-lane                          unique=0
+6090377 agent/vrp-and-problem-classes                 unique=0
+fc0a78a agent/vrp-headroom                            unique=0
+cddfd86 agent/vrp-packing-headroom                    unique=0
+3acb2d6 docs/specialization-thesis                    unique=0
+738167d feat/benchmark-semantic-core                  unique=0
+f852359 feat/config-layer                             unique=0
+963de95 feat/etsp-stage1-strong-baseline              unique=0
+cf46b6d feat/gen-phase3                               unique=0
+a1175fa feat/ml-portfolio-features                    unique=0
+7cdf497 feat/runner-phase4                            unique=0
+87d395a feat/store-canonical-duckdb                   unique=0
+70267ba feat/tsplib-benchmark                         unique=0
+94ff938 main                                          unique=0
+7c733f0 main-parking                                  unique=0
+f852359 refactor/rename-package-algofinder            unique=0
+
+## copy 1
+8e1f44f agent/anytime-deadline                        unique=0
+4010a3e agent/bounds-objective-correctness            unique=0
+94ff938 agent/branch-prune                            unique=0
+94ff938 agent/development-record                      unique=0
+b8b1367 agent/headroom-by-construction                unique=0
+15adf50 agent/held-karp-and-city                      unique=0
+4788d23 agent/no-unit-tests-rule                      unique=0
+c0faea5 agent/problem-agnostic-search                 unique=0
+3acb2d6 agent/smoke-probe                             unique=0
+3acb2d6 agent/smoke-probe2                            unique=0
+3acb2d6 agent/stale-probe                             unique=0
+0aa3fa3 agent/tsp-timeout-headroom                    unique=0
+4010a3e agent/verify-vrp-fleet                        unique=0
+7f0b57d agent/vrp-agent-lane                          unique=0
+b8b1367 backup/headroom-by-construction-b8b1367       unique=0
+3acb2d6 docs/specialization-thesis                    unique=0
+6be6a26 main                                          unique=0
+a1175fa w1/base                                       unique=0
+
+## copy 2
+266c6df agent/build-classes-2-4                       unique=0
+6be6a26 agent/fleet-chain-verify                      unique=0
+cddfd86 agent/fleet-cost-probe                        unique=0
+7c733f0 agent/harness-calibration                     unique=0
+7c1655c agent/headroom-construction-pickup            unique=0
+052576a agent/integration-seams                       unique=0
+64f748f agent/prereg-p05                              unique=0
+6090377 agent/vrp-and-problem-classes                 unique=0
+cddfd86 agent/vrp-packing-headroom                    unique=0
+94ff938 main                                          unique=0
+3acb2d6 w2/base                                       unique=0
+
+## copy 3
+29d137e agent/challenge-list-leak                     unique=0
+46d1946 agent/evidence-integrity                      unique=0
+8ec5642 agent/finetuning-pipeline                     unique=0
+445beda agent/total-run-capture                       unique=0
+fc0a78a agent/vrp-headroom                            unique=0
+94ff938 main                                          unique=0
+3acb2d6 w3/base                                       unique=0
+
+## copy 4
+c4e31c4 agent/agentic-harness                         unique=0
+1e6f29f agent/never-run-paths                         unique=0
+fc94b35 agent/trace-integration-gaps                  unique=0
+94ff938 main                                          unique=0
+3acb2d6 w4/base                                       unique=0
