@@ -154,3 +154,64 @@ matched at 16 restarts / 72 %, beaten significantly from 24). The lane's
   process, so contention is shared. This is noted, not controlled.
 - Secondary, after the holdout: the champion against `strong-ils-euclidean`
   at the same 0.20 s, to place any gain relative to the repo's strong solver.
+
+---
+
+## Amendment A3 — Track E, the distribution with verified headroom — registered 2026-08-30 before any Track E search ran
+
+### Why the pivot
+Track D established the TSP HIR lane's headroom at a matched 0.20 s as
++0.18 % (`strong-ils` vs `distance-ranked-2opt`, IID n = 42): a denominator as
+unusable as the synthetic city's. The one family with verified headroom is the
+fleet-cost CVRP roster (`docs/vrp-headroom-by-construction.md`): c04 (vehicle
+cost 10 000, tight packing) gives a capacity-feasible ejection chain +2.23 %
+over `vrp-ils`; c01 (cost 0) is the negative control where the same operator
+*loses* 0.78 %. Re-measured today on **fresh** c04 development instances (24,
+generator seed outside every roster zone): specialist +2.45 % (CI +1.76..+3.12)
+at 0.5 s, +2.02 % at 2.0 s.
+
+### Infrastructure added first (all verified before this amendment)
+- `agents/vrp_experiment_manifests.py`: fresh development (`validation`) /
+  holdout (`test_iid`) pairs for any constructed row, explicit seeds +10 M /
+  +20 M from the row's base seed plus an offset; content-hash overlap check.
+- VRP HIR scaffold: with a budget, the perturbation loop runs to the deadline
+  and stagnation snaps back to the incumbent (before: `iterations` cap 24 and
+  `stagnation_limit` 12 stopped it at ~0.7–1.0 s of a 2.0 s budget). Without a
+  budget the code path is unchanged (exact ties vs the pre-edit scaffold).
+- Parity of the default genome vs `vrp-ils` on fresh c04 development: 0.5 s
+  −0.09 % (CI −0.85..+0.64) — at parity; 2.0 s −0.99 % (CI −1.83..−0.26) — a
+  real gap: `vrp-ils`'s record-to-record band (1 % of best cost) is not
+  expressible by the scaffold's `slack` rule, which scales by mean inter-node
+  distance. **Searches therefore run at 0.5 s per cell**; champions are also
+  reported at 2.0 s with this limitation stated.
+
+### Design
+Each arm: pooled pilot (pool 8, ≤ 2 evaluated per step), `--problem vrp
+--representation hir`, paired baseline `vrp-ils`, 0.5 s per cell, holdout
+`test_iid` (40 fresh instances) digest-frozen and opened once.
+
+| arm | row | pair seed offset | backend | candidates | model seed |
+|---|---|---|---|---|---|
+| E0-evo | c04 | 260 830 | evolution | 48 | 6 835 |
+| E0-model | c04 | 260 831 | qwen3.5:9b | 32 | 6 836 |
+| E1-evo (only after E0) | c04 | 260 832 | evolution, genome extended with a generic whole-route ruin option | 48 | 6 837 |
+| E1-control | c01 | 260 832 | same extended genome | 48 | 6 838 |
+
+E0 asks whether the search space **as shipped** can find fleet reduction (the
+audit says it has no route-elimination move; ruin-recreate may still shed a
+vehicle by accident). E1 adds one *generic* LNS option — ruin an entire
+lowest-load route and recreate — as a `diversification.kind`; it is not the
+ejection chain (no chained evictions, no penalty memory, no targeting loop).
+E1-control on c01 is pre-committed: if the E1 champion on c01 shows a gain
+comparable to c04's, the gain is a solver improvement, not distributional,
+and is reported as such (§4.3's c05 rule).
+
+### Rules
+- Confirmed win: positive mean on the fresh `test_iid` holdout, 95 % paired
+  bootstrap interval excludes zero, champion mean wall ≤ 1.1× baseline wall.
+  Partial: positive mean, interval crosses zero. Failure otherwise.
+- The specialist's +2.45 % is the recovery denominator; a champion's
+  `specialization_recovery` = champion gain / specialist gain on the same
+  holdout is reported.
+- No holdout is opened before its search completes; no arm's holdout informs
+  another arm.

@@ -1062,8 +1062,16 @@ class VrpHIRCandidateSolver(Solver):
         removal_count = max(
             1, int(round((model.node_count - 1) * float(diversification["removal_fraction"])))
         )
-        for iteration in range(int(diversification["iterations"])):
+        # With a budget the perturbation loop runs to the deadline, as the
+        # paired baseline does; without one the genome's ``iterations`` cap
+        # applies.  Before this the cap (default 24, at most 200) stopped the
+        # scaffold after ~0.7 s of a 2.0 s budget while vrp-ils kept going.
+        iteration = -1
+        while True:
+            iteration += 1
             if diversification["kind"] == "none" or deadline():
+                break
+            if budget_seconds is None and iteration >= int(diversification["iterations"]):
                 break
             iterations += 1
             if diversification["kind"] == "ruin_recreate":
@@ -1101,7 +1109,11 @@ class VrpHIRCandidateSolver(Solver):
             else:
                 stagnation += 1
             if stagnation >= int(_GENOME["adaptation"]["stagnation_limit"]):
-                break
+                if budget_seconds is None:
+                    break
+                # Under a deadline, stopping early forfeits budget the paired
+                # baseline spends; snap back to the incumbent and continue.
+                current, current_cost, stagnation = best, best_cost, 0
 
         final = [list(route) for route in best if route]
         assert_matches_state(model, problem, final)
