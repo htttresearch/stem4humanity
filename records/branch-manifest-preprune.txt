@@ -1,0 +1,62 @@
+# Branch manifest before consolidation prune
+generated: 2026-08-29T00:27:37Z
+# All branches verified 0 unique patches vs main (4173caa) via 'git cherry'.
+# Restore any with: git branch <name> <sha>
+
+## hub
+c4e31c4 agent/agentic-harness
+4010a3e agent/bounds-objective-correctness
+266c6df agent/build-classes-2-4
+29d137e agent/challenge-list-leak
+46d1946 agent/evidence-integrity
+8ec5642 agent/finetuning-pipeline
+15adf50 agent/held-karp-and-city
+4173caa agent/integration-seams
+1e6f29f agent/never-run-paths
+4788d23 agent/no-unit-tests-rule
+c0faea5 agent/problem-agnostic-search
+445beda agent/total-run-capture
+fc94b35 agent/trace-integration-gaps
+6090377 agent/vrp-and-problem-classes
+3acb2d6 docs/specialization-thesis
+738167d feat/benchmark-semantic-core
+f852359 feat/config-layer
+963de95 feat/etsp-stage1-strong-baseline
+cf46b6d feat/gen-phase3
+a1175fa feat/ml-portfolio-features
+7cdf497 feat/runner-phase4
+87d395a feat/store-canonical-duckdb
+70267ba feat/tsplib-benchmark
+4173caa main
+f852359 refactor/rename-package-algofinder
+
+## copy 1
+4010a3e agent/bounds-objective-correctness
+15adf50 agent/held-karp-and-city
+4788d23 agent/no-unit-tests-rule
+c0faea5 agent/problem-agnostic-search
+3acb2d6 agent/smoke-probe
+3acb2d6 agent/smoke-probe2
+3acb2d6 agent/stale-probe
+4010a3e agent/verify-vrp-fleet
+3acb2d6 docs/specialization-thesis
+a1175fa w1/base
+
+## copy 2
+266c6df agent/build-classes-2-4
+4173caa agent/integration-seams
+6090377 agent/vrp-and-problem-classes
+3acb2d6 w2/base
+
+## copy 3
+29d137e agent/challenge-list-leak
+46d1946 agent/evidence-integrity
+8ec5642 agent/finetuning-pipeline
+445beda agent/total-run-capture
+3acb2d6 w3/base
+
+## copy 4
+c4e31c4 agent/agentic-harness
+1e6f29f agent/never-run-paths
+fc94b35 agent/trace-integration-gaps
+3acb2d6 w4/base
