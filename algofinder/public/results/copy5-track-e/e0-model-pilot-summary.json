@@ -1,0 +1,2330 @@
+{
+  "campaign_id": "vrp-hir-pilot-20260830-235607",
+  "campaign_root": "/home/vniversvs/Documents/Codex/2026-08-30/well-and-here-s-the-thing/work/copy5-track-e/campaigns-e0-model/vrp-hir-pilot-20260830-235607",
+  "base_commit": "704c6f825a568e22667a4bbbecce475a86ba928a",
+  "model": "qwen3.5:9b",
+  "problem": "vrp",
+  "candidate_template": "vrp-hir-v1",
+  "paired_baseline_solver_ids": [
+    "vrp-ils"
+  ],
+  "per_cell_budget_seconds": 0.5,
+  "per_cell_timeout_seconds": 2.5,
+  "representation": "hir",
+  "backend": "model",
+  "model_seed": 6836,
+  "model_identity": {
+    "requested_name": "qwen3.5:9b",
+    "resolved_name": "qwen3.5:9b",
+    "blob_digest": "6488c96fa5faab64bb65cbd30d4289e20e6130ef535a93ef9a49f42eda893ea7",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen35",
+      "families": [
+        "qwen35"
+      ],
+      "parameter_size": "9.7B",
+      "quantization_level": "Q4_K_M",
+      "context_length": 262144,
+      "embedding_length": 4096
+    },
+    "model": "qwen3.5:9b",
+    "representation": "hir",
+    "backend": "model"
+  },
+  "learned_policy_id": null,
+  "learned_policy_digest": null,
+  "distribution_profile_id": null,
+  "distribution_profile_digest": null,
+  "evidence_role": "public_learning",
+  "episode_id": "episode-b7e8205540444310a8972c04765ea985",
+  "agent_run_id": "agent-run-6f60cb4bc52a432d8b7f71fd625598d9",
+  "provenance": {
+    "git_head": "704c6f825a568e22667a4bbbecce475a86ba928a",
+    "worktree_clean_for_experiment_sources": true,
+    "dirty_source_paths": [],
+    "source_digest": "bb0facb69c27e4a2d9c9fc5da4637e519e9fd75bcf87a7eef72343be0b557ba0",
+    "source_snapshot": "provenance/experiment-sources.json",
+    "file_digests": {
+      "algofinder/algofinder/agents/__init__.py": "5655e0904ac11bbf91abe9c11bcc675f41115d28abc2763665a374fdd335b277",
+      "algofinder/algofinder/agents/ablation.py": "931798e1ea0281a0095f453b7ba990bc6cf06e76a4f089234a8084887e896eb4",
+      "algofinder/algofinder/agents/benchmark_adapter.py": "e780a3935f261f2110984bb70306be3f179a411830ec3677276ccc8c7e8d063b",
+      "algofinder/algofinder/agents/campaign.py": "601a5c998c9bf0efb6cd7444665011df78a926c165e8242425bfb0c64a81d7dc",
+      "algofinder/algofinder/agents/candidate_templates.py": "2011d60fc72ac84bb25830362b02675a1a4dc5ee1875c406be9559236c3ecc1a",
+      "algofinder/algofinder/agents/cli.py": "accce4a92b006e141b7af2fe167f9aa03c518d5c4feeab9ba2b592bc41e59f47",
+      "algofinder/algofinder/agents/contracts.py": "f0c7a2e9b65c72f1488809345e1c96544086895e1716ff25cba4fbc4e4f87446",
+      "algofinder/algofinder/agents/evaluation.py": "7e88e8f9607dd711de269f04004862ce716ead92a6ef665dbfb3a11e1630c087",
+      "algofinder/algofinder/agents/evaluator_worker.py": "5bfb71fec23992bf70b2a8b7588cb80aa0e7669bffe31d41ab968dc3f82a984d",
+      "algofinder/algofinder/agents/experiment_manifests.py": "629100b168b7131c7bf467a98a27695aa9b5c7dbb70bfb4de9724ee7cb8c60ce",
+      "algofinder/algofinder/agents/feedback.py": "8cc77272045791959230bf5bf88f7d69cc0d47be357831e495ccde5396c7bf1f",
+      "algofinder/algofinder/agents/genome.py": "d6636bebbaadde03411c69edcb570eebd4a1fe00a13e65d4f39b8698df902f4d",
+      "algofinder/algofinder/agents/harness_calibration.py": "a70a680bc92651da2dd09038664adb97e66a0dcc4c5e0b9a583fe5903a300724",
+      "algofinder/algofinder/agents/hir_evolution.py": "74343ba96c485230033e3c615d5a0798a7ff35483ba64a0e8164fb56755deeea",
+      "algofinder/algofinder/agents/learned_policy_comparison.py": "1aad58dec421eddda6fce8239dce2ac8032212050ef0f8210a3a7c4d16018d40",
+      "algofinder/algofinder/agents/learning/__init__.py": "e65dc884a35a5d4a7ec75c7ab346139f74eec5a28f41a2ac0e47b77f485e3114",
+      "algofinder/algofinder/agents/learning/backfill.py": "eefe00e44c8d5756387afca8534221ca79205117aeab74e56af33c111c3b0df3",
+      "algofinder/algofinder/agents/learning/cli.py": "c7daac844a61e8509f3ac77a39470c6893182a6b85354514c3b85d8b826cc7be",
+      "algofinder/algofinder/agents/learning/contracts.py": "3c222357ee493ff89f7544cd7a684afb81930e95f1b395b866c0db88b4890f37",
+      "algofinder/algofinder/agents/learning/dataset.py": "e5af6555d60b6d330632236a5853f2a0a7087d13c56714e71fc82dbee94ea5f9",
+      "algofinder/algofinder/agents/learning/distributions.py": "aab7eb9776bf214e681f9a2a78033b992cdfd33484e31a0d7a742372f20e5ed6",
+      "algofinder/algofinder/agents/learning/eligibility.py": "ebd30b42e408c6aceac3ee9d4925af6ec310720d0e1318ed39f0cadca2b215c3",
+      "algofinder/algofinder/agents/learning/features.py": "374db1e4d99c676003adf329ae7ffb39436b4652a86c7bc6bc08282ec5413e38",
+      "algofinder/algofinder/agents/learning/finetune_eligibility.py": "0a6dec687ca3586434a9732b5864ca145a2db19da5b11f2affdf8593e97f6c4d",
+      "algofinder/algofinder/agents/learning/memory.py": "26fe9475656cbddb192ea6aaccc87179a4e0a59ad7c78b39c39f8631d83485d8",
+      "algofinder/algofinder/agents/learning/models.py": "3662895d4c55891c697044cd7437de0c790feb73a18497006aab1709f4abea58",
+      "algofinder/algofinder/agents/learning/normalization.py": "aaa284e9c4ac6368113758de196a28c850208abc0f80480feec56a7580e46d4e",
+      "algofinder/algofinder/agents/learning/outer_evaluation.py": "8a29b5f18123359d8c4fefd69a5bed5a7d8f61987321b9c68b250e352cfc5e91",
+      "algofinder/algofinder/agents/learning/policy.py": "6de681f2e84d2437d325f32cf261f2a929013d7faf58f78367f072b8d76c05f3",
+      "algofinder/algofinder/agents/learning/proposal.py": "97d2cf4e450b2c7cdf69c5c717a95277ce9785a5615b7d191af5d7840c38d016",
+      "algofinder/algofinder/agents/learning/recorder.py": "31aca7a4d8f4fd4762e662ae8423e997cd3aed371351b9f6f2ab7e1458b53dfa",
+      "algofinder/algofinder/agents/learning/store.py": "b6db7357599ffaf9b1ecb118fc3e7c8556b5deffa6b5d6937400988c4a0d64b2",
+      "algofinder/algofinder/agents/learning/trainer.py": "5881a48fe848d1a3721e620541f952a51a125f828c02588dc2938f4202664549",
+      "algofinder/algofinder/agents/ledger.py": "8052eddce0e526b81d491935cd436e8a80a6643b64781bc2a76b06f413a83358",
+      "algofinder/algofinder/agents/model_comparison.py": "ee1121252cb41003b3dad454ee8eaf84b28760df74222217dc61150caf6445a0",
+      "algofinder/algofinder/agents/ollama_model.py": "9bad0f356393112486fbce194c81d823164b9f8c7062580b6ab3640dbedf36f6",
+      "algofinder/algofinder/agents/pilot.py": "0dbdcd8331e5323cf9209a9fa955c9fa3d566416a095cd9d94d4bf1f1f6b6ac3",
+      "algofinder/algofinder/agents/problem_lanes.py": "d45cd6ad5643905626d184f1bff2df9153916756fc79a5dc3f773170b2a73a52",
+      "algofinder/algofinder/agents/quality_diversity.py": "6f1d138fe63ad801e7dd44e097839dd44369e5bc0e60d31456a9e9fce659099a",
+      "algofinder/algofinder/agents/research.py": "f9ebc21ac6478e655c55720f6e9fac0e0d64357f58fbee6fc8a44e823e70eba8",
+      "algofinder/algofinder/agents/sandbox.py": "6e580ad0099db57e052e9824fa901ed375cfbdce9a2ec08f00ccba4e7387c4e7",
+      "algofinder/algofinder/agents/scaffolds.py": "d41290dca4b8d57e36e6862ea902db4f6e7a207ab16cbbb0c9a0b289e4ef28ae",
+      "algofinder/algofinder/agents/screening.py": "ae98ce01809847285b9c2b15b60841fbcb8f650047a81fd034adf7ba56a34c35",
+      "algofinder/algofinder/agents/three_model_comparison.py": "d7f020c1b2fd8a0f27e589df470c5ad0d3761924a7bec0de2a029b153e19ca4f",
+      "algofinder/algofinder/agents/tools.py": "28b2e4653621063a1249f95ea97a786fcc9a4764f88859a17034e182940ad7f1",
+      "algofinder/algofinder/agents/tsp_hir.py": "4d21756c415c683e408c741e932e960d93285549182b16146ba3c949bd87072e",
+      "algofinder/algofinder/agents/vrp_experiment_manifests.py": "178c4baabdeda80842b108ec4dbf63becc717e5f01c50680ea7313202ccc7522",
+      "algofinder/algofinder/agents/vrp_hir.py": "c80a2b5143a78513cdebc4b2a588875ebdeb3342b6a0f0fd7c926684f5630a80",
+      "algofinder/algofinder/agents/workspace.py": "4ae19c845abc375092a47e47615f2ced42aa3fce1e8424409555aa596760681f",
+      "algofinder/algofinder/harness/benchmark.py": "8708ef303cb43dc1b26e60ab2bbfe0d6c08737f4d4a33fd027538d5bb53d463f",
+      "algofinder/algofinder/solvers/vrp/local_search.py": "7fa09eeec74928b1306808475e943eeb01aeb949973c261faa9076d279d0d139",
+      "algofinder/algofinder/solvers/vrp/model.py": "b7463b7cd5c610f64e36d638f01d8bd02e74ec17b4b69a88ee75415add5af8c6",
+      "algofinder/algofinder/solvers/vrp/ruin_recreate.py": "08356e6ae02490bc332648fafb08397de4526a481ecbc7c83ff855857fbe63cf"
+    },
+    "base_commit": "704c6f825a568e22667a4bbbecce475a86ba928a",
+    "worktree_clean": true,
+    "worktree_dirty_paths": [],
+    "dirty_worktree_allowed": false
+  },
+  "campaign_state": "review",
+  "pool_size": 8,
+  "max_evaluated_per_step": 2,
+  "screen_enabled": true,
+  "target_candidates": 32,
+  "max_proposal_rounds": 256,
+  "evaluated_candidates": 33,
+  "proposal_draws": 141,
+  "backend_calls": 20,
+  "model_usage": [
+    {
+      "prompt_tokens": 813,
+      "completion_tokens": 623
+    },
+    {
+      "prompt_tokens": 4220,
+      "completion_tokens": 681
+    },
+    {
+      "prompt_tokens": 4898,
+      "completion_tokens": 619
+    },
+    {
+      "prompt_tokens": 6386,
+      "completion_tokens": 606
+    },
+    {
+      "prompt_tokens": 6314,
+      "completion_tokens": 613
+    },
+    {
+      "prompt_tokens": 6270,
+      "completion_tokens": 876
+    },
+    {
+      "prompt_tokens": 7088,
+      "completion_tokens": 661
+    },
+    {
+      "prompt_tokens": 7296,
+      "completion_tokens": 815
+    },
+    {
+      "prompt_tokens": 6312,
+      "completion_tokens": 724
+    },
+    {
+      "prompt_tokens": 6309,
+      "completion_tokens": 564
+    },
+    {
+      "prompt_tokens": 6391,
+      "completion_tokens": 581
+    },
+    {
+      "prompt_tokens": 5529,
+      "completion_tokens": 676
+    },
+    {
+      "prompt_tokens": 6329,
+      "completion_tokens": 555
+    },
+    {
+      "prompt_tokens": 5536,
+      "completion_tokens": 702
+    },
+    {
+      "prompt_tokens": 5590,
+      "completion_tokens": 707
+    },
+    {
+      "prompt_tokens": 5590,
+      "completion_tokens": 707
+    },
+    {
+      "prompt_tokens": 5741,
+      "completion_tokens": 655
+    },
+    {
+      "prompt_tokens": 5582,
+      "completion_tokens": 641
+    },
+    {
+      "prompt_tokens": 6427,
+      "completion_tokens": 539
+    },
+    {
+      "prompt_tokens": 6494,
+      "completion_tokens": 536
+    }
+  ],
+  "budget": {
+    "limits": {
+      "tokens": 6144000,
+      "wall_seconds": 14400,
+      "cpu_seconds": 7200,
+      "evaluation_seconds": 3600,
+      "validation_submissions": 1,
+      "challenge_submissions": 0
+    },
+    "used": {
+      "tokens": 242849,
+      "wall_seconds": 0.0,
+      "cpu_seconds": 0.0,
+      "evaluation_seconds": 832.0,
+      "validation_submissions": 1,
+      "challenge_submissions": 0
+    },
+    "reserved": {
+      "tokens": 242849,
+      "wall_seconds": 0.0,
+      "cpu_seconds": 0.0,
+      "evaluation_seconds": 832.0,
+      "validation_submissions": 1,
+      "challenge_submissions": 0
+    },
+    "actual": {
+      "tokens": 128196,
+      "wall_seconds": 1305.0750334879995,
+      "cpu_seconds": 831.957662,
+      "evaluation_seconds": 832.7612836609624,
+      "validation_submissions": 0,
+      "challenge_submissions": 0
+    },
+    "remaining": {
+      "tokens": 5901151,
+      "wall_seconds": 14400.0,
+      "cpu_seconds": 7200.0,
+      "evaluation_seconds": 2768.0,
+      "validation_submissions": 0,
+      "challenge_submissions": 0
+    }
+  },
+  "steps": [
+    {
+      "attempt": 1,
+      "candidate_id": "candidate-74a78fdca0e84e8fbbfbae83411cadb1",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.4801,
+            "mean_wall_seconds": 0.5054,
+            "total_solver_wall_seconds": 24.3767,
+            "total_solver_cpu_seconds": 24.3679,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.4801,
+                "wins": 7,
+                "ties": 0,
+                "losses": 17
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.4801,
+              "mean_improvement_percent": 0.4801,
+              "comparisons": 24,
+              "wins": 7,
+              "ties": 0,
+              "losses": 17,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.4801,
+                  "wins": 7,
+                  "ties": 0,
+                  "losses": 17
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-1f2f09003d2c4be3b76a3b2e2f743378",
+        "candidate-74a78fdca0e84e8fbbfbae83411cadb1"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 5,
+        "reason_counts": {
+          "admitted": 5,
+          "duplicate_behavior": 1,
+          "type_rejected": 2
+        },
+        "rejections": [
+          {
+            "reason": "type_rejected",
+            "detail": "neighborhood requires kind, neighbors, and top_k",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Replace the default neighborhood with k_nearest to focus search on promising local moves.\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"k\":3,\"kind\":\"k_nearest\"}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Adopt a strict acceptance criterion to prevent premature convergence to local optima.\",\"operator\":\"replace_component\",\"target\":\"acceptance\",\"value\":{\"kind\":\"strict\"}}"
+            }
+          },
+          {
+            "reason": "type_rejected",
+            "detail": "diversification requires kind, iterations, removal_fraction, and radial_probability",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Enable multi_start diversification to explore multiple basins of attraction.\",\"operator\":\"replace_component\",\"target\":\"diversification\",\"value\":{\"kind\":\"multi_start\",\"start_count\":5}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 5,
+            "reason_counts": {
+              "admitted": 5,
+              "duplicate_behavior": 1,
+              "type_rejected": 2
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 2,
+      "candidate_id": "candidate-398b6df4e639453195391e3f7e3bf9f2",
+      "operator": "recombine",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.7368,
+            "mean_wall_seconds": 0.5058,
+            "total_solver_wall_seconds": 24.4116,
+            "total_solver_cpu_seconds": 24.4052,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.7368,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.7368,
+              "mean_improvement_percent": 0.7368,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.7368,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-398b6df4e639453195391e3f7e3bf9f2",
+        "candidate-6d7a9dd3f0204985bfbed1ee76da82be"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 5,
+        "reason_counts": {
+          "admitted": 5,
+          "duplicate_behavior": 1,
+          "no_op_edit": 1,
+          "type_rejected": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Recombine move_schedule from parent 2 (vnd) into parent 1\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"vnd\",\"max_rounds\":40,\"or_opt_segment\":3}}"
+            }
+          },
+          {
+            "reason": "type_rejected",
+            "detail": "acceptance.slack must be in [0.0, 0.2]",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Increase slack acceptance threshold to 0.5 for parent 1\",\"operator\":\"set_parameter\",\"target\":\"acceptance.slack\",\"value\":{\"value\":0.5}}"
+            }
+          },
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule to two_opt_star for parent 1\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"two_opt_star\",\"max_rounds\":40,\"or_opt_segment\":1}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 5,
+            "reason_counts": {
+              "admitted": 5,
+              "duplicate_behavior": 1,
+              "no_op_edit": 1,
+              "type_rejected": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 3,
+      "candidate_id": "candidate-1d13974ffd514dcdb4ad9d3739d8f97b",
+      "operator": "distill",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.8612,
+            "mean_wall_seconds": 0.5072,
+            "total_solver_wall_seconds": 24.3296,
+            "total_solver_cpu_seconds": 24.3255,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.8612,
+                "wins": 13,
+                "ties": 0,
+                "losses": 11
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.8612,
+              "mean_improvement_percent": 0.8612,
+              "comparisons": 24,
+              "wins": 13,
+              "ties": 0,
+              "losses": 11,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.8612,
+                  "wins": 13,
+                  "ties": 0,
+                  "losses": 11
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-744ea183568842f28c89d8ca45855f14",
+        "candidate-1d13974ffd514dcdb4ad9d3739d8f97b"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "no_op_edit": 1
+        },
+        "rejections": [
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Simplify route_score to max(distance, constant) for parent 1\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"max\",\"right\":{\"kind\":\"constant\",\"value\":0.0}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "no_op_edit": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 4,
+      "candidate_id": "candidate-2ad07f68b27c48dab01c94b26d930366",
+      "operator": "mutate",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.2527,
+            "mean_wall_seconds": 0.5011,
+            "total_solver_wall_seconds": 24.1892,
+            "total_solver_cpu_seconds": 24.1618,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.2527,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.2527,
+              "mean_improvement_percent": 1.2527,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.2527,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-55c39602e0554d288e65a2ac0583da57",
+        "candidate-2ad07f68b27c48dab01c94b26d930366"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 6,
+        "reason_counts": {
+          "admitted": 6,
+          "duplicate_behavior": 2
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule from vnd to two_opt_star for more aggressive edge exchanges.\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"two_opt_star\",\"max_rounds\":40,\"or_opt_segment\":1}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Change route_score to use depot_left and depot_right savings logic.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 6,
+            "reason_counts": {
+              "admitted": 6,
+              "duplicate_behavior": 2
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 5,
+      "candidate_id": "candidate-ad9861e341ac487ca87b265d6aabc7a4",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.252,
+            "mean_wall_seconds": 0.5012,
+            "total_solver_wall_seconds": 24.3027,
+            "total_solver_cpu_seconds": 24.265,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.252,
+                "wins": 12,
+                "ties": 0,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.252,
+              "mean_improvement_percent": 1.252,
+              "comparisons": 24,
+              "wins": 12,
+              "ties": 0,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.252,
+                  "wins": 12,
+                  "ties": 0,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-ad9861e341ac487ca87b265d6aabc7a4",
+        "candidate-2a9872f5c1b141d19a3feafe849c9fdd"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 4,
+        "reason_counts": {
+          "admitted": 4,
+          "duplicate_behavior": 2,
+          "no_op_edit": 2
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule to two_opt_star for stronger local search.\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"two_opt_star\",\"max_rounds\":40,\"or_opt_segment\":1}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule to vnd for simpler local moves.\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"vnd\",\"max_rounds\":40,\"or_opt_segment\":3}}"
+            }
+          },
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Change route_score to max(distance, depot_left, depot_right).\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"max\",\"right\":{\"kind\":\"constant\",\"value\":0.0}}}"
+            }
+          },
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule to intra_two_opt for simpler local moves.\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"intra_two_opt\",\"max_rounds\":40,\"or_opt_segment\":1}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 4,
+            "reason_counts": {
+              "admitted": 4,
+              "duplicate_behavior": 2,
+              "no_op_edit": 2
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 6,
+      "candidate_id": "candidate-9a0909b9f5c74234a32e4c7fd5148ecd",
+      "operator": "mutate",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.2631,
+            "mean_wall_seconds": 0.5012,
+            "total_solver_wall_seconds": 24.2426,
+            "total_solver_cpu_seconds": 24.2349,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.2631,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.2631,
+              "mean_improvement_percent": 1.2631,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.2631,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-81d920b20eda401094df6a90ddb8facd",
+        "candidate-9a0909b9f5c74234a32e4c7fd5148ecd"
+      ],
+      "screen_report": {
+        "drawn": 6,
+        "admitted": 2,
+        "reason_counts": {
+          "admitted": 2,
+          "duplicate_behavior": 4
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule from intra_two_opt to vnd for parent 1\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"vnd\",\"max_rounds\":40,\"or_opt_segment\":3}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Change neighborhood from union_depot to k_nearest for parent 1\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\",\"neighbors\":12,\"top_k\":8}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule from intra_two_opt to two_opt_star for parent 1\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"two_opt_star\",\"max_rounds\":40,\"or_opt_segment\":1}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Modify route_score to use depot_left and depot_right in savings.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 6,
+            "admitted": 2,
+            "reason_counts": {
+              "admitted": 2,
+              "duplicate_behavior": 4
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 7,
+      "candidate_id": "candidate-b579a47756bc4cfa910b94652e9b6c9b",
+      "operator": "recombine",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.2684,
+            "mean_wall_seconds": 0.5011,
+            "total_solver_wall_seconds": 24.3199,
+            "total_solver_cpu_seconds": 24.2926,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.2684,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.2684,
+              "mean_improvement_percent": 1.2684,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.2684,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-b579a47756bc4cfa910b94652e9b6c9b",
+        "candidate-66c64633d534493c9d09a434b0f424b0"
+      ],
+      "screen_report": {
+        "drawn": 16,
+        "admitted": 2,
+        "reason_counts": {
+          "admitted": 2,
+          "duplicate_behavior": 2,
+          "no_op_edit": 12
+        },
+        "rejections": [
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Combine depot_right penalty with distance for route_score from parent 1.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}"
+            }
+          },
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule from vnd to intra_two_opt for parent 1.\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"intra_two_opt\",\"max_rounds\":40,\"or_opt_segment\":1}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Change route_score logic to max(distance, depot_left, depot_right) for parent 1.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"max\",\"right\":{\"kind\":\"constant\",\"value\":0.0}}}"
+            }
+          },
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch neighborhood from k_nearest to union_depot for parent 1.\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"union_depot\",\"neighbors\":12,\"top_k\":8}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Change route_score logic to sub(distance, depot_left) for parent 1.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}}}"
+            }
+          },
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule from two_opt_star to intra_two_opt for parent 1.\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"intra_two_opt\",\"max_rounds\":40,\"or_opt_segment\":1}}"
+            }
+          }
+        ],
+        "generation_round": 2,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 0,
+            "reason_counts": {
+              "no_op_edit": 8
+            }
+          },
+          {
+            "generation_round": 2,
+            "drawn": 8,
+            "admitted": 2,
+            "reason_counts": {
+              "admitted": 2,
+              "duplicate_behavior": 2,
+              "no_op_edit": 4
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 8,
+      "candidate_id": "candidate-c19ac128267c4f6b822ab785ef585d03",
+      "operator": "distill",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.4148,
+            "mean_wall_seconds": 0.5013,
+            "total_solver_wall_seconds": 24.2678,
+            "total_solver_cpu_seconds": 24.2505,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.4148,
+                "wins": 12,
+                "ties": 0,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.4148,
+              "mean_improvement_percent": 1.4148,
+              "comparisons": 24,
+              "wins": 12,
+              "ties": 0,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.4148,
+                  "wins": 12,
+                  "ties": 0,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-3426b65aff954aedae422fe8014dddc6",
+        "candidate-c19ac128267c4f6b822ab785ef585d03"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 2,
+        "reason_counts": {
+          "admitted": 2,
+          "duplicate_behavior": 3,
+          "no_op_edit": 3
+        },
+        "rejections": [
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch neighborhood from union_depot to k_nearest for parent 1.\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\",\"neighbors\":12,\"top_k\":8}}"
+            }
+          },
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Modify route_score to use depot_right in savings.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}"
+            }
+          },
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule from vnd to intra_two_opt for simpler local moves.\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"intra_two_opt\",\"max_rounds\":40,\"or_opt_segment\":1}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Change neighborhood to union_depot for broader search space.\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"union_depot\",\"neighbors\":12,\"top_k\":8}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch neighborhood from k_nearest to union_depot for broader search.\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"union_depot\",\"neighbors\":12,\"top_k\":8}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch route_score to max distance constant.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"max\",\"right\":{\"kind\":\"constant\",\"value\":0.0}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 2,
+            "reason_counts": {
+              "admitted": 2,
+              "duplicate_behavior": 3,
+              "no_op_edit": 3
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 9,
+      "candidate_id": "candidate-a04e6cbcca2b4d479973d0e46258ede6",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.0417,
+            "mean_wall_seconds": 0.5014,
+            "total_solver_wall_seconds": 24.197,
+            "total_solver_cpu_seconds": 24.139,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.0417,
+                "wins": 10,
+                "ties": 0,
+                "losses": 14
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.0417,
+              "mean_improvement_percent": 1.0417,
+              "comparisons": 24,
+              "wins": 10,
+              "ties": 0,
+              "losses": 14,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.0417,
+                  "wins": 10,
+                  "ties": 0,
+                  "losses": 14
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-641dcb0ed2514c86a1161b0b66f10947",
+        "candidate-a04e6cbcca2b4d479973d0e46258ede6"
+      ],
+      "screen_report": {
+        "drawn": 9,
+        "admitted": 6,
+        "reason_counts": {
+          "admitted": 6,
+          "duplicate_behavior": 2,
+          "type_rejected": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Tune stagnation limit to 12.\",\"operator\":\"set_parameter\",\"target\":\"adaptation.stagnation_limit\",\"value\":{\"value\":12}}"
+            }
+          },
+          {
+            "reason": "type_rejected",
+            "detail": "acceptance.slack must be in [0.0, 0.2]",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Change acceptance kind to slack.\",\"operator\":\"replace_component\",\"target\":\"acceptance\",\"value\":{\"decay\":0.95,\"kind\":\"slack\",\"slack\":1.0}}"
+            }
+          }
+        ],
+        "generation_round": 2,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 1,
+            "admitted": 0,
+            "reason_counts": {
+              "duplicate_behavior": 1
+            }
+          },
+          {
+            "generation_round": 2,
+            "drawn": 8,
+            "admitted": 6,
+            "reason_counts": {
+              "admitted": 6,
+              "duplicate_behavior": 1,
+              "type_rejected": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 10,
+      "candidate_id": "candidate-3152deaba4a34d868c130eb11be7f58a",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.8806,
+            "mean_wall_seconds": 0.5056,
+            "total_solver_wall_seconds": 24.3152,
+            "total_solver_cpu_seconds": 24.2969,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.8806,
+                "wins": 9,
+                "ties": 0,
+                "losses": 15
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.8806,
+              "mean_improvement_percent": 0.8806,
+              "comparisons": 24,
+              "wins": 9,
+              "ties": 0,
+              "losses": 15,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.8806,
+                  "wins": 9,
+                  "ties": 0,
+                  "losses": 15
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-3152deaba4a34d868c130eb11be7f58a",
+        "candidate-b03a9ff1d55b49f1ba5b10d79086a60c"
+      ],
+      "screen_report": {
+        "drawn": 6,
+        "admitted": 5,
+        "reason_counts": {
+          "admitted": 5,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch neighborhood from union_depot to k_nearest for parent 1.\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\",\"neighbors\":12,\"top_k\":8}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 6,
+            "admitted": 5,
+            "reason_counts": {
+              "admitted": 5,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 11,
+      "candidate_id": "candidate-8694b612e515491ca6aa1121d0283c8d",
+      "operator": "mutate",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.5206,
+            "mean_wall_seconds": 0.5013,
+            "total_solver_wall_seconds": 24.3066,
+            "total_solver_cpu_seconds": 24.2681,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.5206,
+                "wins": 13,
+                "ties": 0,
+                "losses": 11
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.5206,
+              "mean_improvement_percent": 1.5206,
+              "comparisons": 24,
+              "wins": 13,
+              "ties": 0,
+              "losses": 11,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.5206,
+                  "wins": 13,
+                  "ties": 0,
+                  "losses": 11
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-8694b612e515491ca6aa1121d0283c8d",
+        "candidate-8a44a9019ed14726b7110f23f5165fc3"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "no_op_edit": 1
+        },
+        "rejections": [
+          {
+            "reason": "no_op_edit",
+            "detail": "the edit reproduces the selected parent genome",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch constructor from savings to sequential_insertion for better initialization.\",\"operator\":\"replace_component\",\"target\":\"constructor\",\"value\":{\"kind\":\"sequential_insertion\"}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "no_op_edit": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 12,
+      "candidate_id": "candidate-4e453822c2cc4da1af0420fd21e961d9",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.6973,
+            "mean_wall_seconds": 0.5012,
+            "total_solver_wall_seconds": 24.242,
+            "total_solver_cpu_seconds": 24.223,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.6973,
+                "wins": 13,
+                "ties": 0,
+                "losses": 11
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.6973,
+              "mean_improvement_percent": 1.6973,
+              "comparisons": 24,
+              "wins": 13,
+              "ties": 0,
+              "losses": 11,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.6973,
+                  "wins": 13,
+                  "ties": 0,
+                  "losses": 11
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-ff1155302a8d436b80b7ce5050a82706",
+        "candidate-4e453822c2cc4da1af0420fd21e961d9"
+      ],
+      "screen_report": {
+        "drawn": 6,
+        "admitted": 3,
+        "reason_counts": {
+          "admitted": 3,
+          "duplicate_behavior": 3
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Tune stagnation limit to 24.\",\"operator\":\"set_parameter\",\"target\":\"adaptation.stagnation_limit\",\"value\":{\"value\":24}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch neighborhood from union_depot to k_nearest for parent 1.\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\",\"neighbors\":12,\"top_k\":8}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch constructor from sequential_insertion to savings.\",\"operator\":\"replace_component\",\"target\":\"constructor\",\"value\":{\"kind\":\"savings\"}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 6,
+            "admitted": 3,
+            "reason_counts": {
+              "admitted": 3,
+              "duplicate_behavior": 3
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 13,
+      "candidate_id": "candidate-1ad8bbdb015a46b6a5b9b9b0ec5d574f",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.7077,
+            "mean_wall_seconds": 0.5038,
+            "total_solver_wall_seconds": 24.3303,
+            "total_solver_cpu_seconds": 24.3153,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.7077,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.7077,
+              "mean_improvement_percent": 0.7077,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.7077,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-1ad8bbdb015a46b6a5b9b9b0ec5d574f"
+      ],
+      "screen_report": {
+        "drawn": 5,
+        "admitted": 1,
+        "reason_counts": {
+          "admitted": 1,
+          "duplicate_behavior": 4
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule from vnd to intra_two_opt for simpler local moves.\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"intra_two_opt\",\"max_rounds\":40,\"or_opt_segment\":1}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Tune stagnation limit to 24.\",\"operator\":\"set_parameter\",\"target\":\"adaptation.stagnation_limit\",\"value\":{\"value\":24}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch neighborhood from union_depot to k_nearest for parent 1.\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\",\"neighbors\":12,\"top_k\":8}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Modify route_score to use depot_right in savings.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 5,
+            "admitted": 1,
+            "reason_counts": {
+              "admitted": 1,
+              "duplicate_behavior": 4
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 14,
+      "candidate_id": "candidate-90922a2d1ca847ba9f8d1292214354f5",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.1682,
+            "mean_wall_seconds": 0.5061,
+            "total_solver_wall_seconds": 24.4213,
+            "total_solver_cpu_seconds": 24.4068,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.1682,
+                "wins": 5,
+                "ties": 0,
+                "losses": 19
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.1682,
+              "mean_improvement_percent": 0.1682,
+              "comparisons": 24,
+              "wins": 5,
+              "ties": 0,
+              "losses": 19,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.1682,
+                  "wins": 5,
+                  "ties": 0,
+                  "losses": 19
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-d3bd6c039e5c4b859cd4c61a33089bf6",
+        "candidate-90922a2d1ca847ba9f8d1292214354f5"
+      ],
+      "screen_report": {
+        "drawn": 13,
+        "admitted": 4,
+        "reason_counts": {
+          "admitted": 4,
+          "duplicate_behavior": 9
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Increase stagnation limit to allow longer local search before diversification.\",\"operator\":\"set_parameter\",\"target\":\"adaptation.stagnation_limit\",\"value\":{\"value\":24}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch neighborhood from k_nearest to union_depot for broader search.\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"union_depot\"}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Change route_score to use max(distance, 0) to avoid negative savings.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"max\",\"right\":{\"kind\":\"constant\",\"value\":0.0}}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch acceptance from strict to annealed for probabilistic moves.\",\"operator\":\"replace_component\",\"target\":\"acceptance\",\"value\":{\"kind\":\"annealed\"}}"
+            }
+          }
+        ],
+        "generation_round": 2,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 5,
+            "admitted": 0,
+            "reason_counts": {
+              "duplicate_behavior": 5
+            }
+          },
+          {
+            "generation_round": 2,
+            "drawn": 8,
+            "admitted": 4,
+            "reason_counts": {
+              "admitted": 4,
+              "duplicate_behavior": 4
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 15,
+      "candidate_id": "candidate-16bb4d069f2842548abebe6626112024",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.585,
+            "mean_wall_seconds": 0.5076,
+            "total_solver_wall_seconds": 24.4375,
+            "total_solver_cpu_seconds": 24.4257,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.585,
+                "wins": 7,
+                "ties": 0,
+                "losses": 17
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.585,
+              "mean_improvement_percent": 0.585,
+              "comparisons": 24,
+              "wins": 7,
+              "ties": 0,
+              "losses": 17,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.585,
+                  "wins": 7,
+                  "ties": 0,
+                  "losses": 17
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-16bb4d069f2842548abebe6626112024",
+        "candidate-9e34e3059fdf4b5b964561e6766b682e"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 2,
+        "reason_counts": {
+          "admitted": 2,
+          "duplicate_behavior": 6
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch acceptance from strict to annealed for better local search.\",\"operator\":\"replace_component\",\"target\":\"acceptance\",\"value\":{\"kind\":\"annealed\"}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Tune stagnation limit to 24.\",\"operator\":\"set_parameter\",\"target\":\"adaptation.stagnation_limit\",\"value\":{\"value\":24}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch neighborhood from union_depot to k_nearest for parent 1.\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\"}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Modify route_score to use depot_right in savings.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule from vnd to intra_two_opt for simpler local moves.\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"intra_two_opt\"}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch route_score from binary subtraction to max with constant zero for distance-only scoring.\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"max\",\"right\":{\"kind\":\"constant\",\"value\":0.0}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 2,
+            "reason_counts": {
+              "admitted": 2,
+              "duplicate_behavior": 6
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 16,
+      "candidate_id": "candidate-0180bb3b00b64491a068af4d7a31a164",
+      "operator": "mutate",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.7166,
+            "mean_wall_seconds": 0.5013,
+            "total_solver_wall_seconds": 24.288,
+            "total_solver_cpu_seconds": 24.2799,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.7166,
+                "wins": 13,
+                "ties": 0,
+                "losses": 11
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.7166,
+              "mean_improvement_percent": 1.7166,
+              "comparisons": 24,
+              "wins": 13,
+              "ties": 0,
+              "losses": 11,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.7166,
+                  "wins": 13,
+                  "ties": 0,
+                  "losses": 11
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-90e8913e6a2048c7a919b275b69e1118",
+        "candidate-0180bb3b00b64491a068af4d7a31a164"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "type_rejected": 1
+        },
+        "rejections": [
+          {
+            "reason": "type_rejected",
+            "detail": "move_schedule requires kind, max_rounds, and or_opt_segment",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch move_schedule from intra_two_opt to or_opt for segment-based moves.\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"or_opt\",\"max_rounds\":40,\"segment\":1}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "type_rejected": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 17,
+      "candidate_id": "candidate-b43392cf33a749a7aefbdfb3bb3a16b0",
+      "operator": "mutate",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.8658,
+            "mean_wall_seconds": 0.5015,
+            "total_solver_wall_seconds": 24.2654,
+            "total_solver_cpu_seconds": 24.2333,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.8658,
+                "wins": 13,
+                "ties": 0,
+                "losses": 11
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.8658,
+              "mean_improvement_percent": 1.8658,
+              "comparisons": 24,
+              "wins": 13,
+              "ties": 0,
+              "losses": 11,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.8658,
+                  "wins": 13,
+                  "ties": 0,
+                  "losses": 11
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-b43392cf33a749a7aefbdfb3bb3a16b0",
+        "candidate-a26e74e7665e4e6fb83a3c7dc978c8ec"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"Switch acceptance from annealed to strict.\",\"operator\":\"replace_component\",\"target\":\"acceptance\",\"value\":{\"decay\":1.0,\"kind\":\"strict\",\"slack\":0.0}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    }
+  ],
+  "holdout": {
+    "selection_rule": "lowest gate_1 paired_gap_percent; proposal ordinal then patch digest tie break",
+    "selected_candidate_id": "candidate-b43392cf33a749a7aefbdfb3bb3a16b0",
+    "development_paired_gap_percent": -1.8657664873021214,
+    "splits": [
+      "test_iid"
+    ],
+    "evidence_role": "fresh_confirmatory_test",
+    "evaluation_id": "evaluation-497eba9153644350873218d80953948b",
+    "gate": "pass",
+    "metric_vector": {
+      "runs": 40,
+      "ok_rate": 1.0,
+      "mean_gap_percent": null,
+      "paired_gap_percent": -0.8277253440920621,
+      "mean_wall_seconds": 0.5012816224249036,
+      "total_solver_wall_seconds": 40.4973933930014,
+      "total_solver_cpu_seconds": 40.376132,
+      "solver_cells": 80,
+      "strata": [
+        {
+          "split": "test_iid",
+          "family": "c04-fleet-cost-high",
+          "comparisons": 40,
+          "paired_gap_percent": -0.8277253440920621,
+          "wins": 12,
+          "ties": 0,
+          "losses": 28
+        }
+      ]
+    },
+    "paired_baselines": {
+      "vrp-ils": {
+        "paired_gap_percent": -0.8277253440920621,
+        "mean_improvement_percent": 0.8277253440920621,
+        "comparisons": 40,
+        "wins": 12,
+        "ties": 0,
+        "losses": 28,
+        "strata": [
+          {
+            "split": "test_iid",
+            "family": "c04-fleet-cost-high",
+            "comparisons": 40,
+            "paired_gap_percent": -0.8277253440920621,
+            "wins": 12,
+            "ties": 0,
+            "losses": 28
+          }
+        ]
+      }
+    }
+  }
+}

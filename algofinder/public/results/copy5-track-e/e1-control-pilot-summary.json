@@ -1,0 +1,2565 @@
+{
+  "campaign_id": "vrp-hir-pilot-20260831-000042",
+  "campaign_root": "/home/vniversvs/Documents/Codex/2026-08-30/well-and-here-s-the-thing/work/copy5-track-e/campaigns-e1-control/vrp-hir-pilot-20260831-000042",
+  "base_commit": "fdf51b108ca4d8500cb6f79670b3e34cffbcd67f",
+  "model": "qwen2.5-coder:7b",
+  "problem": "vrp",
+  "candidate_template": "vrp-hir-v1",
+  "paired_baseline_solver_ids": [
+    "vrp-ils"
+  ],
+  "per_cell_budget_seconds": 0.5,
+  "per_cell_timeout_seconds": 2.5,
+  "representation": "hir",
+  "backend": "evolution",
+  "model_seed": 6838,
+  "model_identity": {
+    "backend": "evolution",
+    "implementation": "typed-hir-evolution-v2",
+    "model": "typed-hir-evolution-v1",
+    "representation": "hir"
+  },
+  "learned_policy_id": null,
+  "learned_policy_digest": null,
+  "distribution_profile_id": null,
+  "distribution_profile_digest": null,
+  "evidence_role": "public_learning",
+  "episode_id": "episode-0c418784986540b6835625abdc1f1f9b",
+  "agent_run_id": "agent-run-8a154225d4c54eb7b28d98867f0a72a3",
+  "provenance": {
+    "git_head": "fdf51b108ca4d8500cb6f79670b3e34cffbcd67f",
+    "worktree_clean_for_experiment_sources": true,
+    "dirty_source_paths": [],
+    "source_digest": "a70a1e8782c48914cbd1d49e3dcb01a650828ce437d8153126651ea2d3df7a17",
+    "source_snapshot": "provenance/experiment-sources.json",
+    "file_digests": {
+      "algofinder/algofinder/agents/__init__.py": "5655e0904ac11bbf91abe9c11bcc675f41115d28abc2763665a374fdd335b277",
+      "algofinder/algofinder/agents/ablation.py": "931798e1ea0281a0095f453b7ba990bc6cf06e76a4f089234a8084887e896eb4",
+      "algofinder/algofinder/agents/benchmark_adapter.py": "e780a3935f261f2110984bb70306be3f179a411830ec3677276ccc8c7e8d063b",
+      "algofinder/algofinder/agents/campaign.py": "601a5c998c9bf0efb6cd7444665011df78a926c165e8242425bfb0c64a81d7dc",
+      "algofinder/algofinder/agents/candidate_templates.py": "2011d60fc72ac84bb25830362b02675a1a4dc5ee1875c406be9559236c3ecc1a",
+      "algofinder/algofinder/agents/cli.py": "accce4a92b006e141b7af2fe167f9aa03c518d5c4feeab9ba2b592bc41e59f47",
+      "algofinder/algofinder/agents/contracts.py": "f0c7a2e9b65c72f1488809345e1c96544086895e1716ff25cba4fbc4e4f87446",
+      "algofinder/algofinder/agents/evaluation.py": "7e88e8f9607dd711de269f04004862ce716ead92a6ef665dbfb3a11e1630c087",
+      "algofinder/algofinder/agents/evaluator_worker.py": "5bfb71fec23992bf70b2a8b7588cb80aa0e7669bffe31d41ab968dc3f82a984d",
+      "algofinder/algofinder/agents/experiment_manifests.py": "629100b168b7131c7bf467a98a27695aa9b5c7dbb70bfb4de9724ee7cb8c60ce",
+      "algofinder/algofinder/agents/feedback.py": "8cc77272045791959230bf5bf88f7d69cc0d47be357831e495ccde5396c7bf1f",
+      "algofinder/algofinder/agents/genome.py": "d6636bebbaadde03411c69edcb570eebd4a1fe00a13e65d4f39b8698df902f4d",
+      "algofinder/algofinder/agents/harness_calibration.py": "a70a680bc92651da2dd09038664adb97e66a0dcc4c5e0b9a583fe5903a300724",
+      "algofinder/algofinder/agents/hir_evolution.py": "74343ba96c485230033e3c615d5a0798a7ff35483ba64a0e8164fb56755deeea",
+      "algofinder/algofinder/agents/learned_policy_comparison.py": "1aad58dec421eddda6fce8239dce2ac8032212050ef0f8210a3a7c4d16018d40",
+      "algofinder/algofinder/agents/learning/__init__.py": "e65dc884a35a5d4a7ec75c7ab346139f74eec5a28f41a2ac0e47b77f485e3114",
+      "algofinder/algofinder/agents/learning/backfill.py": "eefe00e44c8d5756387afca8534221ca79205117aeab74e56af33c111c3b0df3",
+      "algofinder/algofinder/agents/learning/cli.py": "c7daac844a61e8509f3ac77a39470c6893182a6b85354514c3b85d8b826cc7be",
+      "algofinder/algofinder/agents/learning/contracts.py": "3c222357ee493ff89f7544cd7a684afb81930e95f1b395b866c0db88b4890f37",
+      "algofinder/algofinder/agents/learning/dataset.py": "e5af6555d60b6d330632236a5853f2a0a7087d13c56714e71fc82dbee94ea5f9",
+      "algofinder/algofinder/agents/learning/distributions.py": "aab7eb9776bf214e681f9a2a78033b992cdfd33484e31a0d7a742372f20e5ed6",
+      "algofinder/algofinder/agents/learning/eligibility.py": "ebd30b42e408c6aceac3ee9d4925af6ec310720d0e1318ed39f0cadca2b215c3",
+      "algofinder/algofinder/agents/learning/features.py": "374db1e4d99c676003adf329ae7ffb39436b4652a86c7bc6bc08282ec5413e38",
+      "algofinder/algofinder/agents/learning/finetune_eligibility.py": "0a6dec687ca3586434a9732b5864ca145a2db19da5b11f2affdf8593e97f6c4d",
+      "algofinder/algofinder/agents/learning/memory.py": "26fe9475656cbddb192ea6aaccc87179a4e0a59ad7c78b39c39f8631d83485d8",
+      "algofinder/algofinder/agents/learning/models.py": "3662895d4c55891c697044cd7437de0c790feb73a18497006aab1709f4abea58",
+      "algofinder/algofinder/agents/learning/normalization.py": "aaa284e9c4ac6368113758de196a28c850208abc0f80480feec56a7580e46d4e",
+      "algofinder/algofinder/agents/learning/outer_evaluation.py": "8a29b5f18123359d8c4fefd69a5bed5a7d8f61987321b9c68b250e352cfc5e91",
+      "algofinder/algofinder/agents/learning/policy.py": "6de681f2e84d2437d325f32cf261f2a929013d7faf58f78367f072b8d76c05f3",
+      "algofinder/algofinder/agents/learning/proposal.py": "97d2cf4e450b2c7cdf69c5c717a95277ce9785a5615b7d191af5d7840c38d016",
+      "algofinder/algofinder/agents/learning/recorder.py": "31aca7a4d8f4fd4762e662ae8423e997cd3aed371351b9f6f2ab7e1458b53dfa",
+      "algofinder/algofinder/agents/learning/store.py": "b6db7357599ffaf9b1ecb118fc3e7c8556b5deffa6b5d6937400988c4a0d64b2",
+      "algofinder/algofinder/agents/learning/trainer.py": "5881a48fe848d1a3721e620541f952a51a125f828c02588dc2938f4202664549",
+      "algofinder/algofinder/agents/ledger.py": "8052eddce0e526b81d491935cd436e8a80a6643b64781bc2a76b06f413a83358",
+      "algofinder/algofinder/agents/model_comparison.py": "ee1121252cb41003b3dad454ee8eaf84b28760df74222217dc61150caf6445a0",
+      "algofinder/algofinder/agents/ollama_model.py": "9bad0f356393112486fbce194c81d823164b9f8c7062580b6ab3640dbedf36f6",
+      "algofinder/algofinder/agents/pilot.py": "0dbdcd8331e5323cf9209a9fa955c9fa3d566416a095cd9d94d4bf1f1f6b6ac3",
+      "algofinder/algofinder/agents/problem_lanes.py": "d45cd6ad5643905626d184f1bff2df9153916756fc79a5dc3f773170b2a73a52",
+      "algofinder/algofinder/agents/quality_diversity.py": "6f1d138fe63ad801e7dd44e097839dd44369e5bc0e60d31456a9e9fce659099a",
+      "algofinder/algofinder/agents/research.py": "f9ebc21ac6478e655c55720f6e9fac0e0d64357f58fbee6fc8a44e823e70eba8",
+      "algofinder/algofinder/agents/sandbox.py": "6e580ad0099db57e052e9824fa901ed375cfbdce9a2ec08f00ccba4e7387c4e7",
+      "algofinder/algofinder/agents/scaffolds.py": "6f49e1192ed2fb2034f066ac1ef1e75007614ad56ffb5708509774528d628ba1",
+      "algofinder/algofinder/agents/screening.py": "ae98ce01809847285b9c2b15b60841fbcb8f650047a81fd034adf7ba56a34c35",
+      "algofinder/algofinder/agents/three_model_comparison.py": "d7f020c1b2fd8a0f27e589df470c5ad0d3761924a7bec0de2a029b153e19ca4f",
+      "algofinder/algofinder/agents/tools.py": "28b2e4653621063a1249f95ea97a786fcc9a4764f88859a17034e182940ad7f1",
+      "algofinder/algofinder/agents/tsp_hir.py": "4d21756c415c683e408c741e932e960d93285549182b16146ba3c949bd87072e",
+      "algofinder/algofinder/agents/vrp_experiment_manifests.py": "178c4baabdeda80842b108ec4dbf63becc717e5f01c50680ea7313202ccc7522",
+      "algofinder/algofinder/agents/vrp_hir.py": "8a537e72f95f01a849b1dd52263fe471d3aa3902b5ca4cfbdf2fdce1401cdcce",
+      "algofinder/algofinder/agents/workspace.py": "4ae19c845abc375092a47e47615f2ced42aa3fce1e8424409555aa596760681f",
+      "algofinder/algofinder/harness/benchmark.py": "8708ef303cb43dc1b26e60ab2bbfe0d6c08737f4d4a33fd027538d5bb53d463f",
+      "algofinder/algofinder/solvers/vrp/local_search.py": "7fa09eeec74928b1306808475e943eeb01aeb949973c261faa9076d279d0d139",
+      "algofinder/algofinder/solvers/vrp/model.py": "b7463b7cd5c610f64e36d638f01d8bd02e74ec17b4b69a88ee75415add5af8c6",
+      "algofinder/algofinder/solvers/vrp/ruin_recreate.py": "08356e6ae02490bc332648fafb08397de4526a481ecbc7c83ff855857fbe63cf"
+    },
+    "base_commit": "fdf51b108ca4d8500cb6f79670b3e34cffbcd67f",
+    "worktree_clean": true,
+    "worktree_dirty_paths": [],
+    "dirty_worktree_allowed": false
+  },
+  "campaign_state": "review",
+  "pool_size": 8,
+  "max_evaluated_per_step": 2,
+  "screen_enabled": true,
+  "target_candidates": 48,
+  "max_proposal_rounds": 384,
+  "evaluated_candidates": 48,
+  "proposal_draws": 409,
+  "backend_calls": 409,
+  "model_usage": [],
+  "budget": {
+    "limits": {
+      "tokens": 9216000,
+      "wall_seconds": 14400,
+      "cpu_seconds": 7200,
+      "evaluation_seconds": 3600,
+      "validation_submissions": 1,
+      "challenge_submissions": 0
+    },
+    "used": {
+      "tokens": 0,
+      "wall_seconds": 0.0,
+      "cpu_seconds": 0.0,
+      "evaluation_seconds": 1192.0,
+      "validation_submissions": 1,
+      "challenge_submissions": 0
+    },
+    "reserved": {
+      "tokens": 0,
+      "wall_seconds": 0.0,
+      "cpu_seconds": 0.0,
+      "evaluation_seconds": 1192.0,
+      "validation_submissions": 1,
+      "challenge_submissions": 0
+    },
+    "actual": {
+      "tokens": 0,
+      "wall_seconds": 1356.6620669679978,
+      "cpu_seconds": 1201.9101640000001,
+      "evaluation_seconds": 1203.1852746629447,
+      "validation_submissions": 0,
+      "challenge_submissions": 0
+    },
+    "remaining": {
+      "tokens": 9216000,
+      "wall_seconds": 14400.0,
+      "cpu_seconds": 7200.0,
+      "evaluation_seconds": 2408.0,
+      "validation_submissions": 0,
+      "challenge_submissions": 0
+    }
+  },
+  "steps": [
+    {
+      "attempt": 1,
+      "candidate_id": "candidate-cbae3230e9cd448ab16f4f01b90e46b1",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.1158,
+            "mean_wall_seconds": 0.5028,
+            "total_solver_wall_seconds": 24.1964,
+            "total_solver_cpu_seconds": 24.181,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.1158,
+                "wins": 12,
+                "ties": 0,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.1158,
+              "mean_improvement_percent": -0.1158,
+              "comparisons": 24,
+              "wins": 12,
+              "ties": 0,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.1158,
+                  "wins": 12,
+                  "ties": 0,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-29b1c07d0f6240d69ddd53a2f1e52384",
+        "candidate-cbae3230e9cd448ab16f4f01b90e46b1"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 2,
+      "candidate_id": "candidate-e9ffe16aa3484ac7820f35ff64f6ff0e",
+      "operator": "recombine",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.1245,
+            "mean_wall_seconds": 0.5035,
+            "total_solver_wall_seconds": 24.1756,
+            "total_solver_cpu_seconds": 24.1644,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.1245,
+                "wins": 12,
+                "ties": 0,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.1245,
+              "mean_improvement_percent": -0.1245,
+              "comparisons": 24,
+              "wins": 12,
+              "ties": 0,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.1245,
+                  "wins": 12,
+                  "ties": 0,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-3eee25ea1708400caaee893f41837552",
+        "candidate-e9ffe16aa3484ac7820f35ff64f6ff0e"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"copy evaluator-selected donor component route_score into the first elite\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 3,
+      "candidate_id": "candidate-ed67194022ff41f5bcc41cad59db83fd",
+      "operator": "mutate",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.0912,
+            "mean_wall_seconds": 0.5029,
+            "total_solver_wall_seconds": 24.1895,
+            "total_solver_cpu_seconds": 24.1808,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.0912,
+                "wins": 11,
+                "ties": 1,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.0912,
+              "mean_improvement_percent": -0.0912,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 1,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.0912,
+                  "wins": 11,
+                  "ties": 1,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-bf65661404694cd0b55aeb2e300426db",
+        "candidate-ed67194022ff41f5bcc41cad59db83fd"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"condition\":{\"left\":{\"kind\":\"feature\",\"name\":\"demand_ratio\"},\"op\":\"gt\",\"right\":{\"kind\":\"constant\",\"value\":0.5}},\"kind\":\"if\",\"otherwise\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"mean_distance\"}},\"then\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}},\"op\":\"sub\",\"right\":{\"kind\":\"binary\",\"left\":{\"kind\":\"constant\",\"value\":0.091},\"op\":\"mul\",\"right\":{\"kind\":\"feature\",\"name\":\"demand_ratio\"}}}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 4,
+      "candidate_id": "candidate-9c502eb9006647579a120cc0da4f5702",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.0937,
+            "mean_wall_seconds": 0.5035,
+            "total_solver_wall_seconds": 24.1771,
+            "total_solver_cpu_seconds": 24.1646,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.0937,
+                "wins": 11,
+                "ties": 1,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.0937,
+              "mean_improvement_percent": -0.0937,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 1,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.0937,
+                  "wins": 11,
+                  "ties": 1,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-843793bdf15f459a95041e61deaec5f5",
+        "candidate-9c502eb9006647579a120cc0da4f5702"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 5,
+      "candidate_id": "candidate-b400505535e643348fa92ddb62f1c11f",
+      "operator": "distill",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.065,
+            "mean_wall_seconds": 0.5038,
+            "total_solver_wall_seconds": 24.2466,
+            "total_solver_cpu_seconds": 24.2341,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.065,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.065,
+              "mean_improvement_percent": -0.065,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.065,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-9690151de06344069507497527e237e8",
+        "candidate-b400505535e643348fa92ddb62f1c11f"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"acceptance\",\"value\":{\"decay\":1.0,\"kind\":\"strict\",\"slack\":0.0}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 6,
+      "candidate_id": "candidate-48df8e9334cb4452962b91055ddcd998",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.1636,
+            "mean_wall_seconds": 0.5039,
+            "total_solver_wall_seconds": 24.1807,
+            "total_solver_cpu_seconds": 24.1748,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.1636,
+                "wins": 12,
+                "ties": 0,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.1636,
+              "mean_improvement_percent": -0.1636,
+              "comparisons": 24,
+              "wins": 12,
+              "ties": 0,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.1636,
+                  "wins": 12,
+                  "ties": 0,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-48df8e9334cb4452962b91055ddcd998",
+        "candidate-f477b55c53cb4326bab28fba49eede83"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 7,
+      "candidate_id": "candidate-5d5d24a615b8466ba8d5c14a6e60f93e",
+      "operator": "mutate",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.748,
+            "mean_wall_seconds": 0.5045,
+            "total_solver_wall_seconds": 24.2209,
+            "total_solver_cpu_seconds": 24.198,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.748,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.748,
+              "mean_improvement_percent": -0.748,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.748,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-5d5d24a615b8466ba8d5c14a6e60f93e",
+        "candidate-070d76c71f0b4879906be9db102fcf30"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\",\"neighbors\":12,\"top_k\":8}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 8,
+      "candidate_id": "candidate-3cc1b3cf4b9e4e3aacc374c1a842ee9f",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.0042,
+            "mean_wall_seconds": 0.5034,
+            "total_solver_wall_seconds": 24.1908,
+            "total_solver_cpu_seconds": 24.1557,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.0042,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.0042,
+              "mean_improvement_percent": -0.0042,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.0042,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-b62ef255450141dc81588159b4e8471d",
+        "candidate-3cc1b3cf4b9e4e3aacc374c1a842ee9f"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 9,
+      "candidate_id": "candidate-c137896889514803b244d580e446f08c",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.2991,
+            "mean_wall_seconds": 0.5044,
+            "total_solver_wall_seconds": 24.231,
+            "total_solver_cpu_seconds": 24.1879,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.2991,
+                "wins": 10,
+                "ties": 0,
+                "losses": 14
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.2991,
+              "mean_improvement_percent": -0.2991,
+              "comparisons": 24,
+              "wins": 10,
+              "ties": 0,
+              "losses": 14,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.2991,
+                  "wins": 10,
+                  "ties": 0,
+                  "losses": 14
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-c137896889514803b244d580e446f08c",
+        "candidate-191ad9f83e8141e9b2b0d419c35c6971"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 10,
+      "candidate_id": "candidate-0771dd325488444d93640d3a385e50d9",
+      "operator": "recombine",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.122,
+            "mean_wall_seconds": 0.5046,
+            "total_solver_wall_seconds": 24.2826,
+            "total_solver_cpu_seconds": 24.2539,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.122,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.122,
+              "mean_improvement_percent": -0.122,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.122,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-2f2bd210a2224a28819c7cdcf65a2cfa",
+        "candidate-0771dd325488444d93640d3a385e50d9"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 6,
+        "reason_counts": {
+          "admitted": 6,
+          "duplicate_behavior": 2
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"copy evaluator-selected donor component diversification into the first elite\",\"operator\":\"replace_component\",\"target\":\"diversification\",\"value\":{\"iterations\":24,\"kind\":\"ruin_recreate\",\"radial_probability\":0.75,\"removal_fraction\":0.15}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"acceptance\",\"value\":{\"decay\":1.0,\"kind\":\"strict\",\"slack\":0.0}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 6,
+            "reason_counts": {
+              "admitted": 6,
+              "duplicate_behavior": 2
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 11,
+      "candidate_id": "candidate-2995aee62db54bf68635f58d91c26950",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.2559,
+            "mean_wall_seconds": 0.5027,
+            "total_solver_wall_seconds": 24.1895,
+            "total_solver_cpu_seconds": 24.172,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.2559,
+                "wins": 9,
+                "ties": 0,
+                "losses": 15
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.2559,
+              "mean_improvement_percent": -0.2559,
+              "comparisons": 24,
+              "wins": 9,
+              "ties": 0,
+              "losses": 15,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.2559,
+                  "wins": 9,
+                  "ties": 0,
+                  "losses": 15
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-2995aee62db54bf68635f58d91c26950",
+        "candidate-b5db52f6700b48d98dfd937df2e9c67c"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 12,
+      "candidate_id": "candidate-eacadf81fbd04f8a9e67a183af2b578a",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.1133,
+            "mean_wall_seconds": 0.5042,
+            "total_solver_wall_seconds": 24.1826,
+            "total_solver_cpu_seconds": 24.1534,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.1133,
+                "wins": 13,
+                "ties": 0,
+                "losses": 11
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.1133,
+              "mean_improvement_percent": -0.1133,
+              "comparisons": 24,
+              "wins": 13,
+              "ties": 0,
+              "losses": 11,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.1133,
+                  "wins": 13,
+                  "ties": 0,
+                  "losses": 11
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-8b1ed4f0872a4cdd994823fed93335da",
+        "candidate-eacadf81fbd04f8a9e67a183af2b578a"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 13,
+      "candidate_id": "candidate-450070df3530420c81b47628ff7828a7",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.0937,
+            "mean_wall_seconds": 0.5028,
+            "total_solver_wall_seconds": 24.2085,
+            "total_solver_cpu_seconds": 24.1787,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.0937,
+                "wins": 11,
+                "ties": 1,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.0937,
+              "mean_improvement_percent": -0.0937,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 1,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.0937,
+                  "wins": 11,
+                  "ties": 1,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-5355779e4517471584e9422750794389",
+        "candidate-450070df3530420c81b47628ff7828a7"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"condition\":{\"left\":{\"kind\":\"feature\",\"name\":\"demand_ratio\"},\"op\":\"gt\",\"right\":{\"kind\":\"constant\",\"value\":0.5}},\"kind\":\"if\",\"otherwise\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"mean_distance\"}},\"then\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 14,
+      "candidate_id": "candidate-f05941d558144971b6c01a05bd3cc39c",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.4908,
+            "mean_wall_seconds": 0.5026,
+            "total_solver_wall_seconds": 24.1571,
+            "total_solver_cpu_seconds": 24.1418,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.4908,
+                "wins": 7,
+                "ties": 1,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.4908,
+              "mean_improvement_percent": -0.4908,
+              "comparisons": 24,
+              "wins": 7,
+              "ties": 1,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.4908,
+                  "wins": 7,
+                  "ties": 1,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-f05941d558144971b6c01a05bd3cc39c",
+        "candidate-50772b805f9d482c815f5a177b4a0799"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 15,
+      "candidate_id": "candidate-5bdbbad4ec374711a9a838eeb4eadacc",
+      "operator": "distill",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.2623,
+            "mean_wall_seconds": 0.5043,
+            "total_solver_wall_seconds": 24.2729,
+            "total_solver_cpu_seconds": 24.2577,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.2623,
+                "wins": 10,
+                "ties": 0,
+                "losses": 14
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.2623,
+              "mean_improvement_percent": -0.2623,
+              "comparisons": 24,
+              "wins": 10,
+              "ties": 0,
+              "losses": 14,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.2623,
+                  "wins": 10,
+                  "ties": 0,
+                  "losses": 14
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-5bdbbad4ec374711a9a838eeb4eadacc",
+        "candidate-6c6641b076124b47aa8dcc0760805b28"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"distill evaluator-selected HIR component route_score\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 16,
+      "candidate_id": "candidate-f5e2d6a3881340d3a4d62eb77a2b8109",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.0545,
+            "mean_wall_seconds": 0.5028,
+            "total_solver_wall_seconds": 24.1766,
+            "total_solver_cpu_seconds": 24.1336,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.0545,
+                "wins": 11,
+                "ties": 1,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.0545,
+              "mean_improvement_percent": -0.0545,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 1,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.0545,
+                  "wins": 11,
+                  "ties": 1,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-f5e2d6a3881340d3a4d62eb77a2b8109",
+        "candidate-34bd85a1774c47a985a1193427d0ac01"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 17,
+      "candidate_id": "candidate-8a23c9e55fb84b1fab6ba4afec26b323",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.0906,
+            "mean_wall_seconds": 0.5029,
+            "total_solver_wall_seconds": 24.2143,
+            "total_solver_cpu_seconds": 24.1837,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.0906,
+                "wins": 13,
+                "ties": 0,
+                "losses": 11
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.0906,
+              "mean_improvement_percent": -0.0906,
+              "comparisons": 24,
+              "wins": 13,
+              "ties": 0,
+              "losses": 11,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.0906,
+                  "wins": 13,
+                  "ties": 0,
+                  "losses": 11
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-0d66a1ec1e42415da5f14a8306af7d82",
+        "candidate-8a23c9e55fb84b1fab6ba4afec26b323"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 18,
+      "candidate_id": "candidate-4439e4531f894e9580cf1b64233597e2",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.0138,
+            "mean_wall_seconds": 0.5035,
+            "total_solver_wall_seconds": 24.1813,
+            "total_solver_cpu_seconds": 24.1574,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.0138,
+                "wins": 12,
+                "ties": 1,
+                "losses": 11
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.0138,
+              "mean_improvement_percent": -0.0138,
+              "comparisons": 24,
+              "wins": 12,
+              "ties": 1,
+              "losses": 11,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.0138,
+                  "wins": 12,
+                  "ties": 1,
+                  "losses": 11
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-4439e4531f894e9580cf1b64233597e2",
+        "candidate-8c9227831dfd43c691aa5278edd350ea"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 19,
+      "candidate_id": "candidate-697e98efdd1741088ed15818f46177c2",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.3564,
+            "mean_wall_seconds": 0.5035,
+            "total_solver_wall_seconds": 24.2371,
+            "total_solver_cpu_seconds": 24.2197,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.3564,
+                "wins": 11,
+                "ties": 1,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.3564,
+              "mean_improvement_percent": -0.3564,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 1,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.3564,
+                  "wins": 11,
+                  "ties": 1,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-697e98efdd1741088ed15818f46177c2",
+        "candidate-5404cce9539b4272b1625375da623bdb"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 6,
+        "reason_counts": {
+          "admitted": 6,
+          "duplicate_behavior": 2
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"condition\":{\"left\":{\"kind\":\"feature\",\"name\":\"demand_ratio\"},\"op\":\"gt\",\"right\":{\"kind\":\"constant\",\"value\":0.5}},\"kind\":\"if\",\"otherwise\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"mean_distance\"}},\"then\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"swap\",\"max_rounds\":36,\"or_opt_segment\":1}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 6,
+            "reason_counts": {
+              "admitted": 6,
+              "duplicate_behavior": 2
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 20,
+      "candidate_id": "candidate-de4389373fc84c058403b4374a7d8b0a",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.009,
+            "mean_wall_seconds": 0.5035,
+            "total_solver_wall_seconds": 24.2173,
+            "total_solver_cpu_seconds": 24.1961,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.009,
+                "wins": 11,
+                "ties": 1,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.009,
+              "mean_improvement_percent": -0.009,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 1,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.009,
+                  "wins": 11,
+                  "ties": 1,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-de4389373fc84c058403b4374a7d8b0a",
+        "candidate-5261afdefe3e4d2eb8c62b9070031eb7"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 21,
+      "candidate_id": "candidate-bde5c330f6c640bd9e9fe1a3845b5021",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.3921,
+            "mean_wall_seconds": 0.5059,
+            "total_solver_wall_seconds": 24.3066,
+            "total_solver_cpu_seconds": 24.2661,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.3921,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.3921,
+              "mean_improvement_percent": -0.3921,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.3921,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-bde5c330f6c640bd9e9fe1a3845b5021",
+        "candidate-74be5fe70c50456bb42ec563b4775a35"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"condition\":{\"left\":{\"kind\":\"feature\",\"name\":\"demand_ratio\"},\"op\":\"gt\",\"right\":{\"kind\":\"constant\",\"value\":0.5}},\"kind\":\"if\",\"otherwise\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"mean_distance\"}},\"then\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 22,
+      "candidate_id": "candidate-b42cdefb57f346378b299f5d0fb1b964",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.0438,
+            "mean_wall_seconds": 0.5034,
+            "total_solver_wall_seconds": 24.2311,
+            "total_solver_cpu_seconds": 24.2133,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.0438,
+                "wins": 12,
+                "ties": 0,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.0438,
+              "mean_improvement_percent": -0.0438,
+              "comparisons": 24,
+              "wins": 12,
+              "ties": 0,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.0438,
+                  "wins": 12,
+                  "ties": 0,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-e07244998060449a852a6283bcaf367d",
+        "candidate-b42cdefb57f346378b299f5d0fb1b964"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\",\"neighbors\":12,\"top_k\":12}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 23,
+      "candidate_id": "candidate-4c8fa5bbd62d432f94c871c7f8676232",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.0438,
+            "mean_wall_seconds": 0.5039,
+            "total_solver_wall_seconds": 24.2056,
+            "total_solver_cpu_seconds": 24.1841,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.0438,
+                "wins": 12,
+                "ties": 0,
+                "losses": 12
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.0438,
+              "mean_improvement_percent": -0.0438,
+              "comparisons": 24,
+              "wins": 12,
+              "ties": 0,
+              "losses": 12,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.0438,
+                  "wins": 12,
+                  "ties": 0,
+                  "losses": 12
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-face309788744d35a63c09eac76ec843",
+        "candidate-4c8fa5bbd62d432f94c871c7f8676232"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 24,
+      "candidate_id": "candidate-c6df99f85cfb40cd8241113c98eab9e9",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": 0.2989,
+            "mean_wall_seconds": 0.5036,
+            "total_solver_wall_seconds": 24.1893,
+            "total_solver_cpu_seconds": 24.1493,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c01-fleet-cost-control",
+                "comparisons": 24,
+                "paired_gap_percent": 0.2989,
+                "wins": 10,
+                "ties": 1,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": 0.2989,
+              "mean_improvement_percent": -0.2989,
+              "comparisons": 24,
+              "wins": 10,
+              "ties": 1,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c01-fleet-cost-control",
+                  "comparisons": 24,
+                  "paired_gap_percent": 0.2989,
+                  "wins": 10,
+                  "ties": 1,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-c6df99f85cfb40cd8241113c98eab9e9",
+        "candidate-37658dc852804f488eb4c91c8ab545ec"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 6,
+        "reason_counts": {
+          "admitted": 6,
+          "duplicate_behavior": 2
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"constructor\",\"value\":{\"kind\":\"sweep\"}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\",\"neighbors\":12,\"top_k\":10}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 6,
+            "reason_counts": {
+              "admitted": 6,
+              "duplicate_behavior": 2
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    }
+  ],
+  "holdout": {
+    "selection_rule": "lowest gate_1 paired_gap_percent; proposal ordinal then patch digest tie break",
+    "selected_candidate_id": "candidate-3cc1b3cf4b9e4e3aacc374c1a842ee9f",
+    "development_paired_gap_percent": 0.004232170337286809,
+    "splits": [
+      "test_iid"
+    ],
+    "evidence_role": "fresh_confirmatory_test",
+    "evaluation_id": "evaluation-1f10bfaf491d48139519b4d26598694a",
+    "gate": "pass",
+    "metric_vector": {
+      "runs": 40,
+      "ok_rate": 1.0,
+      "mean_gap_percent": null,
+      "paired_gap_percent": 0.3733936989929374,
+      "mean_wall_seconds": 0.5039169765497717,
+      "total_solver_wall_seconds": 40.31431008898653,
+      "total_solver_cpu_seconds": 40.269245,
+      "solver_cells": 80,
+      "strata": [
+        {
+          "split": "test_iid",
+          "family": "c01-fleet-cost-control",
+          "comparisons": 40,
+          "paired_gap_percent": 0.3733936989929374,
+          "wins": 13,
+          "ties": 1,
+          "losses": 26
+        }
+      ]
+    },
+    "paired_baselines": {
+      "vrp-ils": {
+        "paired_gap_percent": 0.3733936989929374,
+        "mean_improvement_percent": -0.3733936989929374,
+        "comparisons": 40,
+        "wins": 13,
+        "ties": 1,
+        "losses": 26,
+        "strata": [
+          {
+            "split": "test_iid",
+            "family": "c01-fleet-cost-control",
+            "comparisons": 40,
+            "paired_gap_percent": 0.3733936989929374,
+            "wins": 13,
+            "ties": 1,
+            "losses": 26
+          }
+        ]
+      }
+    }
+  }
+}

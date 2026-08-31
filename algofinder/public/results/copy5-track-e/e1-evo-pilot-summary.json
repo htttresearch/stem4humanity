@@ -1,0 +1,2588 @@
+{
+  "campaign_id": "vrp-hir-pilot-20260831-000042",
+  "campaign_root": "/home/vniversvs/Documents/Codex/2026-08-30/well-and-here-s-the-thing/work/copy5-track-e/campaigns-e1-evo/vrp-hir-pilot-20260831-000042",
+  "base_commit": "fdf51b108ca4d8500cb6f79670b3e34cffbcd67f",
+  "model": "qwen2.5-coder:7b",
+  "problem": "vrp",
+  "candidate_template": "vrp-hir-v1",
+  "paired_baseline_solver_ids": [
+    "vrp-ils"
+  ],
+  "per_cell_budget_seconds": 0.5,
+  "per_cell_timeout_seconds": 2.5,
+  "representation": "hir",
+  "backend": "evolution",
+  "model_seed": 6837,
+  "model_identity": {
+    "backend": "evolution",
+    "implementation": "typed-hir-evolution-v2",
+    "model": "typed-hir-evolution-v1",
+    "representation": "hir"
+  },
+  "learned_policy_id": null,
+  "learned_policy_digest": null,
+  "distribution_profile_id": null,
+  "distribution_profile_digest": null,
+  "evidence_role": "public_learning",
+  "episode_id": "episode-e80b1402670a436ab51392fb75630c9c",
+  "agent_run_id": "agent-run-756fe7aa8f414c00bc8dfc5652683beb",
+  "provenance": {
+    "git_head": "fdf51b108ca4d8500cb6f79670b3e34cffbcd67f",
+    "worktree_clean_for_experiment_sources": true,
+    "dirty_source_paths": [],
+    "source_digest": "a70a1e8782c48914cbd1d49e3dcb01a650828ce437d8153126651ea2d3df7a17",
+    "source_snapshot": "provenance/experiment-sources.json",
+    "file_digests": {
+      "algofinder/algofinder/agents/__init__.py": "5655e0904ac11bbf91abe9c11bcc675f41115d28abc2763665a374fdd335b277",
+      "algofinder/algofinder/agents/ablation.py": "931798e1ea0281a0095f453b7ba990bc6cf06e76a4f089234a8084887e896eb4",
+      "algofinder/algofinder/agents/benchmark_adapter.py": "e780a3935f261f2110984bb70306be3f179a411830ec3677276ccc8c7e8d063b",
+      "algofinder/algofinder/agents/campaign.py": "601a5c998c9bf0efb6cd7444665011df78a926c165e8242425bfb0c64a81d7dc",
+      "algofinder/algofinder/agents/candidate_templates.py": "2011d60fc72ac84bb25830362b02675a1a4dc5ee1875c406be9559236c3ecc1a",
+      "algofinder/algofinder/agents/cli.py": "accce4a92b006e141b7af2fe167f9aa03c518d5c4feeab9ba2b592bc41e59f47",
+      "algofinder/algofinder/agents/contracts.py": "f0c7a2e9b65c72f1488809345e1c96544086895e1716ff25cba4fbc4e4f87446",
+      "algofinder/algofinder/agents/evaluation.py": "7e88e8f9607dd711de269f04004862ce716ead92a6ef665dbfb3a11e1630c087",
+      "algofinder/algofinder/agents/evaluator_worker.py": "5bfb71fec23992bf70b2a8b7588cb80aa0e7669bffe31d41ab968dc3f82a984d",
+      "algofinder/algofinder/agents/experiment_manifests.py": "629100b168b7131c7bf467a98a27695aa9b5c7dbb70bfb4de9724ee7cb8c60ce",
+      "algofinder/algofinder/agents/feedback.py": "8cc77272045791959230bf5bf88f7d69cc0d47be357831e495ccde5396c7bf1f",
+      "algofinder/algofinder/agents/genome.py": "d6636bebbaadde03411c69edcb570eebd4a1fe00a13e65d4f39b8698df902f4d",
+      "algofinder/algofinder/agents/harness_calibration.py": "a70a680bc92651da2dd09038664adb97e66a0dcc4c5e0b9a583fe5903a300724",
+      "algofinder/algofinder/agents/hir_evolution.py": "74343ba96c485230033e3c615d5a0798a7ff35483ba64a0e8164fb56755deeea",
+      "algofinder/algofinder/agents/learned_policy_comparison.py": "1aad58dec421eddda6fce8239dce2ac8032212050ef0f8210a3a7c4d16018d40",
+      "algofinder/algofinder/agents/learning/__init__.py": "e65dc884a35a5d4a7ec75c7ab346139f74eec5a28f41a2ac0e47b77f485e3114",
+      "algofinder/algofinder/agents/learning/backfill.py": "eefe00e44c8d5756387afca8534221ca79205117aeab74e56af33c111c3b0df3",
+      "algofinder/algofinder/agents/learning/cli.py": "c7daac844a61e8509f3ac77a39470c6893182a6b85354514c3b85d8b826cc7be",
+      "algofinder/algofinder/agents/learning/contracts.py": "3c222357ee493ff89f7544cd7a684afb81930e95f1b395b866c0db88b4890f37",
+      "algofinder/algofinder/agents/learning/dataset.py": "e5af6555d60b6d330632236a5853f2a0a7087d13c56714e71fc82dbee94ea5f9",
+      "algofinder/algofinder/agents/learning/distributions.py": "aab7eb9776bf214e681f9a2a78033b992cdfd33484e31a0d7a742372f20e5ed6",
+      "algofinder/algofinder/agents/learning/eligibility.py": "ebd30b42e408c6aceac3ee9d4925af6ec310720d0e1318ed39f0cadca2b215c3",
+      "algofinder/algofinder/agents/learning/features.py": "374db1e4d99c676003adf329ae7ffb39436b4652a86c7bc6bc08282ec5413e38",
+      "algofinder/algofinder/agents/learning/finetune_eligibility.py": "0a6dec687ca3586434a9732b5864ca145a2db19da5b11f2affdf8593e97f6c4d",
+      "algofinder/algofinder/agents/learning/memory.py": "26fe9475656cbddb192ea6aaccc87179a4e0a59ad7c78b39c39f8631d83485d8",
+      "algofinder/algofinder/agents/learning/models.py": "3662895d4c55891c697044cd7437de0c790feb73a18497006aab1709f4abea58",
+      "algofinder/algofinder/agents/learning/normalization.py": "aaa284e9c4ac6368113758de196a28c850208abc0f80480feec56a7580e46d4e",
+      "algofinder/algofinder/agents/learning/outer_evaluation.py": "8a29b5f18123359d8c4fefd69a5bed5a7d8f61987321b9c68b250e352cfc5e91",
+      "algofinder/algofinder/agents/learning/policy.py": "6de681f2e84d2437d325f32cf261f2a929013d7faf58f78367f072b8d76c05f3",
+      "algofinder/algofinder/agents/learning/proposal.py": "97d2cf4e450b2c7cdf69c5c717a95277ce9785a5615b7d191af5d7840c38d016",
+      "algofinder/algofinder/agents/learning/recorder.py": "31aca7a4d8f4fd4762e662ae8423e997cd3aed371351b9f6f2ab7e1458b53dfa",
+      "algofinder/algofinder/agents/learning/store.py": "b6db7357599ffaf9b1ecb118fc3e7c8556b5deffa6b5d6937400988c4a0d64b2",
+      "algofinder/algofinder/agents/learning/trainer.py": "5881a48fe848d1a3721e620541f952a51a125f828c02588dc2938f4202664549",
+      "algofinder/algofinder/agents/ledger.py": "8052eddce0e526b81d491935cd436e8a80a6643b64781bc2a76b06f413a83358",
+      "algofinder/algofinder/agents/model_comparison.py": "ee1121252cb41003b3dad454ee8eaf84b28760df74222217dc61150caf6445a0",
+      "algofinder/algofinder/agents/ollama_model.py": "9bad0f356393112486fbce194c81d823164b9f8c7062580b6ab3640dbedf36f6",
+      "algofinder/algofinder/agents/pilot.py": "0dbdcd8331e5323cf9209a9fa955c9fa3d566416a095cd9d94d4bf1f1f6b6ac3",
+      "algofinder/algofinder/agents/problem_lanes.py": "d45cd6ad5643905626d184f1bff2df9153916756fc79a5dc3f773170b2a73a52",
+      "algofinder/algofinder/agents/quality_diversity.py": "6f1d138fe63ad801e7dd44e097839dd44369e5bc0e60d31456a9e9fce659099a",
+      "algofinder/algofinder/agents/research.py": "f9ebc21ac6478e655c55720f6e9fac0e0d64357f58fbee6fc8a44e823e70eba8",
+      "algofinder/algofinder/agents/sandbox.py": "6e580ad0099db57e052e9824fa901ed375cfbdce9a2ec08f00ccba4e7387c4e7",
+      "algofinder/algofinder/agents/scaffolds.py": "6f49e1192ed2fb2034f066ac1ef1e75007614ad56ffb5708509774528d628ba1",
+      "algofinder/algofinder/agents/screening.py": "ae98ce01809847285b9c2b15b60841fbcb8f650047a81fd034adf7ba56a34c35",
+      "algofinder/algofinder/agents/three_model_comparison.py": "d7f020c1b2fd8a0f27e589df470c5ad0d3761924a7bec0de2a029b153e19ca4f",
+      "algofinder/algofinder/agents/tools.py": "28b2e4653621063a1249f95ea97a786fcc9a4764f88859a17034e182940ad7f1",
+      "algofinder/algofinder/agents/tsp_hir.py": "4d21756c415c683e408c741e932e960d93285549182b16146ba3c949bd87072e",
+      "algofinder/algofinder/agents/vrp_experiment_manifests.py": "178c4baabdeda80842b108ec4dbf63becc717e5f01c50680ea7313202ccc7522",
+      "algofinder/algofinder/agents/vrp_hir.py": "8a537e72f95f01a849b1dd52263fe471d3aa3902b5ca4cfbdf2fdce1401cdcce",
+      "algofinder/algofinder/agents/workspace.py": "4ae19c845abc375092a47e47615f2ced42aa3fce1e8424409555aa596760681f",
+      "algofinder/algofinder/harness/benchmark.py": "8708ef303cb43dc1b26e60ab2bbfe0d6c08737f4d4a33fd027538d5bb53d463f",
+      "algofinder/algofinder/solvers/vrp/local_search.py": "7fa09eeec74928b1306808475e943eeb01aeb949973c261faa9076d279d0d139",
+      "algofinder/algofinder/solvers/vrp/model.py": "b7463b7cd5c610f64e36d638f01d8bd02e74ec17b4b69a88ee75415add5af8c6",
+      "algofinder/algofinder/solvers/vrp/ruin_recreate.py": "08356e6ae02490bc332648fafb08397de4526a481ecbc7c83ff855857fbe63cf"
+    },
+    "base_commit": "fdf51b108ca4d8500cb6f79670b3e34cffbcd67f",
+    "worktree_clean": true,
+    "worktree_dirty_paths": [],
+    "dirty_worktree_allowed": false
+  },
+  "campaign_state": "review",
+  "pool_size": 8,
+  "max_evaluated_per_step": 2,
+  "screen_enabled": true,
+  "target_candidates": 48,
+  "max_proposal_rounds": 384,
+  "evaluated_candidates": 48,
+  "proposal_draws": 563,
+  "backend_calls": 563,
+  "model_usage": [],
+  "budget": {
+    "limits": {
+      "tokens": 9216000,
+      "wall_seconds": 14400,
+      "cpu_seconds": 7200,
+      "evaluation_seconds": 3600,
+      "validation_submissions": 1,
+      "challenge_submissions": 0
+    },
+    "used": {
+      "tokens": 0,
+      "wall_seconds": 0.0,
+      "cpu_seconds": 0.0,
+      "evaluation_seconds": 1192.0,
+      "validation_submissions": 1,
+      "challenge_submissions": 0
+    },
+    "reserved": {
+      "tokens": 0,
+      "wall_seconds": 0.0,
+      "cpu_seconds": 0.0,
+      "evaluation_seconds": 1192.0,
+      "validation_submissions": 1,
+      "challenge_submissions": 0
+    },
+    "actual": {
+      "tokens": 0,
+      "wall_seconds": 1338.7286789390055,
+      "cpu_seconds": 1184.051154,
+      "evaluation_seconds": 1185.3685257739417,
+      "validation_submissions": 0,
+      "challenge_submissions": 0
+    },
+    "remaining": {
+      "tokens": 9216000,
+      "wall_seconds": 14400.0,
+      "cpu_seconds": 7200.0,
+      "evaluation_seconds": 2408.0,
+      "validation_submissions": 0,
+      "challenge_submissions": 0
+    }
+  },
+  "steps": [
+    {
+      "attempt": 1,
+      "candidate_id": "candidate-f8e1a234f536488aacb43c1f22a83ad2",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.5622,
+            "mean_wall_seconds": 0.5074,
+            "total_solver_wall_seconds": 24.3827,
+            "total_solver_cpu_seconds": 24.3647,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.5622,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.5622,
+              "mean_improvement_percent": 0.5622,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.5622,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-7b92f6a2051e496a8039922ab8d9e4cf",
+        "candidate-f8e1a234f536488aacb43c1f22a83ad2"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 2,
+      "candidate_id": "candidate-e63fbba6b92b4ba38ff8b6ea14778558",
+      "operator": "distill",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.463,
+            "mean_wall_seconds": 0.508,
+            "total_solver_wall_seconds": 24.4184,
+            "total_solver_cpu_seconds": 24.3947,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.463,
+                "wins": 7,
+                "ties": 0,
+                "losses": 17
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.463,
+              "mean_improvement_percent": 0.463,
+              "comparisons": 24,
+              "wins": 7,
+              "ties": 0,
+              "losses": 17,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.463,
+                  "wins": 7,
+                  "ties": 0,
+                  "losses": 17
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-e63fbba6b92b4ba38ff8b6ea14778558",
+        "candidate-d160da94d06e4e9abfe9ac0d2c623e8f"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"distill evaluator-selected HIR component route_score\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 3,
+      "candidate_id": "candidate-1bd39d8cc5b347859e5faee74119f0f2",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.5671,
+            "mean_wall_seconds": 0.5082,
+            "total_solver_wall_seconds": 24.4091,
+            "total_solver_cpu_seconds": 24.3965,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.5671,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.5671,
+              "mean_improvement_percent": 0.5671,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.5671,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-1bd39d8cc5b347859e5faee74119f0f2",
+        "candidate-8beb367120a34ad88ef57b82bee2e733"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 4,
+      "candidate_id": "candidate-79dd499337804c86817dffdf49ed599c",
+      "operator": "recombine",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.5597,
+            "mean_wall_seconds": 0.5064,
+            "total_solver_wall_seconds": 24.5031,
+            "total_solver_cpu_seconds": 24.493,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.5597,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.5597,
+              "mean_improvement_percent": 0.5597,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.5597,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-ae5d8b505ff04babb7f02252621f7eef",
+        "candidate-79dd499337804c86817dffdf49ed599c"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"copy evaluator-selected donor component move_schedule into the first elite\",\"operator\":\"replace_component\",\"target\":\"move_schedule\",\"value\":{\"kind\":\"vnd\",\"max_rounds\":40,\"or_opt_segment\":3}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 5,
+      "candidate_id": "candidate-d5fd6c75213944d6a71f0cc19b513881",
+      "operator": "mutate",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.7166,
+            "mean_wall_seconds": 0.5098,
+            "total_solver_wall_seconds": 24.4629,
+            "total_solver_cpu_seconds": 24.4479,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.7166,
+                "wins": 10,
+                "ties": 0,
+                "losses": 14
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.7166,
+              "mean_improvement_percent": 0.7166,
+              "comparisons": 24,
+              "wins": 10,
+              "ties": 0,
+              "losses": 14,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.7166,
+                  "wins": 10,
+                  "ties": 0,
+                  "losses": 14
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-d5fd6c75213944d6a71f0cc19b513881",
+        "candidate-36975994c77a4d908314b8207833f720"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"diversification\",\"value\":{\"iterations\":0,\"kind\":\"none\",\"radial_probability\":0.75,\"removal_fraction\":0.15}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 6,
+      "candidate_id": "candidate-3fd8249c2e3649d9af95eb24fa17ecee",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.871,
+            "mean_wall_seconds": 0.5108,
+            "total_solver_wall_seconds": 24.4011,
+            "total_solver_cpu_seconds": 24.3972,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.871,
+                "wins": 10,
+                "ties": 0,
+                "losses": 14
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.871,
+              "mean_improvement_percent": 0.871,
+              "comparisons": 24,
+              "wins": 10,
+              "ties": 0,
+              "losses": 14,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.871,
+                  "wins": 10,
+                  "ties": 0,
+                  "losses": 14
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-86454bb6dce64c359303037d32416242",
+        "candidate-3fd8249c2e3649d9af95eb24fa17ecee"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 7,
+      "candidate_id": "candidate-fd9f6482a6b44bbb97fc34d2b668a372",
+      "operator": "mutate",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.083,
+            "mean_wall_seconds": 0.5079,
+            "total_solver_wall_seconds": 24.4095,
+            "total_solver_cpu_seconds": 24.3756,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.083,
+                "wins": 7,
+                "ties": 0,
+                "losses": 17
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.083,
+              "mean_improvement_percent": 0.083,
+              "comparisons": 24,
+              "wins": 7,
+              "ties": 0,
+              "losses": 17,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.083,
+                  "wins": 7,
+                  "ties": 0,
+                  "losses": 17
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-fd9f6482a6b44bbb97fc34d2b668a372",
+        "candidate-12655e5cc7b443b1a15e4d19cb47a04a"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 8,
+      "candidate_id": "candidate-cc788facb79941c5853a88e9493bd9a1",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.2842,
+            "mean_wall_seconds": 0.5081,
+            "total_solver_wall_seconds": 24.4178,
+            "total_solver_cpu_seconds": 24.3745,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.2842,
+                "wins": 6,
+                "ties": 0,
+                "losses": 18
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.2842,
+              "mean_improvement_percent": 0.2842,
+              "comparisons": 24,
+              "wins": 6,
+              "ties": 0,
+              "losses": 18,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.2842,
+                  "wins": 6,
+                  "ties": 0,
+                  "losses": 18
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-e2478b41773b4ace8f739375e9baf6bb",
+        "candidate-cc788facb79941c5853a88e9493bd9a1"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"diversification\",\"value\":{\"iterations\":0,\"kind\":\"none\",\"radial_probability\":0.75,\"removal_fraction\":0.15}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 9,
+      "candidate_id": "candidate-268c2dab2a344fe5bd72cec4c0692904",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.1452,
+            "mean_wall_seconds": 0.5066,
+            "total_solver_wall_seconds": 24.3677,
+            "total_solver_cpu_seconds": 24.3298,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.1452,
+                "wins": 10,
+                "ties": 0,
+                "losses": 14
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.1452,
+              "mean_improvement_percent": 0.1452,
+              "comparisons": 24,
+              "wins": 10,
+              "ties": 0,
+              "losses": 14,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.1452,
+                  "wins": 10,
+                  "ties": 0,
+                  "losses": 14
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-555315154b11425b81674c6eca49d933",
+        "candidate-268c2dab2a344fe5bd72cec4c0692904"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 6,
+        "reason_counts": {
+          "admitted": 6,
+          "duplicate_behavior": 2
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"condition\":{\"left\":{\"kind\":\"feature\",\"name\":\"demand_ratio\"},\"op\":\"gt\",\"right\":{\"kind\":\"constant\",\"value\":0.5}},\"kind\":\"if\",\"otherwise\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"mean_distance\"}},\"then\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"constructor\",\"value\":{\"kind\":\"sequential_insertion\"}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 6,
+            "reason_counts": {
+              "admitted": 6,
+              "duplicate_behavior": 2
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 10,
+      "candidate_id": "candidate-c155dfcc7b434430aa20bbde60526afa",
+      "operator": "recombine",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.705,
+            "mean_wall_seconds": 0.5077,
+            "total_solver_wall_seconds": 24.511,
+            "total_solver_cpu_seconds": 24.4955,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.705,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.705,
+              "mean_improvement_percent": 0.705,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.705,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-c155dfcc7b434430aa20bbde60526afa",
+        "candidate-fda260ab18034ee5a32957fbbd2f2acc"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"copy evaluator-selected donor component acceptance into the first elite\",\"operator\":\"replace_component\",\"target\":\"acceptance\",\"value\":{\"decay\":1.0,\"kind\":\"strict\",\"slack\":0.0}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 11,
+      "candidate_id": "candidate-d2ec125f5cfb402abfc6b89c6827a1b1",
+      "operator": "recombine",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.6873,
+            "mean_wall_seconds": 0.5083,
+            "total_solver_wall_seconds": 24.4673,
+            "total_solver_cpu_seconds": 24.4562,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.6873,
+                "wins": 9,
+                "ties": 0,
+                "losses": 15
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.6873,
+              "mean_improvement_percent": 0.6873,
+              "comparisons": 24,
+              "wins": 9,
+              "ties": 0,
+              "losses": 15,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.6873,
+                  "wins": 9,
+                  "ties": 0,
+                  "losses": 15
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-cd43903abd2a4201960ef905f4ab4b08",
+        "candidate-d2ec125f5cfb402abfc6b89c6827a1b1"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 6,
+        "reason_counts": {
+          "admitted": 6,
+          "duplicate_behavior": 2
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"copy evaluator-selected donor component constructor into the first elite\",\"operator\":\"replace_component\",\"target\":\"constructor\",\"value\":{\"kind\":\"savings\"}}"
+            }
+          },
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"acceptance\",\"value\":{\"decay\":1.0,\"kind\":\"strict\",\"slack\":0.0}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 6,
+            "reason_counts": {
+              "admitted": 6,
+              "duplicate_behavior": 2
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 12,
+      "candidate_id": "candidate-5d4b50b7dcf44e0a947f0b0ee797e444",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.6774,
+            "mean_wall_seconds": 0.5077,
+            "total_solver_wall_seconds": 24.5544,
+            "total_solver_cpu_seconds": 24.5018,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.6774,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.6774,
+              "mean_improvement_percent": 0.6774,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.6774,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-7df74f6f619d418f8f8cf5d84f5c15f0",
+        "candidate-5d4b50b7dcf44e0a947f0b0ee797e444"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 13,
+      "candidate_id": "candidate-ea1aeca84f3f452ab3379a03af291c22",
+      "operator": "recombine",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.5504,
+            "mean_wall_seconds": 0.5056,
+            "total_solver_wall_seconds": 24.3427,
+            "total_solver_cpu_seconds": 24.3322,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.5504,
+                "wins": 9,
+                "ties": 0,
+                "losses": 15
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.5504,
+              "mean_improvement_percent": 0.5504,
+              "comparisons": 24,
+              "wins": 9,
+              "ties": 0,
+              "losses": 15,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.5504,
+                  "wins": 9,
+                  "ties": 0,
+                  "losses": 15
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-21b2e3658844406694fd5038d63d4021",
+        "candidate-ea1aeca84f3f452ab3379a03af291c22"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"copy evaluator-selected donor component route_score into the first elite\",\"operator\":\"replace_expression\",\"target\":\"route_score\",\"value\":{\"condition\":{\"left\":{\"kind\":\"feature\",\"name\":\"demand_ratio\"},\"op\":\"gt\",\"right\":{\"kind\":\"constant\",\"value\":0.5}},\"kind\":\"if\",\"otherwise\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"mean_distance\"}},\"then\":{\"kind\":\"binary\",\"left\":{\"kind\":\"binary\",\"left\":{\"kind\":\"feature\",\"name\":\"distance\"},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_left\"}},\"op\":\"sub\",\"right\":{\"kind\":\"feature\",\"name\":\"depot_right\"}}}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 14,
+      "candidate_id": "candidate-cc2e2574a2bf4fb193b9fdd5a3d7f765",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.5023,
+            "mean_wall_seconds": 0.5093,
+            "total_solver_wall_seconds": 24.4001,
+            "total_solver_cpu_seconds": 24.3782,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.5023,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.5023,
+              "mean_improvement_percent": 0.5023,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.5023,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-cc2e2574a2bf4fb193b9fdd5a3d7f765",
+        "candidate-71584e7ff75b44d0b4d8b890594328ff"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"constructor\",\"value\":{\"kind\":\"sequential_insertion\"}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 15,
+      "candidate_id": "candidate-f8f9960184424ac6ba065523da7c9157",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.7903,
+            "mean_wall_seconds": 0.5072,
+            "total_solver_wall_seconds": 24.5006,
+            "total_solver_cpu_seconds": 24.4755,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.7903,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.7903,
+              "mean_improvement_percent": 0.7903,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.7903,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-d5979bac3811401c9f45306f4f5c1f35",
+        "candidate-f8f9960184424ac6ba065523da7c9157"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 16,
+      "candidate_id": "candidate-8ca9ffff70b5408382611507d2926873",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.0943,
+            "mean_wall_seconds": 0.5109,
+            "total_solver_wall_seconds": 24.479,
+            "total_solver_cpu_seconds": 24.4397,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.0943,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.0943,
+              "mean_improvement_percent": 1.0943,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.0943,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-8ca9ffff70b5408382611507d2926873",
+        "candidate-6deea27dd7f14b688b3037af4540cc36"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"tune evaluator-selected HIR parameter neighborhood.top_k\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\",\"neighbors\":12,\"top_k\":8}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 17,
+      "candidate_id": "candidate-5d76f4c3669b46e0b508405407d8bffc",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.2084,
+            "mean_wall_seconds": 0.5118,
+            "total_solver_wall_seconds": 24.6046,
+            "total_solver_cpu_seconds": 24.5604,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.2084,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.2084,
+              "mean_improvement_percent": 1.2084,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.2084,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-5d76f4c3669b46e0b508405407d8bffc",
+        "candidate-9751b88d6ff946c3aeb65d3ec0151ca6"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"tune evaluator-selected HIR parameter neighborhood.top_k\",\"operator\":\"replace_component\",\"target\":\"neighborhood\",\"value\":{\"kind\":\"k_nearest\",\"neighbors\":12,\"top_k\":10}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 18,
+      "candidate_id": "candidate-2b8eb4b872884beb8589f0149ba53814",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.5491,
+            "mean_wall_seconds": 0.5137,
+            "total_solver_wall_seconds": 24.6513,
+            "total_solver_cpu_seconds": 24.5837,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.5491,
+                "wins": 9,
+                "ties": 0,
+                "losses": 15
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.5491,
+              "mean_improvement_percent": 1.5491,
+              "comparisons": 24,
+              "wins": 9,
+              "ties": 0,
+              "losses": 15,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.5491,
+                  "wins": 9,
+                  "ties": 0,
+                  "losses": 15
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-2b8eb4b872884beb8589f0149ba53814",
+        "candidate-d2a5cfb421dd43098de6e5de1641f54f"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 19,
+      "candidate_id": "candidate-6629f30bc99442209711e9f80bb8d217",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.235,
+            "mean_wall_seconds": 0.5133,
+            "total_solver_wall_seconds": 24.6101,
+            "total_solver_cpu_seconds": 24.5931,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.235,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.235,
+              "mean_improvement_percent": 1.235,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.235,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-6629f30bc99442209711e9f80bb8d217",
+        "candidate-6b8601f10e9c43d1be1ec7376a546452"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"tune evaluator-selected HIR parameter diversification.iterations\",\"operator\":\"replace_component\",\"target\":\"diversification\",\"value\":{\"iterations\":20,\"kind\":\"ruin_recreate\",\"radial_probability\":0.75,\"removal_fraction\":0.15}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 20,
+      "candidate_id": "candidate-5d1e43a7512b4d90868179d7dc22cc50",
+      "operator": "distill",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.1297,
+            "mean_wall_seconds": 0.5563,
+            "total_solver_wall_seconds": 25.5926,
+            "total_solver_cpu_seconds": 25.5666,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.1297,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.1297,
+              "mean_improvement_percent": 1.1297,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.1297,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-d4cd873f9b5443249ef9651bc3f425a9",
+        "candidate-5d1e43a7512b4d90868179d7dc22cc50"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 21,
+      "candidate_id": "candidate-19e6364b365b4d50a1853b698ce65cce",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -1.1393,
+            "mean_wall_seconds": 0.5588,
+            "total_solver_wall_seconds": 25.7247,
+            "total_solver_cpu_seconds": 25.6702,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -1.1393,
+                "wins": 8,
+                "ties": 0,
+                "losses": 16
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -1.1393,
+              "mean_improvement_percent": 1.1393,
+              "comparisons": 24,
+              "wins": 8,
+              "ties": 0,
+              "losses": 16,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -1.1393,
+                  "wins": 8,
+                  "ties": 0,
+                  "losses": 16
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-19e6364b365b4d50a1853b698ce65cce",
+        "candidate-e32ac2e85da8407098cd26d327e10106"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 22,
+      "candidate_id": "candidate-ad3fde4492ed45ce814a818a0bf9057e",
+      "operator": "tune",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.9474,
+            "mean_wall_seconds": 0.5683,
+            "total_solver_wall_seconds": 25.9074,
+            "total_solver_cpu_seconds": 25.8799,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.9474,
+                "wins": 7,
+                "ties": 0,
+                "losses": 17
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.9474,
+              "mean_improvement_percent": 0.9474,
+              "comparisons": 24,
+              "wins": 7,
+              "ties": 0,
+              "losses": 17,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.9474,
+                  "wins": 7,
+                  "ties": 0,
+                  "losses": 17
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-ad3fde4492ed45ce814a818a0bf9057e",
+        "candidate-e4816ed5454c48babffb7f0798e4a0b6"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"tune evaluator-selected HIR parameter diversification.iterations\",\"operator\":\"replace_component\",\"target\":\"diversification\",\"value\":{\"iterations\":36,\"kind\":\"multi_start\",\"radial_probability\":0.75,\"removal_fraction\":0.15}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 23,
+      "candidate_id": "candidate-c9df8e2ba04841b89216cf1a1cff9d79",
+      "operator": "invent",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.5295,
+            "mean_wall_seconds": 0.5066,
+            "total_solver_wall_seconds": 24.5201,
+            "total_solver_cpu_seconds": 24.489,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.5295,
+                "wins": 11,
+                "ties": 0,
+                "losses": 13
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.5295,
+              "mean_improvement_percent": 0.5295,
+              "comparisons": 24,
+              "wins": 11,
+              "ties": 0,
+              "losses": 13,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.5295,
+                  "wins": 11,
+                  "ties": 0,
+                  "losses": 13
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-c9df8e2ba04841b89216cf1a1cff9d79",
+        "candidate-9d601316c9cb4b4894c99c41790674b2"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 8,
+        "reason_counts": {
+          "admitted": 8
+        },
+        "rejections": [],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 8,
+            "reason_counts": {
+              "admitted": 8
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    },
+    {
+      "attempt": 24,
+      "candidate_id": "candidate-a409aa712e364fe2bd5e8c76c00e38bd",
+      "operator": "mutate",
+      "status": "archived",
+      "validation_errors": [],
+      "feedback": [
+        {
+          "gate": "pass",
+          "stage": "gate_0",
+          "reason": "ok",
+          "metric_vector": {
+            "changed_paths": 1,
+            "compile_commands": 2
+          },
+          "summary": {
+            "errors": []
+          }
+        },
+        {
+          "gate": "pass",
+          "reason": "ok",
+          "metric_vector": {
+            "runs": 24,
+            "ok_rate": 1.0,
+            "mean_gap_percent": null,
+            "paired_gap_percent": -0.8908,
+            "mean_wall_seconds": 0.3214,
+            "total_solver_wall_seconds": 19.9772,
+            "total_solver_cpu_seconds": 19.9477,
+            "solver_cells": 48,
+            "strata": [
+              {
+                "split": "validation",
+                "family": "c04-fleet-cost-high",
+                "comparisons": 24,
+                "paired_gap_percent": -0.8908,
+                "wins": 7,
+                "ties": 0,
+                "losses": 17
+              }
+            ]
+          },
+          "paired_baselines": {
+            "vrp-ils": {
+              "paired_gap_percent": -0.8908,
+              "mean_improvement_percent": 0.8908,
+              "comparisons": 24,
+              "wins": 7,
+              "ties": 0,
+              "losses": 17,
+              "strata": [
+                {
+                  "split": "validation",
+                  "family": "c04-fleet-cost-high",
+                  "comparisons": 24,
+                  "paired_gap_percent": -0.8908,
+                  "wins": 7,
+                  "ties": 0,
+                  "losses": 17
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "evaluated_candidate_ids": [
+        "candidate-f25daa762c13463f944c84440f1d85be",
+        "candidate-a409aa712e364fe2bd5e8c76c00e38bd"
+      ],
+      "screen_report": {
+        "drawn": 8,
+        "admitted": 7,
+        "reason_counts": {
+          "admitted": 7,
+          "duplicate_behavior": 1
+        },
+        "rejections": [
+          {
+            "reason": "duplicate_behavior",
+            "detail": "this behavior has already been proposed or measured",
+            "proposal": {
+              "edit_json": "{\"hypothesis\":\"type-safe mutation of the evaluator-selected HIR elite\",\"operator\":\"replace_component\",\"target\":\"diversification\",\"value\":{\"iterations\":40,\"kind\":\"multi_start\",\"radial_probability\":0.75,\"removal_fraction\":0.15}}"
+            }
+          }
+        ],
+        "generation_round": 1,
+        "rounds": [
+          {
+            "generation_round": 1,
+            "drawn": 8,
+            "admitted": 7,
+            "reason_counts": {
+              "admitted": 7,
+              "duplicate_behavior": 1
+            }
+          }
+        ],
+        "screen_enabled": true,
+        "pool_size": 8,
+        "max_evaluated": 2
+      }
+    }
+  ],
+  "holdout": {
+    "selection_rule": "lowest gate_1 paired_gap_percent; proposal ordinal then patch digest tie break",
+    "selected_candidate_id": "candidate-2b8eb4b872884beb8589f0149ba53814",
+    "development_paired_gap_percent": -1.549112592490579,
+    "splits": [
+      "test_iid"
+    ],
+    "evidence_role": "fresh_confirmatory_test",
+    "evaluation_id": "evaluation-a7e383631108491994b43532a58349f1",
+    "gate": "pass",
+    "metric_vector": {
+      "runs": 40,
+      "ok_rate": 1.0,
+      "mean_gap_percent": null,
+      "paired_gap_percent": -0.8093920383339119,
+      "mean_wall_seconds": 0.5115694206755507,
+      "total_solver_wall_seconds": 40.69364474902977,
+      "total_solver_cpu_seconds": 40.672915,
+      "solver_cells": 80,
+      "strata": [
+        {
+          "split": "test_iid",
+          "family": "c04-fleet-cost-high",
+          "comparisons": 40,
+          "paired_gap_percent": -0.8093920383339119,
+          "wins": 14,
+          "ties": 0,
+          "losses": 26
+        }
+      ]
+    },
+    "paired_baselines": {
+      "vrp-ils": {
+        "paired_gap_percent": -0.8093920383339119,
+        "mean_improvement_percent": 0.8093920383339119,
+        "comparisons": 40,
+        "wins": 14,
+        "ties": 0,
+        "losses": 26,
+        "strata": [
+          {
+            "split": "test_iid",
+            "family": "c04-fleet-cost-high",
+            "comparisons": 40,
+            "paired_gap_percent": -0.8093920383339119,
+            "wins": 14,
+            "ties": 0,
+            "losses": 26
+          }
+        ]
+      }
+    }
+  }
+}

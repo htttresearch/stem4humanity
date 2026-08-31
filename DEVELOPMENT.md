@@ -313,3 +313,54 @@ RLVR under a noisy verifier has a sharp phase transition at Youden index
 J = sens + spec − 1, learning when J > 0 and *anti-learning* when J < 0. That is
 the formal argument for a frozen evaluator and a sealed holdout, and it is why
 the zone protocol here is not bureaucracy.
+
+
+## 9. Copy 5 exploration, 2026-08-30/31 — branch `agent/real-algorithm-discovery-copy-5`
+
+A free-form "find a real gain with the system's own search" session on an
+ad-hoc fifth copy. Everything is pre-registered in
+`algofinder/docs/prereg-copy5-fresh-data-exploration.md` (base protocol plus
+amendments A1–A3, deviation D1) and reported under `algofinder/public/results/copy5-*`.
+
+**Harness defects found and fixed on the branch (each verified differentially):**
+1. The typed-HIR TSP default genome did not reproduce `distance-ranked-2opt`
+   (4 vs 8 restarts, quarter restart limit, kicks from `best`): −0.465 % on 142
+   fresh instances; 142/142 exact ties after (`d40dd16`).
+2. Neither `distance-ranked-2opt` nor either HIR scaffold honoured
+   `budget_seconds`; every "matched budget" TSP comparison was fixed-work vs
+   fixed-work with no wall term in the fitness. Unmatched searches produced
+   holdout "wins" of +0.33 % (evolution) and +0.38 % (qwen3.5:9b) at 2.5× / 1.75×
+   wall, both matched or beaten by the baseline given ≤ 72 % of the champion's
+   time. Both arms are now deadline-driven (`2801a8c`, VRP `704c6f8`); no-budget
+   paths byte-identical to history.
+3. `--representation hir --backend model` at the default 4096-token context
+   had its pool prompt truncated by Ollama (it reserves `context_tokens // 2`
+   for output); most pooled draws then failed the static screen. 16k window
+   (`f2e6dff`).
+
+**Measurements.** Track A: the historical qwen formula's +0.316 % did not
+replicate (fresh test_iid +0.20 %, CI −0.08..+0.52; fresh validation −0.19 %).
+Tracks B–D: under a real matched budget the TSP HIR lane is null for both
+backends, and its headroom is +0.18 % (`strong-ils` vs baseline at 0.20 s) —
+unusable, like the city. Screen yield on real `qwen3.5:9b` pool output: 48–63 %
+rejected (mostly no-op edits and behavioural duplicates) — the P0.5 Stage-0
+quantity, above its 10 % gate.
+
+**Track E — the result.** On the fleet-cost CVRP row c04 (the one family with
+verified headroom), with fresh manifest pairs from the new
+`agents/vrp_experiment_manifests.py`, three independent searches (evolution ×2,
+qwen3.5:9b ×1) each produced a champion that beat `vrp-ils` on a never-seen
+holdout at matched 0.5 s wall: **+0.895 % (CI +0.318..+1.518), +0.828 %
+(+0.280..+1.435), +0.809 % (+0.097..+1.552)**, n = 40 each; on the zero-cost
+control c01 the same search found nothing (0/48 on development, champion
+−0.373 % on holdout). `specialization_recovery` against the hand ejection-chain
+specialist on the same holdout: **0.48 at 0.5 s, 0.26 at 2.0 s** (evolution
+champion still significant at 2.0 s: +0.711 %, CI +0.008..+1.424). Mechanism:
+trade `vrp-ils`'s multistart-VND for more ruin-recreate iterations, which is
+what closes routes when a vehicle costs 10 000. Details:
+`algofinder/public/results/copy5-track-e/README.md`.
+
+**Open:** merge decision for the branch (it changes baseline semantics under a
+budget, so every historical TSP number would need re-running under the new
+semantics before comparison); a genome able to express chained ejection;
+the P0.5 run proper on the registered manifest now that the model path works.

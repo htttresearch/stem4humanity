@@ -1,0 +1,34 @@
+{
+  "schema_id": "algofinder.agents.fresh-constructed-vrp-manifests",
+  "schema_version": "1",
+  "row_id": "c01-fleet-cost-control",
+  "row_params": {
+    "n_customers": [
+      60,
+      80
+    ],
+    "family": "uniform",
+    "depot_position": "central",
+    "demand_shape": "large",
+    "avg_route_size": 4.0,
+    "vehicle_fixed_cost": 0.0
+  },
+  "seed_offset": 260832,
+  "development": {
+    "path": "/home/vniversvs/Documents/Codex/2026-08-30/well-and-here-s-the-thing/work/copy5-track-e/manifests/c01-e1/development-validation.json",
+    "digest": "37627393bb97b2bcd0924980cbf26265162373332dde7068c526202a95f3223f",
+    "generator_seed": 10313832,
+    "count": 24,
+    "split": "validation"
+  },
+  "holdout": {
+    "path": "/home/vniversvs/Documents/Codex/2026-08-30/well-and-here-s-the-thing/work/copy5-track-e/manifests/c01-e1/confirmatory-holdout.json",
+    "digest": "5c5bcb45cccf414e46809bf2481017867bda243c4f3141cbb7075a93ab4e0393",
+    "generator_seed": 20313832,
+    "count": 40,
+    "split": "test_iid"
+  },
+  "overlap": {
+    "development_holdout_instances": 0
+  }
+}
