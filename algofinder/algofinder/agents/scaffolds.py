@@ -1059,6 +1059,8 @@ class VrpHIRCandidateSolver(Solver):
         improvements = 0
         iterations = 0
         rng = np.random.default_rng(0)
+        route_ruin_attempts = 0
+        route_ruin_eliminations = 0
         removal_count = max(
             1, int(round((model.node_count - 1) * float(diversification["removal_fraction"])))
         )
@@ -1086,6 +1088,38 @@ class VrpHIRCandidateSolver(Solver):
                 if rebuilt is None:
                     stagnation += 1
                     continue
+            elif diversification["kind"] == "route_ruin":
+                # Generic mixed large-neighbourhood move.  With probability
+                # ``removal_fraction`` (re-read as a mixing weight for this
+                # kind) empty one whole route -- the lightest with probability
+                # ``radial_probability``, otherwise a random one -- and
+                # regret-reinsert its customers; otherwise do an ordinary 15%
+                # ruin-recreate.  Regret-2 opens a new route only for a
+                # customer that fits nowhere, so this is the only genome option
+                # that can *attempt* to use one vehicle fewer.  It is not the
+                # ejection chain: no chained evictions, no penalty memory, no
+                # targeting loop.
+                if len(current) >= 2 and rng.random() < float(diversification["removal_fraction"]):
+                    loads = [sum(model.demands[node] for node in route) for route in current]
+                    if rng.random() < float(diversification["radial_probability"]):
+                        victim = min(range(len(current)), key=lambda index: (loads[index], index))
+                    else:
+                        victim = int(rng.integers(len(current)))
+                    remainder = [list(route) for index, route in enumerate(current) if index != victim]
+                    removed = [int(node) for node in current[victim]]
+                    route_ruin_attempts += 1
+                else:
+                    remainder, removed = ruin(
+                        model,
+                        [list(route) for route in current],
+                        rng,
+                        removal_count=max(1, int(round((model.node_count - 1) * 0.15))),
+                        radial_probability=0.75,
+                    )
+                rebuilt = recreate(model, remainder, removed)
+                if rebuilt is None:
+                    stagnation += 1
+                    continue
             else:
                 order = [int(item) for item in rng.permutation(model.node_count - 1) + 1]
                 try:
@@ -1100,6 +1134,8 @@ class VrpHIRCandidateSolver(Solver):
                 stagnation += 1
                 continue
             cost = model.solution_cost(candidate)
+            if len([route for route in candidate if route]) < len([route for route in current if route]):
+                route_ruin_eliminations += 1
             if self._accept(cost - current_cost, iteration, mean_distance):
                 current, current_cost = candidate, cost
             if cost < best_cost - 1e-9:
@@ -1126,6 +1162,8 @@ class VrpHIRCandidateSolver(Solver):
                 "algorithm": "vrp-hir-v1",
                 "routes_used": len(final),
                 "iterations": iterations,
+                "route_ruin_attempts": route_ruin_attempts,
+                "route_eliminations": route_ruin_eliminations,
                 "improvements": improvements,
                 "genome": _GENOME,
             },

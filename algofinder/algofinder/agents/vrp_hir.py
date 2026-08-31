@@ -45,7 +45,7 @@ _CONSTRUCTORS = frozenset({"savings", "sequential_insertion", "sweep"})
 _NEIGHBORHOODS = frozenset({"k_nearest", "reciprocal", "union_depot"})
 _MOVE_SCHEDULES = frozenset({"intra_two_opt", "or_opt", "swap", "two_opt_star", "vnd"})
 _ACCEPTANCE = frozenset({"strict", "slack", "annealed"})
-_DIVERSIFICATION = frozenset({"none", "ruin_recreate", "multi_start"})
+_DIVERSIFICATION = frozenset({"none", "ruin_recreate", "multi_start", "route_ruin"})
 _EDIT_OPERATORS = frozenset({"replace_component", "set_parameter", "replace_expression"})
 _COMPONENTS = frozenset(
     {"constructor", "neighborhood", "move_schedule", "acceptance", "diversification", "adaptation"}
@@ -432,8 +432,9 @@ _VRP_RULES = (
     "distance - depot_left - depot_right is the classical Clarke-Wright saving. "
     "Component kinds: constructor savings|sequential_insertion|sweep; "
     "neighborhood k_nearest|reciprocal|union_depot; move_schedule intra_two_opt|or_opt|swap|two_opt_star|vnd; "
-    "acceptance strict|slack|annealed; diversification none|ruin_recreate|multi_start. "
+    "acceptance strict|slack|annealed; diversification none|ruin_recreate|multi_start|route_ruin. "
     "When selecting ruin_recreate, set removal_fraction and radial_probability deliberately. "
+    "route_ruin: with probability removal_fraction empty one whole route (the lightest with probability radial_probability, otherwise a random one) and regret-reinsert its customers; otherwise an ordinary 15% ruin-recreate. "
     "Capacity, time windows, and fleet size are enforced by the problem verifier and "
     "cannot be relaxed by any edit. "
     "The edit is applied to the first selected parent's exact genome shown in "
