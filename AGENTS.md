@@ -69,3 +69,18 @@ them and do not extend them. The no-delete rule below applies to them too.
 - **Never delete repository content.** Renames and content edits only.
 - **Never `git push origin`.** Publishing to GitHub is a human decision.
 - Work only inside the repo copy your lease named — see `pool/README.md`.
+
+## Thermal governor (standing rule, 2026-09-05)
+
+This machine cannot sustain a hot loop: an authoring sweep took the GPU to
+93 °C (its maximum operating temperature) and the Ryzen 5700G idles at
+71–74 °C Tctl. **Every loop that calls the GPU or evaluates candidates on
+the CPU rests between units of work and waits while any sensor is hot.**
+`algofinder/agents/thermal.py` is the governor; `library_author`,
+`library_admission` and `pilot` already call it. Between runs in a shell
+script use `python -m algofinder.agents.thermal wait`. Defaults: GPU pause
+above 78 °C, resume below 68; CPU pause above 85, resume below 76; rest at
+least 20 s and as long as the work after every model call, 300 s between
+runs; campaign steps rest as long as they ran (a 22 s two-candidate pilot took the CPU from 73 to 84 °C). Override with the
+`ALGOFINDER_THERMAL_*` variables; never with `ALGOFINDER_THERMAL_OFF` outside a
+smoke test. Read temperatures with `python -m algofinder.agents.thermal status`.

@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import algofinder.solvers.registry  # noqa: F401
+from algofinder.agents import thermal
 from algofinder.agents.campaign import Campaign
 from algofinder.agents.candidate_templates import render_genome_template
 from algofinder.agents.pilot import _development_champion
@@ -80,6 +81,7 @@ def run_arm(work: Path, *, arm: str, operator_id: str, repo_root: Path, manifest
     with (work / f"{arm}.log").open("w", encoding="utf-8") as handle:
         result = subprocess.run(command, cwd=str(repo_root / "algofinder"), env=env, stdout=handle, stderr=subprocess.STDOUT, check=False)
     _log(work, f"arm {arm}: exit {result.returncode} after {time.perf_counter() - started:.0f} s")
+    thermal.cooldown(f"arm {arm}", between_runs=True, log=lambda m: _log(work, m))
     if result.returncode != 0:
         raise RuntimeError(f"arm {arm} failed; see {work / (arm + '.log')}")
     return campaigns_root
@@ -116,6 +118,7 @@ def place(work: Path, *, label: str, manifest: Path, split: str, budget: float, 
     walls: dict[str, list[float]] = {name: [] for name in arms}
     routes: dict[str, list[int]] = {name: [] for name in arms}
     infeasible: dict[str, int] = {name: 0 for name in arms}
+    thermal.guard(f"placement {label}", log=lambda m: _log(work, m))
     _log(work, f"placement {label}: {len(instances)} instances, arms {list(arms)}, {budget} s per cell, interleaved")
     for instance in instances:
         state = build_state(instance)

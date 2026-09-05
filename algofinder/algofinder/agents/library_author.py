@@ -28,7 +28,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from algofinder.agents import library_qc
+from algofinder.agents import library_qc, thermal
 from algofinder.agents.vrp_hir import vrp_rules
 from algofinder.solvers.vrp import library as vrp_library
 
@@ -407,7 +407,7 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
     registry = vrp_library.load_registry()
     allowed = library_qc.ALLOWED_MODULES - ({"numpy", "numpy.random"} if no_numpy else set())
     config = {"mode": mode, "hint": hint, "no_numpy": no_numpy, "toolkit": toolkit, "fresh_fixture": fresh_fixture, "attempts": attempts, "repairs": repairs, "seed": seed, "temperature": temperature, "num_ctx": num_ctx, "num_predict": num_predict}
-    session: dict[str, Any] = {"schema_id": "algofinder.vrp-library-author", "schema_version": "2", "started": stamp, "model": model, "endpoint": endpoint, "config": config, "system_prompt": SYSTEM_PROMPT, "attempts": [], "outcome": None, "passes": []}
+    session: dict[str, Any] = {"schema_id": "algofinder.vrp-library-author", "schema_version": "2", "started": stamp, "model": model, "endpoint": endpoint, "config": config, "thermal_policy": thermal.ThermalPolicy().to_mapping(), "system_prompt": SYSTEM_PROMPT, "attempts": [], "outcome": None, "passes": []}
     system = SYSTEM_PROMPT
     schema = SKELETON_SCHEMA if mode == "skeleton" else PROPOSAL_SCHEMA
     rounds_total = 0
@@ -419,6 +419,7 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
         session["attempts"].append(record)
         for round_index in range(repairs + 1):
             user = build_prompt(deployment=deployment, evidence=evidence, feedback=feedback, mode=mode, hint=hint, no_numpy=no_numpy, toolkit=toolkit)
+            thermal_before = thermal.guard(f"model call a{attempt} r{round_index}", log=lambda m: print(m, flush=True))
             try:
                 proposal, usage = ollama_propose(endpoint=endpoint, model=model, system=system, user=user, seed=seed + 100 * attempt + round_index, temperature=temperature, num_ctx=num_ctx, num_predict=num_predict, timeout=timeout, schema=schema)
             except AuthorError as exc:
@@ -426,6 +427,7 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
                 rounds_total += 1
                 break
             rounds_total += 1
+            thermal_after = thermal.cooldown(f"model call a{attempt} r{round_index}", work_seconds=float(usage.get("wall_seconds") or 0.0), log=lambda m: print(m, flush=True))
             op_id = _sanitize_id(proposal.get("operator_id", ""))
             if op_id in registry["items"] or op_id == "ejection_chain_ref":
                 op_id = _sanitize_id(f"{op_id}_{tag or stamp[9:15]}_{attempt}")
@@ -443,7 +445,7 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
             path = vrp_library.operator_path(op_id)
             path.write_text(source_aligned, encoding="utf-8")
             report = library_qc.run_ladder(op_id, fixture=fixture, allowed_modules=allowed).to_mapping()
-            round_record = {"round": round_index, "operator_id": op_id, "proposal": {k: v for k, v in proposal.items() if k not in ("source", "code")}, "usage": usage, "qc": report, "id_aligned": source_aligned != source, "stripped_lines": stripped, "prompt": user}
+            round_record = {"round": round_index, "operator_id": op_id, "proposal": {k: v for k, v in proposal.items() if k not in ("source", "code")}, "usage": usage, "qc": report, "id_aligned": source_aligned != source, "stripped_lines": stripped, "prompt": user, "thermal": {"before": thermal_before, "after": thermal_after}}
             record["rounds"].append(round_record)
             archived = log_dir / f"author-{stamp}-a{attempt}-r{round_index}-{op_id}.py"
             archived.write_text(source_aligned, encoding="utf-8")

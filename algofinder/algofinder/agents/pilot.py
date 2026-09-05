@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 import subprocess
 from time import perf_counter
 
+from algofinder.agents import thermal
 from algofinder.agents.benchmark_adapter import PublicBenchmarkAdapter
 from algofinder.agents.campaign import Campaign
 from algofinder.agents.contracts import AgentSpec, BudgetLimits, CampaignSpec, Candidate, SuiteBinding
@@ -446,9 +447,13 @@ def run_pilot(
     evaluated = 0
     attempts = 0
     max_attempts = target_candidates * 8
+    thermal_policy = thermal.ThermalPolicy().for_pilot()
     while evaluated < target_candidates and attempts < max_attempts:
+        step_started = perf_counter()
         attempts += 1
         step = agent.run_step()
+        # Thermal governor (2026-09-05): rest after each step, wait while hot.
+        thermal.cooldown("pilot step", work_seconds=perf_counter() - step_started, policy=thermal_policy, log=lambda m: print(m, flush=True))
         row = {
             "attempt": attempts,
             "candidate_id": step.candidate_id,
