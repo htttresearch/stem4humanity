@@ -577,7 +577,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=20260905)
     parser.add_argument("--temperature", type=float, default=0.3)
     parser.add_argument("--num-ctx", type=int, default=16384)
-    parser.add_argument("--num-predict", type=int, default=6000)
+    parser.add_argument("--num-predict", type=int, default=2500, help="capped 2026-09-05: the passing round used 1044 tokens, the crashing ones > 2300; shorter calls also cut the CPU peak")
     parser.add_argument("--timeout", type=float, default=1800.0)
     parser.add_argument("--deployment-file", type=Path, default=None)
     parser.add_argument("--evidence-file", type=Path, default=None)

@@ -1,5 +1,144 @@
 {
  "items": {
+  "capacity_eject_chain": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "keeps_route_count"
+   ],
+   "doc": "Ejects customers from other full routes to make room for a displaced customer, prioritizing least-ejected customers to avoid cycles and reduce vehicle count.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "claims",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 4,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive mechanism adapted for capacity constraints"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 0,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "claims",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      22,
+      20,
+      18,
+      20,
+      19,
+      19
+     ],
+     "instances": 6,
+     "removable_routes": [
+      23,
+      20,
+      19,
+      21,
+      19,
+      20
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88965000
+    },
+    "ok": false,
+    "operator_id": "capacity_eject_chain",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/capacity_eject_chain.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count",
+         "keeps_route_count"
+        ],
+        "id": "capacity_eject_chain",
+        "reference": null,
+        "summary": "Ejects customers from other full routes to make room for a displaced customer, prioritizing least-ejected customers to avoid cycles and reduce vehicle count."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "errors": [],
+       "input_mutations": 0,
+       "nondeterministic_calls": 0,
+       "wall_cap": 0.2,
+       "wall_max": 0.1329,
+       "wall_median": 0.001
+      },
+      "ok": true,
+      "stage": "runs"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "none": 0,
+       "violations": []
+      },
+      "ok": true,
+      "stage": "feasible"
+     },
+     {
+      "detail": {
+       "calls": 24,
+       "relabel_mismatch_diagnostic": 0,
+       "scale_mismatch": 0
+      },
+      "ok": true,
+      "stage": "metamorphic"
+     },
+     {
+      "detail": {
+       "claims": {
+        "can_reduce_route_count": {
+         "calls": 48,
+         "ok": true,
+         "rate": 0.646,
+         "threshold": 0.3
+        },
+        "changes_solution": {
+         "calls": 48,
+         "ok": true,
+         "rate": 0.958,
+         "threshold": 0.5
+        },
+        "keeps_route_count": {
+         "calls": 48,
+         "ok": false,
+         "rate": 0.312,
+         "threshold": 0.9
+        }
+       }
+      },
+      "ok": false,
+      "stage": "claims"
+     }
+    ],
+    "wall_seconds": 12.657
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a4-r0-capacity_eject_chain.py",
+   "state": "rejected"
+  },
   "consolidate_route": {
    "claims": [
     "changes_solution",
@@ -708,6 +847,100 @@
     "wall_seconds": 0.001
    },
    "source": "public/results/loop1/author-20260905T155321Z-a3-r2-eject_to_empty.py",
+   "state": "rejected"
+  },
+  "eject_to_fit": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "Ejects 1-2 customers from full routes to make room for a displaced customer, prioritizing low-ejection-count nodes to avoid cycling and reduce route count.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "runs",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 1,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive mechanism known to do this"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 0,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "runs",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      22,
+      22,
+      19,
+      19,
+      20,
+      18
+     ],
+     "instances": 6,
+     "removable_routes": [
+      23,
+      22,
+      20,
+      19,
+      21,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88962000
+    },
+    "ok": false,
+    "operator_id": "eject_to_fit",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/eject_to_fit.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "eject_to_fit",
+        "reference": null,
+        "summary": "Ejects 1-2 customers from full routes to make room for a displaced customer, prioritizing low-ejection-count nodes to avoid cycling and reduce route count."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 6,
+       "errors": [
+        "instance 0 seed 0: TypeError: list indices must be integers or slices, not list |                           ~~~~~~~~~~~~~~~~^^^^^^^ /     return sum(demands[node] for node in route) /     return sum(demands[node] for node in route) /                ~~~~~~~^^^^^^",
+        "instance 0 seed 1: TypeError: list indices must be integers or slices, not list |                           ~~~~~~~~~~~~~~~~^^^^^^^ /     return sum(demands[node] for node in route) /     return sum(demands[node] for node in route) /                ~~~~~~~^^^^^^",
+        "instance 0 seed 2: TypeError: list indices must be integers or slices, not list |                           ~~~~~~~~~~~~~~~~^^^^^^^ /     return sum(demands[node] for node in route) /     return sum(demands[node] for node in route) /                ~~~~~~~^^^^^^",
+        "instance 0 seed 3: TypeError: list indices must be integers or slices, not list |                           ~~~~~~~~~~~~~~~~^^^^^^^ /     return sum(demands[node] for node in route) /     return sum(demands[node] for node in route) /                ~~~~~~~^^^^^^",
+        "instance 0 seed 5: TypeError: list indices must be integers or slices, not list |                           ~~~~~~~~~~~~~~~~^^^^^^^ /     return sum(demands[node] for node in route) /     return sum(demands[node] for node in route) /                ~~~~~~~^^^^^^"
+       ]
+      },
+      "ok": false,
+      "stage": "runs"
+     }
+    ],
+    "wall_seconds": 0.008
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a1-r0-eject_to_fit.py",
    "state": "rejected"
   },
   "eject_to_slack": {
@@ -7988,6 +8221,100 @@
    "source": "public/results/loop1/author-20260905T164246Z-s2-a1-r2-merge_routes.py",
    "state": "rejected"
   },
+  "regret_ejection_chain": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "Ejects customers from a target route to fit a displaced customer into another route, prioritizing customers with low ejection history, to reduce total vehicle count.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "runs",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 7,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive mechanism adapted for tight capacity constraints"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 0,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "runs",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      20,
+      19,
+      20,
+      19,
+      19
+     ],
+     "instances": 6,
+     "removable_routes": [
+      20,
+      21,
+      20,
+      20,
+      19,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88968000
+    },
+    "ok": false,
+    "operator_id": "regret_ejection_chain",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/regret_ejection_chain.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "regret_ejection_chain",
+        "reference": null,
+        "summary": "Ejects customers from a target route to fit a displaced customer into another route, prioritizing customers with low ejection history, to reduce total vehicle count."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 5,
+       "errors": [
+        "instance 0 seed 0: TypeError: insert_customer() missing 1 required positional argument: 'node' |     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     new_routes_temp = insert_customer(new_route_without_ejected, pos, node)",
+        "instance 0 seed 1: TypeError: insert_customer() missing 1 required positional argument: 'node' |     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     new_routes_temp = insert_customer(new_route_without_ejected, pos, node)",
+        "instance 0 seed 2: TypeError: insert_customer() missing 1 required positional argument: 'node' |     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     new_routes_temp = insert_customer(new_route_without_ejected, pos, node)",
+        "instance 0 seed 3: TypeError: insert_customer() missing 1 required positional argument: 'node' |     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     new_routes_temp = insert_customer(new_route_without_ejected, pos, node)",
+        "instance 0 seed 4: TypeError: insert_customer() missing 1 required positional argument: 'node' |     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     new_routes_temp = insert_customer(new_route_without_ejected, pos, node)"
+       ]
+      },
+      "ok": false,
+      "stage": "runs"
+     }
+    ],
+    "wall_seconds": 0.007
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a7-r0-regret_ejection_chain.py",
+   "state": "rejected"
+  },
   "reinsert_customers": {
    "claims": [
     "changes_solution",
@@ -9190,6 +9517,100 @@
     "wall_seconds": 0.028
    },
    "source": "public/results/loop1/author-20260905T164616Z-s3-a2-r1-route_compaction.py",
+   "state": "rejected"
+  },
+  "route_compaction_by_ejection": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "Compacts routes by ejecting customers from one route to fit another, using penalty-based reinsertion; reduces vehicle count when fixed cost is active.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "runs",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 6,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "campaign_archive_mechanism"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 1,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "runs",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      21,
+      21,
+      18,
+      17,
+      20,
+      18
+     ],
+     "instances": 6,
+     "removable_routes": [
+      21,
+      21,
+      18,
+      17,
+      21,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88967000
+    },
+    "ok": false,
+    "operator_id": "route_compaction_by_ejection",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_by_ejection.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "route_compaction_by_ejection",
+        "reference": null,
+        "summary": "Compacts routes by ejecting customers from one route to fit another, using penalty-based reinsertion; reduces vehicle count when fixed cost is active."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 21,
+       "errors": [
+        "instance 0 seed 4: TypeError: insert_customer() missing 1 required positional argument: 'node' |     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     new_route = insert_customer(route, pos, node)",
+        "instance 0 seed 5: TypeError: insert_customer() missing 1 required positional argument: 'node' |     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     new_route = insert_customer(route, pos, node)",
+        "instance 1 seed 4: TypeError: insert_customer() missing 1 required positional argument: 'node' |     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     new_route = insert_customer(route, pos, node)",
+        "instance 1 seed 5: TypeError: insert_customer() missing 1 required positional argument: 'node' |     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     new_route = insert_customer(route, pos, node)",
+        "instance 2 seed 4: TypeError: insert_customer() missing 1 required positional argument: 'node' |     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     new_route = insert_customer(route, pos, node)"
+       ]
+      },
+      "ok": false,
+      "stage": "runs"
+     }
+    ],
+    "wall_seconds": 0.047
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a6-r1-route_compaction_by_ejection.py",
    "state": "rejected"
   },
   "route_compaction_eject": {
@@ -11032,6 +11453,942 @@
     "wall_seconds": 0.058
    },
    "source": "public/results/loop1/author-20260905T192320Z-t_3-a3-r2-route_compaction_t_3_3_r2.py",
+   "state": "rejected"
+  },
+  "route_compaction_u_1_1": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "A diversification operator that empties a target route and attempts to re-insert its customers into other routes, ejecting minimal sets of customers from full routes to make space. It prioritizes ejecting customers with the fewest previous ejections to avoid cycling.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 1,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "Custom implementation for Capacitated VRP with high fixed costs"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 1,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      22,
+      22,
+      19,
+      19,
+      20,
+      18
+     ],
+     "instances": 6,
+     "removable_routes": [
+      23,
+      22,
+      20,
+      19,
+      21,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88962000
+    },
+    "ok": false,
+    "operator_id": "route_compaction_u_1_1",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_1.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "route_compaction_u_1_1",
+        "reference": null,
+        "summary": "A diversification operator that empties a target route and attempts to re-insert its customers into other routes, ejecting minimal sets of customers from full routes to make space. It prioritizes ejecting customers with the fewest previous ejections to avoid cycling."
+       },
+       "errors": [
+        "function 'eject_to_fit' shadows an imported toolkit name; call it, do not redefine it"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.002
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a1-r1-route_compaction_u_1_1.py",
+   "state": "rejected"
+  },
+  "route_compaction_u_1_2": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "A diversification operator that empties a target route and attempts to re-insert its customers into other routes, ejecting minimal sets of customers from full routes to make space. It prioritizes ejecting customers with the fewest previous ejections to avoid cycling.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": null,
+     "state": "queued"
+    }
+   ],
+   "provenance": {
+    "attempt": 1,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive mechanism adapted for operator interface"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 2,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": null,
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      22,
+      22,
+      19,
+      19,
+      20,
+      18
+     ],
+     "instances": 6,
+     "removable_routes": [
+      23,
+      22,
+      20,
+      19,
+      21,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88962000
+    },
+    "ok": true,
+    "operator_id": "route_compaction_u_1_2",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_2.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "route_compaction_u_1_2",
+        "reference": null,
+        "summary": "A diversification operator that empties a target route and attempts to re-insert its customers into other routes, ejecting minimal sets of customers from full routes to make space. It prioritizes ejecting customers with the fewest previous ejections to avoid cycling."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "errors": [],
+       "input_mutations": 0,
+       "nondeterministic_calls": 0,
+       "wall_cap": 0.2,
+       "wall_max": 0.0272,
+       "wall_median": 0.0001
+      },
+      "ok": true,
+      "stage": "runs"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "none": 0,
+       "violations": []
+      },
+      "ok": true,
+      "stage": "feasible"
+     },
+     {
+      "detail": {
+       "calls": 24,
+       "relabel_mismatch_diagnostic": 3,
+       "scale_mismatch": 0
+      },
+      "ok": true,
+      "stage": "metamorphic"
+     },
+     {
+      "detail": {
+       "claims": {
+        "can_reduce_route_count": {
+         "calls": 48,
+         "ok": true,
+         "rate": 0.396,
+         "threshold": 0.3
+        },
+        "changes_solution": {
+         "calls": 48,
+         "ok": true,
+         "rate": 0.979,
+         "threshold": 0.5
+        }
+       }
+      },
+      "ok": true,
+      "stage": "claims"
+     },
+     {
+      "detail": {
+       "skipped": "no reference declared"
+      },
+      "ok": true,
+      "stage": "differential"
+     }
+    ],
+    "wall_seconds": 3.228
+   },
+   "source": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_2.py",
+   "state": "queued"
+  },
+  "route_compaction_u_1_4": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "A conservative route compaction operator that attempts to place a customer directly into an existing route before ejecting customers, ensuring high retention of route count while still allowing reductions when necessary.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "runs",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 4,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "custom implementation based on deployment requirements"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 1,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "runs",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      22,
+      20,
+      18,
+      20,
+      19,
+      19
+     ],
+     "instances": 6,
+     "removable_routes": [
+      23,
+      20,
+      19,
+      21,
+      19,
+      20
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88965000
+    },
+    "ok": false,
+    "operator_id": "route_compaction_u_1_4",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_4.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "route_compaction_u_1_4",
+        "reference": null,
+        "summary": "A conservative route compaction operator that attempts to place a customer directly into an existing route before ejecting customers, ensuring high retention of route count while still allowing reductions when necessary."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 5,
+       "errors": [
+        "instance 0 seed 0: ValueError: too many values to unpack (expected 2) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     ejected_1, new_route_with_node = eject_to_fit(model, route, node, max_ejections=1, penalty=penalty) /     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "instance 0 seed 1: ValueError: too many values to unpack (expected 2) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     ejected_1, new_route_with_node = eject_to_fit(model, route, node, max_ejections=1, penalty=penalty) /     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "instance 0 seed 2: ValueError: too many values to unpack (expected 2) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     ejected_1, new_route_with_node = eject_to_fit(model, route, node, max_ejections=1, penalty=penalty) /     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "instance 0 seed 3: ValueError: too many values to unpack (expected 2) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     ejected_1, new_route_with_node = eject_to_fit(model, route, node, max_ejections=1, penalty=penalty) /     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "instance 0 seed 4: ValueError: too many values to unpack (expected 2) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     ejected_1, new_route_with_node = eject_to_fit(model, route, node, max_ejections=1, penalty=penalty) /     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+       ]
+      },
+      "ok": false,
+      "stage": "runs"
+     }
+    ],
+    "wall_seconds": 0.005
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a4-r1-route_compaction_u_1_4.py",
+   "state": "rejected"
+  },
+  "route_compaction_u_1_5": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "Compacts routes by ejecting customers from a target route to fit an emptied customer elsewhere, reducing fleet count when fixed costs are high.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "claims",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 5,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "campaign_archive"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 0,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "claims",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      17,
+      18,
+      19,
+      20,
+      19
+     ],
+     "instances": 6,
+     "removable_routes": [
+      20,
+      18,
+      18,
+      20,
+      20,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88966000
+    },
+    "ok": false,
+    "operator_id": "route_compaction_u_1_5",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_5.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "route_compaction_u_1_5",
+        "reference": null,
+        "summary": "Compacts routes by ejecting customers from a target route to fit an emptied customer elsewhere, reducing fleet count when fixed costs are high."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "errors": [],
+       "input_mutations": 0,
+       "nondeterministic_calls": 0,
+       "wall_cap": 0.2,
+       "wall_max": 0.0013,
+       "wall_median": 0.0008
+      },
+      "ok": true,
+      "stage": "runs"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "none": 0,
+       "violations": []
+      },
+      "ok": true,
+      "stage": "feasible"
+     },
+     {
+      "detail": {
+       "calls": 24,
+       "relabel_mismatch_diagnostic": 6,
+       "scale_mismatch": 0
+      },
+      "ok": true,
+      "stage": "metamorphic"
+     },
+     {
+      "detail": {
+       "claims": {
+        "can_reduce_route_count": {
+         "calls": 48,
+         "ok": false,
+         "rate": 0.062,
+         "threshold": 0.3
+        },
+        "changes_solution": {
+         "calls": 48,
+         "ok": true,
+         "rate": 0.896,
+         "threshold": 0.5
+        }
+       }
+      },
+      "ok": false,
+      "stage": "claims"
+     }
+    ],
+    "wall_seconds": 0.354
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a5-r0-route_compaction_u_1_5.py",
+   "state": "rejected"
+  },
+  "route_compaction_u_1_5_r1": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "Compacts routes by ejecting customers to fit a target node, reducing vehicle count in tight VRP instances.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "claims",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 5,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "custom implementation based on deployment analysis"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 1,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "claims",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      17,
+      18,
+      19,
+      20,
+      19
+     ],
+     "instances": 6,
+     "removable_routes": [
+      20,
+      18,
+      18,
+      20,
+      20,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88966000
+    },
+    "ok": false,
+    "operator_id": "route_compaction_u_1_5_r1",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_5_r1.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "route_compaction_u_1_5_r1",
+        "reference": null,
+        "summary": "Compacts routes by ejecting customers to fit a target node, reducing vehicle count in tight VRP instances."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "errors": [],
+       "input_mutations": 0,
+       "nondeterministic_calls": 0,
+       "wall_cap": 0.2,
+       "wall_max": 0.0134,
+       "wall_median": 0.0082
+      },
+      "ok": true,
+      "stage": "runs"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "none": 0,
+       "violations": []
+      },
+      "ok": true,
+      "stage": "feasible"
+     },
+     {
+      "detail": {
+       "calls": 24,
+       "relabel_mismatch_diagnostic": 6,
+       "scale_mismatch": 0
+      },
+      "ok": true,
+      "stage": "metamorphic"
+     },
+     {
+      "detail": {
+       "claims": {
+        "can_reduce_route_count": {
+         "calls": 48,
+         "ok": false,
+         "rate": 0.125,
+         "threshold": 0.3
+        },
+        "changes_solution": {
+         "calls": 48,
+         "ok": true,
+         "rate": 0.896,
+         "threshold": 0.5
+        }
+       }
+      },
+      "ok": false,
+      "stage": "claims"
+     }
+    ],
+    "wall_seconds": 2.978
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a5-r1-route_compaction_u_1_5_r1.py",
+   "state": "rejected"
+  },
+  "route_compaction_u_1_5_r2": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "keeps_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Attempts to merge a target route into others by repeatedly placing its customers into feasible slots in other routes; if a customer does not fit anywhere, ejects up to two consecutive customers from the containing route to free capacity, preferring least-ejected customers.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "runs",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 5,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "derived from campaign feedback on tight VRP instances"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 2,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "runs",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      17,
+      18,
+      19,
+      20,
+      19
+     ],
+     "instances": 6,
+     "removable_routes": [
+      20,
+      18,
+      18,
+      20,
+      20,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88966000
+    },
+    "ok": false,
+    "operator_id": "route_compaction_u_1_5_r2",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_5_r2.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count",
+         "keeps_route_count",
+         "improves_cost_sometimes"
+        ],
+        "id": "route_compaction_u_1_5_r2",
+        "reference": null,
+        "summary": "Attempts to merge a target route into others by repeatedly placing its customers into feasible slots in other routes; if a customer does not fit anywhere, ejects up to two consecutive customers from the containing route to free capacity, preferring least-ejected customers."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 5,
+       "errors": [
+        "instance 0 seed 0: ValueError: too many values to unpack (expected 2) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     ejected, new_route_with_node = eject_to_fit(model, route, node, max_ejections=2, penalty=penalty) /     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "instance 0 seed 1: ValueError: too many values to unpack (expected 2) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     ejected, new_route_with_node = eject_to_fit(model, route, node, max_ejections=2, penalty=penalty) /     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "instance 0 seed 2: ValueError: too many values to unpack (expected 2) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     ejected, new_route_with_node = eject_to_fit(model, route, node, max_ejections=2, penalty=penalty) /     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "instance 0 seed 3: ValueError: too many values to unpack (expected 2) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     ejected, new_route_with_node = eject_to_fit(model, route, node, max_ejections=2, penalty=penalty) /     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "instance 0 seed 4: ValueError: too many values to unpack (expected 2) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     placed = place_customer(model, working, node, rng, penalty) /     ejected, new_route_with_node = eject_to_fit(model, route, node, max_ejections=2, penalty=penalty) /     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+       ]
+      },
+      "ok": false,
+      "stage": "runs"
+     }
+    ],
+    "wall_seconds": 0.005
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a5-r2-route_compaction_u_1_5_r2.py",
+   "state": "rejected"
+  },
+  "route_compaction_u_1_6": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "keeps_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Compact routes by ejecting customers from full routes to fit displaced ones, reducing vehicle count under high fixed costs.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "runs",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 6,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "campaign_archive"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 0,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "runs",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      21,
+      21,
+      18,
+      17,
+      20,
+      18
+     ],
+     "instances": 6,
+     "removable_routes": [
+      21,
+      21,
+      18,
+      17,
+      21,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88967000
+    },
+    "ok": false,
+    "operator_id": "route_compaction_u_1_6",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_6.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count",
+         "keeps_route_count",
+         "improves_cost_sometimes"
+        ],
+        "id": "route_compaction_u_1_6",
+        "reference": null,
+        "summary": "Compact routes by ejecting customers from full routes to fit displaced ones, reducing vehicle count under high fixed costs."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 5,
+       "errors": [
+        "instance 0 seed 0: TypeError: 'int' object is not iterable |     if check_capacity and model.route_load(route) + model.demands[node] > model.capacity + FEASIBILITY_TOLERANCE: /                           ~~~~~~~~~~~~~~~~^^^^^^^ /     return sum(demands[node] for node in route) /                                          ^^^^^",
+        "instance 0 seed 1: TypeError: 'int' object is not iterable |     if check_capacity and model.route_load(route) + model.demands[node] > model.capacity + FEASIBILITY_TOLERANCE: /                           ~~~~~~~~~~~~~~~~^^^^^^^ /     return sum(demands[node] for node in route) /                                          ^^^^^",
+        "instance 0 seed 2: TypeError: 'int' object is not iterable |     if check_capacity and model.route_load(route) + model.demands[node] > model.capacity + FEASIBILITY_TOLERANCE: /                           ~~~~~~~~~~~~~~~~^^^^^^^ /     return sum(demands[node] for node in route) /                                          ^^^^^",
+        "instance 0 seed 3: TypeError: 'int' object is not iterable |     if check_capacity and model.route_load(route) + model.demands[node] > model.capacity + FEASIBILITY_TOLERANCE: /                           ~~~~~~~~~~~~~~~~^^^^^^^ /     return sum(demands[node] for node in route) /                                          ^^^^^",
+        "instance 0 seed 4: TypeError: 'int' object is not iterable |     if check_capacity and model.route_load(route) + model.demands[node] > model.capacity + FEASIBILITY_TOLERANCE: /                           ~~~~~~~~~~~~~~~~^^^^^^^ /     return sum(demands[node] for node in route) /                                          ^^^^^"
+       ]
+      },
+      "ok": false,
+      "stage": "runs"
+     }
+    ],
+    "wall_seconds": 0.008
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a6-r0-route_compaction_u_1_6.py",
+   "state": "rejected"
+  },
+  "route_compaction_u_1_6_r2": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "A diversification operator that empties a target route by repeatedly placing its customers into other routes, ejecting customers from full routes to make room, thereby reducing the total number of vehicles used.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 6,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "campaign_archive"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 2,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      21,
+      21,
+      18,
+      17,
+      20,
+      18
+     ],
+     "instances": 6,
+     "removable_routes": [
+      21,
+      21,
+      18,
+      17,
+      21,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88967000
+    },
+    "ok": false,
+    "operator_id": "route_compaction_u_1_6_r2",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_6_r2.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "route_compaction_u_1_6_r2",
+        "reference": null,
+        "summary": "A diversification operator that empties a target route by repeatedly placing its customers into other routes, ejecting customers from full routes to make room, thereby reducing the total number of vehicles used."
+       },
+       "errors": [
+        "function 'eject_to_fit' shadows an imported toolkit name; call it, do not redefine it"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.002
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a6-r2-route_compaction_u_1_6_r2.py",
+   "state": "rejected"
+  },
+  "route_compaction_u_1_7": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "A diversification operator that empties a target route by repeatedly placing its customers into other routes, ejecting minimal sets of customers from full routes to make room, thereby reducing vehicle count when fixed costs are high.",
+   "history": [
+    {
+     "date": "20260905T202617Z-u_1",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 7,
+    "author_session": "author-20260905T202617Z-u_1",
+    "date": "20260905T202617Z-u_1",
+    "declared": {
+     "kind": "invented",
+     "source": "campaign_archive"
+    },
+    "hint": "recipe",
+    "kind": "model",
+    "mode": "step",
+    "model": "qwen3.5:9b",
+    "note": "mechanism described to the model (recipe hint); not invention or recall",
+    "round": 1,
+    "toolkit": "full"
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      20,
+      19,
+      20,
+      19,
+      19
+     ],
+     "instances": 6,
+     "removable_routes": [
+      20,
+      21,
+      20,
+      20,
+      19,
+      19
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88968000
+    },
+    "ok": false,
+    "operator_id": "route_compaction_u_1_7",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_7.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "route_compaction_u_1_7",
+        "reference": null,
+        "summary": "A diversification operator that empties a target route by repeatedly placing its customers into other routes, ejecting minimal sets of customers from full routes to make room, thereby reducing vehicle count when fixed costs are high."
+       },
+       "errors": [
+        "function 'eject_to_fit' shadows an imported toolkit name; call it, do not redefine it"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.003
+   },
+   "source": "public/results/loop1/author-20260905T202617Z-u_1-a7-r1-route_compaction_u_1_7.py",
    "state": "rejected"
   },
   "route_consolidate": {
