@@ -1,0 +1,368 @@
+{
+ "operator_id": "ejection_chain_ref",
+ "clean_passes": true,
+ "clean_report": {
+  "operator_id": "ejection_chain_ref",
+  "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_ref.py",
+  "ok": true,
+  "failed_stage": null,
+  "stages": [
+   {
+    "stage": "static",
+    "ok": true,
+    "detail": {
+     "errors": [],
+     "contract": {
+      "id": "ejection_chain_ref",
+      "summary": "Empty the lightest (or a random) route by an ejection chain: each of its customers is inserted into another route, ejecting one or two customers that go back to the pool, until the pool is empty; falls back to a small ruin-recreate when the chain does not close.",
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count"
+      ],
+      "reference": null
+     }
+    }
+   },
+   {
+    "stage": "runs",
+    "ok": true,
+    "detail": {
+     "calls": 96,
+     "errors": [],
+     "nondeterministic_calls": 0,
+     "input_mutations": 0,
+     "wall_max": 0.0779,
+     "wall_median": 0.0001,
+     "wall_cap": 0.2
+    }
+   },
+   {
+    "stage": "feasible",
+    "ok": true,
+    "detail": {
+     "calls": 96,
+     "none": 0,
+     "violations": []
+    }
+   },
+   {
+    "stage": "metamorphic",
+    "ok": true,
+    "detail": {
+     "calls": 24,
+     "scale_mismatch": 0,
+     "relabel_mismatch_diagnostic": 0
+    }
+   },
+   {
+    "stage": "claims",
+    "ok": true,
+    "detail": {
+     "claims": {
+      "changes_solution": {
+       "rate": 0.979,
+       "threshold": 0.5,
+       "calls": 48,
+       "ok": true
+      },
+      "can_reduce_route_count": {
+       "rate": 0.833,
+       "threshold": 0.3,
+       "calls": 48,
+       "ok": true
+      }
+     }
+    }
+   },
+   {
+    "stage": "differential",
+    "ok": true,
+    "detail": {
+     "skipped": "no reference declared"
+    }
+   }
+  ],
+  "fixture": {
+   "row_id": "c04-fleet-cost-high",
+   "seed": 88000000,
+   "instances": 6,
+   "incumbent_routes": [
+    19,
+    19,
+    17,
+    17,
+    19,
+    20
+   ],
+   "removable_routes": [
+    19,
+    20,
+    18,
+    18,
+    20,
+    21
+   ],
+   "budget_seconds_for_incumbent": 0.15
+  },
+  "wall_seconds": 4.287
+ },
+ "mutants_applied": 12,
+ "mutants_caught": 12,
+ "holes": [],
+ "results": [
+  {
+   "mutant": "forbidden_import",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "static",
+   "expected_stage": "static",
+   "detail": {
+    "errors": [
+     "import of 'os' is not allowed"
+    ],
+    "contract": {
+     "id": "ejection_chain_ref",
+     "summary": "Empty the lightest (or a random) route by an ejection chain: each of its customers is inserted into another route, ejecting one or two customers that go back to the pool, until the pool is empty; falls back to a small ruin-recreate when the chain does not close.",
+     "claims": [
+      "changes_solution",
+      "can_reduce_route_count"
+     ],
+     "reference": null
+    }
+   }
+  },
+  {
+   "mutant": "unknown_claim",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "static",
+   "expected_stage": "static",
+   "detail": {
+    "errors": [
+     "unknown claim 'revolutionises_everything'; allowed: ['can_reduce_route_count', 'changes_solution', 'improves_cost_sometimes', 'keeps_route_count']"
+    ],
+    "contract": {
+     "id": "ejection_chain_ref",
+     "summary": "Empty the lightest (or a random) route by an ejection chain: each of its customers is inserted into another route, ejecting one or two customers that go back to the pool, until the pool is empty; falls back to a small ruin-recreate when the chain does not close.",
+     "claims": [
+      "revolutionises_everything"
+     ],
+     "reference": null
+    }
+   }
+  },
+  {
+   "mutant": "crashes",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "runs",
+   "expected_stage": "runs",
+   "detail": {
+    "errors": [
+     "instance 0 seed 0: ValueError: boom",
+     "instance 0 seed 1: ValueError: boom",
+     "instance 0 seed 2: ValueError: boom",
+     "instance 0 seed 3: ValueError: boom",
+     "instance 0 seed 4: ValueError: boom"
+    ],
+    "calls": 5
+   }
+  },
+  {
+   "mutant": "nondeterministic",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "static",
+   "expected_stage": "static",
+   "detail": {
+    "errors": [
+     "import of 'random' is not allowed"
+    ],
+    "contract": {
+     "id": "ejection_chain_ref",
+     "summary": "Empty the lightest (or a random) route by an ejection chain: each of its customers is inserted into another route, ejecting one or two customers that go back to the pool, until the pool is empty; falls back to a small ruin-recreate when the chain does not close.",
+     "claims": [
+      "changes_solution",
+      "can_reduce_route_count"
+     ],
+     "reference": null
+    }
+   }
+  },
+  {
+   "mutant": "mutates_input",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "runs",
+   "expected_stage": "runs",
+   "detail": {
+    "calls": 96,
+    "errors": [],
+    "nondeterministic_calls": 0,
+    "input_mutations": 88,
+    "wall_max": 0.0807,
+    "wall_median": 0.0001,
+    "wall_cap": 0.2
+   }
+  },
+  {
+   "mutant": "too_slow",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "runs",
+   "expected_stage": "runs",
+   "detail": {
+    "calls": 96,
+    "errors": [],
+    "nondeterministic_calls": 0,
+    "input_mutations": 0,
+    "wall_max": 0.2271,
+    "wall_median": 0.1469,
+    "wall_cap": 0.2
+   }
+  },
+  {
+   "mutant": "drops_capacity_check",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "feasible",
+   "expected_stage": "feasible",
+   "detail": {
+    "calls": 20,
+    "none": 0,
+    "violations": [
+     "instance 0 seed 0: route 15 load 281 exceeds capacity 186",
+     "instance 0 seed 1: route 15 load 281 exceeds capacity 186",
+     "instance 0 seed 2: route 15 load 281 exceeds capacity 186",
+     "instance 0 seed 3: route 15 load 281 exceeds capacity 186",
+     "instance 0 seed 4: route 7 load 195 exceeds capacity 186; route 8 load 280 exceeds capacity 186",
+     "instance 1 seed 0: route 7 load 287 exceeds capacity 211; route 17 load 285 exceeds capacity 211",
+     "instance 2 seed 0: route 0 load 220 exceeds capacity 196; route 12 load 271 exceeds capacity 196",
+     "instance 3 seed 0: route 6 load 396 exceeds capacity 227",
+     "instance 4 seed 0: route 10 load 273 exceeds capacity 208; route 11 load 278 exceeds capacity 208",
+     "instance 5 seed 0: route 14 load 344 exceeds capacity 199",
+     "instance 0 seed 0: route 15 load 281 exceeds capacity 186",
+     "instance 1 seed 0: route 17 load 285 exceeds capacity 211",
+     "instance 2 seed 0: route 1 load 220 exceeds capacity 196",
+     "instance 3 seed 0: route 7 load 303 exceeds capacity 227",
+     "instance 4 seed 0: route 10 load 268 exceeds capacity 208",
+     "instance 5 seed 4: route 3 load 230 exceeds capacity 199; route 7 load 271 exceeds capacity 199; route 16 load 266 exceeds capacity 199"
+    ]
+   }
+  },
+  {
+   "mutant": "drops_a_customer",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "feasible",
+   "expected_stage": "feasible",
+   "detail": {
+    "calls": 23,
+    "none": 0,
+    "violations": [
+     "instance 0 seed 0: customers never served: [3]",
+     "instance 0 seed 1: customers never served: [3]",
+     "instance 0 seed 2: customers never served: [3]",
+     "instance 0 seed 3: customers never served: [3]",
+     "instance 0 seed 4: customers never served: [3]",
+     "instance 1 seed 0: customers never served: [1]",
+     "instance 2 seed 0: customers never served: [2]",
+     "instance 4 seed 0: customers never served: [23]",
+     "instance 5 seed 0: customers never served: [22]",
+     "instance 0 seed 0: customers never served: [3]",
+     "instance 1 seed 0: customers never served: [1]",
+     "instance 2 seed 0: customers never served: [2]",
+     "instance 3 seed 0: customers never served: [1]",
+     "instance 4 seed 0: customers never served: [3]",
+     "instance 5 seed 0: customers never served: [2]"
+    ]
+   }
+  },
+  {
+   "mutant": "duplicates_a_customer",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "feasible",
+   "expected_stage": "feasible",
+   "detail": {
+    "calls": 23,
+    "none": 0,
+    "violations": [
+     "instance 0 seed 0: customers served more than once: [61]; route 0 load 210 exceeds capacity 186",
+     "instance 0 seed 1: customers served more than once: [61]; route 0 load 210 exceeds capacity 186",
+     "instance 0 seed 2: customers served more than once: [61]; route 0 load 210 exceeds capacity 186",
+     "instance 0 seed 3: customers served more than once: [61]; route 0 load 210 exceeds capacity 186",
+     "instance 0 seed 4: customers served more than once: [61]; route 0 load 210 exceeds capacity 186",
+     "instance 1 seed 0: customers served more than once: [52]; route 0 load 277 exceeds capacity 211",
+     "instance 2 seed 0: customers served more than once: [59]; route 0 load 251 exceeds capacity 196",
+     "instance 4 seed 0: customers served more than once: [58]; route 0 load 257 exceeds capacity 208",
+     "instance 5 seed 0: customers served more than once: [59]; route 0 load 280 exceeds capacity 199",
+     "instance 0 seed 0: customers served more than once: [61]; route 0 load 210 exceeds capacity 186",
+     "instance 1 seed 0: customers served more than once: [11]; route 0 load 256 exceeds capacity 211",
+     "instance 2 seed 0: customers served more than once: [59]",
+     "instance 3 seed 0: customers served more than once: [24]; route 0 load 279 exceeds capacity 227",
+     "instance 4 seed 0: customers served more than once: [10]; route 0 load 264 exceeds capacity 208",
+     "instance 5 seed 0: customers served more than once: [59]; route 0 load 263 exceeds capacity 199"
+    ]
+   }
+  },
+  {
+   "mutant": "returns_input",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "claims",
+   "expected_stage": "claims",
+   "detail": {
+    "claims": {
+     "changes_solution": {
+      "rate": 0.0,
+      "threshold": 0.5,
+      "calls": 48,
+      "ok": false
+     },
+     "can_reduce_route_count": {
+      "rate": 0.0,
+      "threshold": 0.3,
+      "calls": 48,
+      "ok": false
+     }
+    }
+   }
+  },
+  {
+   "mutant": "never_reduces",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "claims",
+   "expected_stage": "claims",
+   "detail": {
+    "claims": {
+     "changes_solution": {
+      "rate": 0.917,
+      "threshold": 0.5,
+      "calls": 48,
+      "ok": true
+     },
+     "can_reduce_route_count": {
+      "rate": 0.042,
+      "threshold": 0.3,
+      "calls": 48,
+      "ok": false
+     }
+    }
+   }
+  },
+  {
+   "mutant": "scale_dependent",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "metamorphic",
+   "expected_stage": "metamorphic",
+   "detail": {
+    "calls": 24,
+    "scale_mismatch": 7,
+    "relabel_mismatch_diagnostic": 7
+   }
+  }
+ ]
+}

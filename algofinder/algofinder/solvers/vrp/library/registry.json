@@ -1,0 +1,25 @@
+{
+ "items": {
+  "ejection_chain_ref": {
+   "doc": "Empty one route (the lightest with probability radial_probability, else random) by an ejection chain: insert each of its customers into another route, ejecting one or two customers back into the pool until the pool empties; if the chain does not close, fall back to a small ruin-recreate.",
+   "history": [
+    {
+     "date": "2026-09-05",
+     "event": "created",
+     "state": "shelved"
+    }
+   ],
+   "provenance": {
+    "author": "claude-fable-5.1",
+    "date": "2026-09-05",
+    "kind": "hand",
+    "source": "Nagata & Braysy 2009 route minimisation, capacity-only; same algorithm as specialists.eliminate_route, rewritten self-contained"
+   },
+   "qc": null,
+   "role": "differential reference and mutation-audit subject for library_qc; never active in a campaign by default",
+   "state": "shelved"
+  }
+ },
+ "schema_id": "algofinder.vrp-library",
+ "schema_version": "1"
+}

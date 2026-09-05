@@ -690,10 +690,17 @@ from algofinder.solvers.vrp.local_search import (
 )
 from algofinder.solvers.vrp.model import RouteModel, assert_matches_state
 from algofinder.solvers.vrp.ruin_recreate import recreate, ruin
+from algofinder.solvers.vrp.library import is_library_kind, id_for, load_operator
 
 
 _GENOME_JSON = {{HIR_GENOME_JSON}}
 _GENOME = json.loads(_GENOME_JSON)
+# Loop 1: a library operator is a code-written diversification kind
+# ``lib:<id>``; it is imported once here, at the genome's request only.
+_LIBRARY_OPERATOR = (
+    load_operator(id_for(_GENOME["diversification"]["kind"]))
+    if is_library_kind(_GENOME["diversification"]["kind"]) else None
+)
 
 
 class VrpHIRCandidateSolver(Solver):
@@ -1061,6 +1068,7 @@ class VrpHIRCandidateSolver(Solver):
         rng = np.random.default_rng(0)
         route_ruin_attempts = 0
         route_ruin_eliminations = 0
+        library_calls = 0
         removal_count = max(
             1, int(round((model.node_count - 1) * float(diversification["removal_fraction"])))
         )
@@ -1120,6 +1128,15 @@ class VrpHIRCandidateSolver(Solver):
                 if rebuilt is None:
                     stagnation += 1
                     continue
+            elif _LIBRARY_OPERATOR is not None:
+                rebuilt = _LIBRARY_OPERATOR.perturb(
+                    model, [list(route) for route in current], rng, params=diversification
+                )
+                if rebuilt is None:
+                    stagnation += 1
+                    continue
+                rebuilt = [list(route) for route in rebuilt if route]
+                library_calls += 1
             else:
                 order = [int(item) for item in rng.permutation(model.node_count - 1) + 1]
                 try:
@@ -1164,6 +1181,7 @@ class VrpHIRCandidateSolver(Solver):
                 "iterations": iterations,
                 "route_ruin_attempts": route_ruin_attempts,
                 "route_eliminations": route_ruin_eliminations,
+                "library_calls": library_calls,
                 "improvements": improvements,
                 "genome": _GENOME,
             },

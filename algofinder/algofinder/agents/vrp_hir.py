@@ -17,6 +17,7 @@ import json
 import random
 from typing import Any, ClassVar
 
+from algofinder.solvers.vrp import library as vrp_library
 from algofinder.agents.genome import (
     GenomeDialect,
     GenomeError,
@@ -45,7 +46,17 @@ _CONSTRUCTORS = frozenset({"savings", "sequential_insertion", "sweep"})
 _NEIGHBORHOODS = frozenset({"k_nearest", "reciprocal", "union_depot"})
 _MOVE_SCHEDULES = frozenset({"intra_two_opt", "or_opt", "swap", "two_opt_star", "vnd"})
 _ACCEPTANCE = frozenset({"strict", "slack", "annealed"})
-_DIVERSIFICATION = frozenset({"none", "ruin_recreate", "multi_start", "route_ruin"})
+_BASE_DIVERSIFICATION = frozenset({"none", "ruin_recreate", "multi_start", "route_ruin"})
+
+
+def diversification_kinds() -> frozenset[str]:
+    """The built-in kinds plus every *active* library operator (loop 1).
+
+    Read at call time, not import time, so an admission test can switch the
+    active set through ``ALGOFINDER_VRP_LIBRARY_ACTIVE`` without a new commit.
+    """
+    return _BASE_DIVERSIFICATION | vrp_library.active_kinds()
+
 _EDIT_OPERATORS = frozenset({"replace_component", "set_parameter", "replace_expression"})
 _COMPONENTS = frozenset(
     {"constructor", "neighborhood", "move_schedule", "acceptance", "diversification", "adaptation"}
@@ -209,7 +220,7 @@ def _validate_diversification(value: object) -> dict[str, Any]:
         raise GenomeError(
             "diversification requires kind, iterations, removal_fraction, and radial_probability"
         )
-    kind = require_kind(mapping, _DIVERSIFICATION, "diversification")
+    kind = require_kind(mapping, diversification_kinds(), "diversification")
     result = {
         "kind": kind,
         "iterations": require_integer(mapping["iterations"], "iterations", low=0, high=200),
@@ -222,7 +233,7 @@ def _validate_diversification(value: object) -> dict[str, Any]:
     }
     if kind == "none":
         result["iterations"] = 0
-    if kind != "ruin_recreate":
+    if kind != "ruin_recreate" and not vrp_library.is_library_kind(kind):
         result["removal_fraction"] = 0.15
         result["radial_probability"] = 0.75
     return result
@@ -304,7 +315,7 @@ def mutate_genome(genome: VrpGenome, *, seed: int) -> VrpGenome:
         mapping["move_schedule"] = moves
     elif choice == 3:
         diversify = dict(mapping["diversification"])
-        diversify["kind"] = rng.choice(sorted(_DIVERSIFICATION - {str(diversify["kind"])}))
+        diversify["kind"] = rng.choice(sorted(diversification_kinds() - {str(diversify["kind"])}))
         diversify["iterations"] = 0 if diversify["kind"] == "none" else rng.randrange(4, 49)
         diversify["removal_fraction"] = round(rng.uniform(0.05, 0.35), 3)
         diversify["radial_probability"] = round(rng.uniform(0.0, 1.0), 3)
@@ -419,7 +430,7 @@ _VRP_POOL_ITEM_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
-_VRP_RULES = (
+_VRP_RULES_BASE = (
     "Return no source code. `replace_component` targets one of constructor, "
     "neighborhood, move_schedule, acceptance, diversification, adaptation; "
     "its value is a partial object merged into that component. `set_parameter` "
@@ -444,6 +455,20 @@ _VRP_RULES = (
     "Use public evaluator outcomes and stratum summaries when present; never "
     "invent a missing score."
 )
+
+
+def vrp_rules() -> str:
+    """The model-facing rules, with the active library documented in words."""
+    docs = vrp_library.operator_docs()
+    if not docs:
+        return _VRP_RULES_BASE
+    menu = "|".join(vrp_library.kind_for(op) for op in sorted(docs))
+    lines = " ".join(f"{vrp_library.kind_for(op)}: {text}" for op, text in sorted(docs.items()) if text)
+    return (
+        _VRP_RULES_BASE
+        + f" Library diversification kinds also available: {menu}. {lines} "
+        "A library kind keeps removal_fraction and radial_probability as its tuning parameters."
+    )
 
 
 class VrpHIRDialect(GenomeDialect):
@@ -612,7 +637,7 @@ class VrpHIRDialect(GenomeDialect):
 
     def vocabulary(self) -> GenomeVocabulary:
         return GenomeVocabulary(
-            rules=_VRP_RULES,
+            rules=vrp_rules(),
             edit_schema=_VRP_EDIT_SCHEMA,
             pool_item_schema=_VRP_POOL_ITEM_SCHEMA,
             proposal_head_single=(
@@ -637,5 +662,5 @@ VRP_HIR_DIALECT = register_dialect(VrpHIRDialect())
 __all__ = [
     "VRP_HIR_DIALECT", "VrpEdit", "VrpGenome", "VrpHIRDialect", "apply_edit",
     "crossover_genomes", "default_expression", "default_genome", "edit_between_genomes",
-    "mutate_genome", "parse_edit_json", "validate_route_score",
+    "diversification_kinds", "mutate_genome", "parse_edit_json", "validate_route_score", "vrp_rules",
 ]

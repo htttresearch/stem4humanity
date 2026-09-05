@@ -1,0 +1,93 @@
+# Pre-registration — loop 1 (vocabulary growth), first experiment on c04
+
+Registered 2026-09-05, before any model-authored operator exists and before any
+admission campaign runs. Repository: `~/Labora/agents/projects/stem4humanity/5`,
+branch `agent/real-algorithm-discovery-copy-5`. Base commit for every campaign:
+the commit that lands this file together with the loop-1 code (recorded in each
+campaign's `pilot-summary.json`). Discussion record:
+`~/Labora/research/stem4humanity/discussions/2026-09-03-harness-loops-and-loop1.md`.
+
+## Question
+Can the system extend its own modification language — propose, verify and admit
+a new diversification operator that the menu could not express — and does the
+extension raise what the search recovers of the known headroom on c04?
+
+## What exists (measured before this registration)
+- Track E (2026-08-31): three search arms on **c04-fleet-cost-high** each
+  confirmed +0.81..+0.90 % over `vrp-ils` on fresh holdouts (n=40, 0.5 s);
+  `specialization_recovery` ≈ 0.48 of the hand ejection-chain specialist.
+  Control **c01** (fixed cost 0): champion significantly worse (−0.373 %).
+- Plumbing check (2026-09-05, 4 fresh c04 instances, seed 99 000 000, 0.5 s):
+  a genome whose diversification kind is the hand reference
+  `lib:ejection_chain_ref` used one vehicle fewer on 4/4 instances, within
+  0.1 % of the hand specialist's cost. **This reference is never active in any
+  campaign of this experiment**; it is the differential reference and the
+  mutation-audit subject only.
+- QC ladder mutation audit: 12 mutants of the reference, 12 caught at the
+  expected stage (`public/results/loop1/qc-audit.json`).
+
+## Arms and protocol
+1. **Authoring** (`agents.library_author`): the local code model
+   `qwen2.5-coder:7b` (Ollama, temperature 0.3, seed 20260905) is shown the
+   deployment, the current menu with its documentation, and the Track E
+   evidence (what the champions did, where they stopped). It returns one
+   operator module and a contract. Up to 4 attempts; a static-check failure
+   earns up to 2 repair rounds; any deeper failure ends the attempt. Every
+   attempt, every source and every ladder report is logged under
+   `public/results/loop1/`. The model is **not** shown the hand specialist,
+   the reference operator, or the word "ejection".
+   Fallback, only if all 4 attempts fail and only with the failure recorded:
+   a stronger model through an API, provenance marked; not configured today.
+2. **Ladder** (`agents.library_qc`): static → runs → feasible → metamorphic →
+   claims → differential, on 6 fresh c04 instances (seed 88 000 000). A pass
+   sets the operator to `queued`.
+3. **Admission** (`agents.library_admission`), search versus search:
+   - Fresh manifest pair for c04, `seed_offset = 260905`: 24 development
+     (validation split), 40 holdout (test_iid). Never used before.
+   - Arm **with**: `ALGOFINDER_VRP_LIBRARY_ACTIVE=<operator_id>` — the menu is
+     the base four kinds plus the queued operator.
+   - Arm **without**: `ALGOFINDER_VRP_LIBRARY_ACTIVE=` (empty) — base menu.
+   - Both arms: `agents.pilot --problem vrp --representation hir --backend
+     evolution`, 48 candidates, pool 8, ≤2 evaluated per step, 0.5 s per cell,
+     model seed 6830, the same base commit, the same development manifest.
+     No holdout is handed to the pilot.
+   - Champion per arm: the pilot's own rule, lowest gate-1 paired gap.
+   - The holdout is opened **once**, in one process, interleaved: with-champion,
+     without-champion, `vrp-ils`, `vrp-spec-fleet-cost`, all at 0.5 s.
+   - Primary statistic: paired percent difference **with vs without** over the
+     40 holdout instances, 10 000-resample paired bootstrap, 95 %.
+     Secondary: each champion vs `vrp-ils`; recovery = with-champion gain /
+     specialist gain on the same holdout; wall ratios.
+   - **Confirmation** before activation: if the primary interval excludes zero
+     in favour of *with*, repeat only the holdout placement of the two
+     champions on a second fresh manifest, `seed_offset = 260906` (40
+     instances). Activation requires both.
+   - **Control**: the with-arm's champion is also placed against `vrp-ils` on
+     a fresh **c01** holdout (`seed_offset = 260907`, 40 instances): the
+     mechanism must not help where the vehicle cost is zero.
+
+## Pre-stated outcomes
+- **Success**: an operator passes the ladder; with beats without on the
+  primary statistic (interval above zero) and on the confirmation manifest;
+  with-champion recovery on the primary holdout ≥ 0.75 (from 0.48); c01 control
+  not significantly positive; with-champion wall ratio to `vrp-ils` ≤ 1.1.
+- **Partial**: an operator is admitted (primary + confirmation) but recovery
+  stays below 0.75; or with beats without on the primary but not the
+  confirmation manifest. Reported as such, operator stays `queued`.
+- **Failure**: an operator passes the ladder and admission shows no
+  difference (interval covers zero) or favours *without*; the bottleneck was
+  not vocabulary, or the operator is not the missing one. Operator → `shelved`.
+- **Void**: no attempt produces an operator that passes the ladder. The
+  bottleneck is model capability, not the loop; the design is not tested.
+  Recorded with every failed source and the stage each failed.
+
+## Not altered by this experiment
+- The four base kinds, the scaffold's search loop, the evaluator, `vrp-ils`,
+  the credibility gate (0.25 %, interval above zero), the Track E results.
+- Manifest seeds 260830–260832 (Track E) are not reused.
+
+## Resources
+- CPU: both arms and placements. About 1 h per arm at 48 candidates (Track E).
+- GPU: only the authoring step; `pool/leases/gpu.lease` is held by this session.
+- No unit tests are added; verification is the ladder, the audit, and the
+  campaigns themselves.
