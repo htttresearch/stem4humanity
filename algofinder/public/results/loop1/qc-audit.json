@@ -31,8 +31,8 @@
      "errors": [],
      "nondeterministic_calls": 0,
      "input_mutations": 0,
-     "wall_max": 0.0779,
-     "wall_median": 0.0001,
+     "wall_max": 0.0861,
+     "wall_median": 0.0002,
      "wall_cap": 0.2
     }
    },
@@ -104,10 +104,10 @@
    ],
    "budget_seconds_for_incumbent": 0.15
   },
-  "wall_seconds": 4.287
+  "wall_seconds": 4.648
  },
- "mutants_applied": 12,
- "mutants_caught": 12,
+ "mutants_applied": 13,
+ "mutants_caught": 13,
  "holes": [],
  "results": [
   {
@@ -159,11 +159,11 @@
    "expected_stage": "runs",
    "detail": {
     "errors": [
-     "instance 0 seed 0: ValueError: boom",
-     "instance 0 seed 1: ValueError: boom",
-     "instance 0 seed 2: ValueError: boom",
-     "instance 0 seed 3: ValueError: boom",
-     "instance 0 seed 4: ValueError: boom"
+     "instance 0 seed 0: ValueError: boom |     first = _timed_perturb(module, model, handed, rng, _params()) /     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     raise ValueError('boom')",
+     "instance 0 seed 1: ValueError: boom |     first = _timed_perturb(module, model, handed, rng, _params()) /     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     raise ValueError('boom')",
+     "instance 0 seed 2: ValueError: boom |     first = _timed_perturb(module, model, handed, rng, _params()) /     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     raise ValueError('boom')",
+     "instance 0 seed 3: ValueError: boom |     first = _timed_perturb(module, model, handed, rng, _params()) /     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     raise ValueError('boom')",
+     "instance 0 seed 4: ValueError: boom |     first = _timed_perturb(module, model, handed, rng, _params()) /     return module.perturb(model, routes, rng, params=params) /            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     raise ValueError('boom')"
     ],
     "calls": 5
    }
@@ -200,7 +200,7 @@
     "errors": [],
     "nondeterministic_calls": 0,
     "input_mutations": 88,
-    "wall_max": 0.0807,
+    "wall_max": 0.082,
     "wall_median": 0.0001,
     "wall_cap": 0.2
    }
@@ -216,8 +216,8 @@
     "errors": [],
     "nondeterministic_calls": 0,
     "input_mutations": 0,
-    "wall_max": 0.2271,
-    "wall_median": 0.1469,
+    "wall_max": 0.2594,
+    "wall_median": 0.1667,
     "wall_cap": 0.2
    }
   },
@@ -350,6 +350,23 @@
       "ok": false
      }
     }
+   }
+  },
+  {
+   "mutant": "infinite_loop",
+   "applied": true,
+   "caught": true,
+   "failed_stage": "runs",
+   "expected_stage": "runs",
+   "detail": {
+    "errors": [
+     "instance 0 seed 0: OperatorTimeout: perturb did not return within 2.0 s (infinite loop?) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     while True: /           ^^^^ /     raise OperatorTimeout(f\"perturb did not return within {HARD_CALL_TIMEOUT_SECONDS} s (infinite loop?)\")",
+     "instance 0 seed 1: OperatorTimeout: perturb did not return within 2.0 s (infinite loop?) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     while True: /           ^^^^ /     raise OperatorTimeout(f\"perturb did not return within {HARD_CALL_TIMEOUT_SECONDS} s (infinite loop?)\")",
+     "instance 0 seed 2: OperatorTimeout: perturb did not return within 2.0 s (infinite loop?) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     while True: /           ^^^^ /     raise OperatorTimeout(f\"perturb did not return within {HARD_CALL_TIMEOUT_SECONDS} s (infinite loop?)\")",
+     "instance 0 seed 3: OperatorTimeout: perturb did not return within 2.0 s (infinite loop?) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     while True: /           ^^^^ /     raise OperatorTimeout(f\"perturb did not return within {HARD_CALL_TIMEOUT_SECONDS} s (infinite loop?)\")",
+     "instance 0 seed 4: OperatorTimeout: perturb did not return within 2.0 s (infinite loop?) |            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /     while True: /           ^^^^ /     raise OperatorTimeout(f\"perturb did not return within {HARD_CALL_TIMEOUT_SECONDS} s (infinite loop?)\")"
+    ],
+    "calls": 5
    }
   },
   {
