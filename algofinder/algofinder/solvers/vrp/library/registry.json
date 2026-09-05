@@ -1,5 +1,183 @@
 {
  "items": {
+  "eject_to_empty": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "Ejects all customers from the lightest route into other feasible routes to close that route and reduce vehicle count.",
+   "history": [
+    {
+     "date": "20260905T155321Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 3,
+    "author_session": "author-20260905T155321Z",
+    "date": "20260905T155321Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive analysis of tight packing constraints"
+    },
+    "kind": "model",
+    "model": "qwen3.5:9b",
+    "round": 2
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "eject_to_empty",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/eject_to_empty.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": null,
+       "errors": [
+        "CONTRACT is missing"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.001
+   },
+   "source": "public/results/loop1/author-20260905T155321Z-a3-r2-eject_to_empty.py",
+   "state": "rejected"
+  },
+  "eject_to_slack": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "Eject a customer from a light route and attempt to fit them into the most slack route, creating capacity in the source without opening new vehicles.",
+   "history": [
+    {
+     "date": "20260905T155321Z",
+     "event": "authored",
+     "failed_stage": "feasible",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 2,
+    "author_session": "author-20260905T155321Z",
+    "date": "20260905T155321Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive analysis of 'make room' requirement"
+    },
+    "kind": "model",
+    "model": "qwen3.5:9b",
+    "round": 0
+   },
+   "qc": {
+    "failed_stage": "feasible",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "eject_to_slack",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/eject_to_slack.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "eject_to_slack",
+        "reference": null,
+        "summary": "Eject a customer from a light route and attempt to fit them into the most slack route, creating capacity in the source without opening new vehicles."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "errors": [],
+       "input_mutations": 0,
+       "nondeterministic_calls": 0,
+       "wall_cap": 0.2,
+       "wall_max": 0.0,
+       "wall_median": 0.0
+      },
+      "ok": true,
+      "stage": "runs"
+     },
+     {
+      "detail": {
+       "calls": 65,
+       "none": 0,
+       "violations": [
+        "instance 0 seed 0: route 3 load 194 exceeds capacity 186",
+        "instance 0 seed 1: route 3 load 194 exceeds capacity 186",
+        "instance 0 seed 2: route 3 load 194 exceeds capacity 186",
+        "instance 0 seed 3: route 3 load 194 exceeds capacity 186",
+        "instance 0 seed 4: route 3 load 194 exceeds capacity 186",
+        "instance 1 seed 0: route 9 load 239 exceeds capacity 211",
+        "instance 3 seed 0: route 10 load 283 exceeds capacity 227",
+        "instance 4 seed 0: route 8 load 246 exceeds capacity 208",
+        "instance 0 seed 0: route 3 load 194 exceeds capacity 186"
+       ]
+      },
+      "ok": false,
+      "stage": "feasible"
+     }
+    ],
+    "wall_seconds": 0.032
+   },
+   "source": "public/results/loop1/author-20260905T155321Z-a2-r0-eject_to_slack.py",
+   "state": "rejected"
+  },
   "ejection_chain": {
    "claims": [
     "changes_solution",
@@ -452,6 +630,213 @@
    "source": "public/results/loop1/author-20260905T154908Z-a4-r2-ejection_chain_4.py",
    "state": "rejected"
   },
+  "ejection_chain_capacity_safe": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "keeps_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Ejects one full route and safely redistributes its customers into existing routes or a new route only if strict capacity constraints are met at every step.",
+   "history": [
+    {
+     "date": "20260905T155321Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 2,
+    "author_session": "author-20260905T155321Z",
+    "date": "20260905T155321Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Custom implementation to address capacity violations in standard ruin-recreate operators."
+    },
+    "kind": "model",
+    "model": "qwen3.5:9b",
+    "round": 1
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "ejection_chain_capacity_safe",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_capacity_safe.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": null,
+       "errors": [
+        "CONTRACT is missing"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.002
+   },
+   "source": "public/results/loop1/author-20260905T155321Z-a2-r1-ejection_chain_capacity_safe.py",
+   "state": "rejected"
+  },
+  "ejection_chain_make_room": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Eject a customer from a nearly-full route to create capacity, then regret-reinsert them elsewhere or start a new route if fleet allows.",
+   "history": [
+    {
+     "date": "20260905T155321Z",
+     "event": "authored",
+     "failed_stage": "claims",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 3,
+    "author_session": "author-20260905T155321Z",
+    "date": "20260905T155321Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive analysis: The menu lacks a move that can make room in full routes while emptying one. This operator implements that specific capability."
+    },
+    "kind": "model",
+    "model": "qwen3.5:9b",
+    "round": 1
+   },
+   "qc": {
+    "failed_stage": "claims",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "ejection_chain_make_room",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_make_room.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count",
+         "improves_cost_sometimes"
+        ],
+        "id": "ejection_chain_make_room",
+        "reference": null,
+        "summary": "Eject a customer from a nearly-full route to create capacity, then regret-reinsert them elsewhere or start a new route if fleet allows."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "errors": [],
+       "input_mutations": 0,
+       "nondeterministic_calls": 0,
+       "wall_cap": 0.2,
+       "wall_max": 0.0001,
+       "wall_median": 0.0
+      },
+      "ok": true,
+      "stage": "runs"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "none": 0,
+       "violations": []
+      },
+      "ok": true,
+      "stage": "feasible"
+     },
+     {
+      "detail": {
+       "calls": 24,
+       "relabel_mismatch_diagnostic": 0,
+       "scale_mismatch": 0
+      },
+      "ok": true,
+      "stage": "metamorphic"
+     },
+     {
+      "detail": {
+       "claims": {
+        "can_reduce_route_count": {
+         "calls": 48,
+         "ok": false,
+         "rate": 0.0,
+         "threshold": 0.3
+        },
+        "changes_solution": {
+         "calls": 48,
+         "ok": false,
+         "rate": 0.0,
+         "threshold": 0.5
+        },
+        "improves_cost_sometimes": {
+         "calls": 48,
+         "ok": false,
+         "rate": 0.0,
+         "threshold": 0.05
+        }
+       }
+      },
+      "ok": false,
+      "stage": "claims"
+     }
+    ],
+    "wall_seconds": 0.064
+   },
+   "source": "public/results/loop1/author-20260905T155321Z-a3-r1-ejection_chain_make_room.py",
+   "state": "rejected"
+  },
   "ejection_chain_ref": {
    "doc": "Empty one route (the lightest with probability radial_probability, else random) by an ejection chain: insert each of its customers into another route, ejecting one or two customers back into the pool until the pool empties; if the chain does not close, fall back to a small ruin-recreate.",
    "history": [
@@ -470,6 +855,347 @@
    "qc": null,
    "role": "differential reference and mutation-audit subject for library_qc; never active in a campaign by default",
    "state": "shelved"
+  },
+  "ejection_chain_ref_4": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Eject customers from a lightest route into a heavier route to free capacity for a new route, enabling vehicle count reduction under high fixed costs.",
+   "history": [
+    {
+     "date": "20260905T155321Z",
+     "event": "authored",
+     "failed_stage": "feasible",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 4,
+    "author_session": "author-20260905T155321Z",
+    "date": "20260905T155321Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive analysis: The menu lacks a move that can make room in full routes while emptying one. This operator performs a targeted ejection chain to open space in saturated routes."
+    },
+    "kind": "model",
+    "model": "qwen3.5:9b",
+    "round": 1
+   },
+   "qc": {
+    "failed_stage": "feasible",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "ejection_chain_ref_4",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_ref_4.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count",
+         "improves_cost_sometimes"
+        ],
+        "id": "ejection_chain_ref_4",
+        "reference": "ejection_chain_ref",
+        "summary": "Eject customers from a lightest route into a heavier route to free capacity for a new route, enabling vehicle count reduction under high fixed costs."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "errors": [],
+       "input_mutations": 0,
+       "nondeterministic_calls": 0,
+       "wall_cap": 0.2,
+       "wall_max": 0.0003,
+       "wall_median": 0.0
+      },
+      "ok": true,
+      "stage": "runs"
+     },
+     {
+      "detail": {
+       "calls": 58,
+       "none": 0,
+       "violations": [
+        "instance 0 seed 0: customers never served: [9, 15, 21, 26]",
+        "instance 0 seed 1: customers never served: [9, 15, 21, 26]",
+        "instance 0 seed 2: customers never served: [9, 15, 21, 26]",
+        "instance 0 seed 3: customers never served: [9, 15, 21, 26]",
+        "instance 0 seed 4: customers never served: [9, 15, 21, 26]",
+        "instance 0 seed 0: customers never served: [9, 15, 21, 26]",
+        "instance 1 seed 0: customers never served: [11, 28]",
+        "instance 2 seed 0: customers never served: [2, 18]",
+        "instance 3 seed 0: customers never served: [7, 43]",
+        "instance 4 seed 0: customers never served: [10, 63]"
+       ]
+      },
+      "ok": false,
+      "stage": "feasible"
+     }
+    ],
+    "wall_seconds": 0.041
+   },
+   "source": "public/results/loop1/author-20260905T155321Z-a4-r1-ejection_chain_ref_4.py",
+   "state": "rejected"
+  },
+  "ejection_chain_regret": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Ejects a customer from the lightest route to free capacity, then reinserts all removed customers using regret-2 logic, aiming to close routes and save fixed costs.",
+   "history": [
+    {
+     "date": "20260905T155321Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 3,
+    "author_session": "author-20260905T155321Z",
+    "date": "20260905T155321Z",
+    "declared": {
+     "kind": "literature",
+     "source": "Pisinger & Ropke (2010) - 'The generalized ejection chain'"
+    },
+    "kind": "model",
+    "model": "qwen3.5:9b",
+    "round": 0
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "ejection_chain_regret",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_regret.py",
+    "stages": [
+     {
+      "detail": {
+       "errors": [
+        "syntax: unmatched '}' (line 202)"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.0
+   },
+   "source": "public/results/loop1/author-20260905T155321Z-a3-r0-ejection_chain_regret.py",
+   "state": "rejected"
+  },
+  "ejection_chain_route": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "Eject a whole route's customers and regret-reinsert them to open space in full routes, enabling vehicle count reduction when fixed costs are present.",
+   "history": [
+    {
+     "date": "20260905T155321Z",
+     "event": "authored",
+     "failed_stage": "runs",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 2,
+    "author_session": "author-20260905T155321Z",
+    "date": "20260905T155321Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive analysis identified that standard ruin_recreate cannot empty a route while making room; this operator combines ejection of an entire route with regret-2 reinsertion to achieve the missing move."
+    },
+    "kind": "model",
+    "model": "qwen3.5:9b",
+    "round": 2
+   },
+   "qc": {
+    "failed_stage": "runs",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "ejection_chain_route",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_route.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count"
+        ],
+        "id": "ejection_chain_route",
+        "reference": "ejection_chain_ref",
+        "summary": "Eject a whole route's customers and regret-reinsert them to open space in full routes, enabling vehicle count reduction when fixed costs are present."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 5,
+       "errors": [
+        "instance 0 seed 0: TypeError: unhashable type: 'list'",
+        "instance 0 seed 1: TypeError: unhashable type: 'list'",
+        "instance 0 seed 2: TypeError: unhashable type: 'list'",
+        "instance 0 seed 3: TypeError: unhashable type: 'list'",
+        "instance 0 seed 4: TypeError: unhashable type: 'list'"
+       ]
+      },
+      "ok": false,
+      "stage": "runs"
+     }
+    ],
+    "wall_seconds": 0.002
+   },
+   "source": "public/results/loop1/author-20260905T155321Z-a2-r2-ejection_chain_route.py",
+   "state": "rejected"
+  },
+  "ejection_chain_two_swap": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "Eject two customers from a single route and reinsert them into other routes or a new route to free capacity elsewhere, enabling vehicle count reduction when fixed costs are high.",
+   "history": [
+    {
+     "date": "20260905T155321Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 1,
+    "author_session": "author-20260905T155321Z",
+    "date": "20260905T155321Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive analysis of failure modes in tight-capacity VRP"
+    },
+    "kind": "model",
+    "model": "qwen3.5:9b",
+    "round": 0
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "ejection_chain_two_swap",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_two_swap.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": null,
+       "errors": [
+        "CONTRACT is missing"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.001
+   },
+   "source": "public/results/loop1/author-20260905T155321Z-a1-r0-ejection_chain_two_swap.py",
+   "state": "rejected"
   },
   "ejection_chain_with_recreate": {
    "claims": [
@@ -561,6 +1287,77 @@
     "wall_seconds": 0.003
    },
    "source": "public/results/loop1/author-20260905T154908Z-a1-r1-ejection_chain_with_recreate.py",
+   "state": "rejected"
+  },
+  "light_route_eject_chain": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Ejects customers from the lightest route to create capacity, then greedily reinserts them into any feasible existing route before opening new ones, enabling consolidation when standard ruin-recreate fails due to full routes.",
+   "history": [
+    {
+     "date": "20260905T155321Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 4,
+    "author_session": "author-20260905T155321Z",
+    "date": "20260905T155321Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Campaign archive analysis of failure modes in tightly packed VRP instances."
+    },
+    "kind": "model",
+    "model": "qwen3.5:9b",
+    "round": 0
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "light_route_eject_chain",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/light_route_eject_chain.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": null,
+       "errors": [
+        "CONTRACT is missing"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.001
+   },
+   "source": "public/results/loop1/author-20260905T155321Z-a4-r0-light_route_eject_chain.py",
    "state": "rejected"
   },
   "make_room_and_empty": {
@@ -1083,6 +1880,75 @@
     "wall_seconds": 0.006
    },
    "source": "public/results/loop1/author-20260905T154908Z-a3-r2-route_combination.py",
+   "state": "rejected"
+  },
+  "route_ejection_chain": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count"
+   ],
+   "doc": "Ejects all customers from a selected route and reinserts them via regret-2 into any feasible route or new route, ensuring no customer is left unserved.",
+   "history": [
+    {
+     "date": "20260905T155321Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 4,
+    "author_session": "author-20260905T155321Z",
+    "date": "20260905T155321Z",
+    "declared": {
+     "kind": "literature",
+     "source": "Ejection Chains (Pisinger & Ropke, 2007), adapted for VRP with full-route ejection to reduce fleet count."
+    },
+    "kind": "model",
+    "model": "qwen3.5:9b",
+    "round": 2
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "route_ejection_chain",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_ejection_chain.py",
+    "stages": [
+     {
+      "detail": {
+       "errors": [
+        "syntax: unmatched '}' (line 85)"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.0
+   },
+   "source": "public/results/loop1/author-20260905T155321Z-a4-r2-route_ejection_chain.py",
    "state": "rejected"
   },
   "route_rebalance": {

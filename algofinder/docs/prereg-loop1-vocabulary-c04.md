@@ -144,3 +144,29 @@ item is active, so it is part of *with*, not a confound between arms.
 Also fixed before any campaign: the verdict read the recovery number under
 the wrong key (`recovery` → `specialization_recovery`). The primary
 statistic and every gate are unchanged.
+
+## Amendment A3 — registered 2026-09-05 after authoring runs 2 and 3, before run 4
+
+**Run 2** (qwen2.5-coder:7b, fences stripped, repairs on any failure): 12
+rounds, all reached the runtime gates, none passed — runs 6 (numpy misuse,
+`from __future__` misplaced), feasible 3 (always `None`, or overload),
+claims 3. **Run 3** (qwen3.5:9b): 11 rounds, none passed — static 6 (five
+omitted `CONTRACT` entirely, one unmatched brace), feasible 2, runs 1,
+claims 1. Both are genuine voids for those models under the registered
+protocol. Logs: `public/results/loop1/author-20260905T154908Z.json`,
+`author-20260905T155321Z.json`.
+
+**Defect found while reading run 3:** the interface text in the prompt
+contained the literal `"reference": "ejection_chain_ref" | None`, so the
+word "ejection" and the reference's name reached the model, contradicting
+§Arms 1. Several run-1..3 proposals were named `ejection_chain_*`; their
+naming and any "literature: ejection chain" provenance cannot be taken as
+the model's own recall. Their code never passed the ladder, so no result
+depends on them. Fixed: the placeholder is now `<reference_operator_id>`;
+the prompt contains no occurrence of "eject".
+
+**Run 4** repeats run 3's protocol (qwen3.5:9b, 4 attempts, 2 repairs)
+with the clean prompt. If void, the authoring step stops here and the
+outcome is reported as **void for both local models**; continuing requires
+an API model, which is the user's decision (no key is configured on this
+machine).

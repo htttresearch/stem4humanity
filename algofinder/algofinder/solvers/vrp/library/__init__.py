@@ -17,7 +17,7 @@ Interface every operator module must satisfy::
         "id": "<operator_id>",              # equals the module name
         "summary": "<one line, shown to the proposing model>",
         "claims": ["changes_solution", ...],  # checkable claims, see library_qc
-        "reference": "ejection_chain_ref" | None,  # optional differential reference
+        "reference": "<reference_operator_id>" | None,  # optional differential reference
     }
 
     def perturb(model, routes, rng, *, params) -> list[list[int]] | None:
