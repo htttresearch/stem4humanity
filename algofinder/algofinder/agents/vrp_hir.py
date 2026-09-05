@@ -288,10 +288,27 @@ def _wrappable_score(expression: dict[str, Any]) -> dict[str, Any]:
     return expression if expression_depth(expression) < MAX_EXPRESSION_DEPTH else default_expression()
 
 
+#: Amendment A2 (2026-09-05, loop 1): a newly active library operator gets an
+#: optimistic exploration prior.  Without it the diversification slot is one
+#: of seven mutation targets and the library kind one of four alternatives, so
+#: a new item appears in ~3% of proposals -- about one or two candidates in a
+#: 48-candidate campaign, too few to test it.  With it, a quarter of the
+#: mutations of a parent that does not use a library kind switch it to one.
+NEW_ITEM_EXPLORATION = 0.25
+
+
 def mutate_genome(genome: VrpGenome, *, seed: int) -> VrpGenome:
     """One deterministic, type-safe non-LLM mutation for high-volume search."""
     rng = random.Random(seed)
     mapping = genome.to_mapping()
+    library_kinds = sorted(vrp_library.active_kinds())
+    if library_kinds and not vrp_library.is_library_kind(str(mapping["diversification"]["kind"])) and rng.random() < NEW_ITEM_EXPLORATION:
+        diversify = dict(mapping["diversification"])
+        diversify["kind"] = rng.choice(library_kinds)
+        if int(diversify["iterations"]) == 0:
+            diversify["iterations"] = rng.randrange(4, 49)
+        mapping["diversification"] = diversify
+        return VrpGenome.from_mapping(mapping)
     choice = rng.randrange(7)
     if choice == 0:
         neighborhood = dict(mapping["neighborhood"])

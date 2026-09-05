@@ -165,7 +165,7 @@ def verdict(primary: dict[str, Any], confirmation: dict[str, Any] | None, contro
     favours_with = p["ci_low"] > 0
     confirmed = bool(confirmation) and confirmation["with_vs_without"]["ci_low"] > 0
     control_clean = control is None or not (control["with_vs_vrp_ils"]["ci_low"] > 0)
-    rec = primary.get("recovery_with", {}).get("recovery") if isinstance(primary.get("recovery_with"), dict) else None
+    rec = primary.get("recovery_with", {}).get("specialization_recovery") if isinstance(primary.get("recovery_with"), dict) else None
     wall_ok = primary["with_vs_vrp_ils"]["wall_ratio"] <= 1.1
     if favours_with and confirmed and control_clean and wall_ok and isinstance(rec, (int, float)) and rec >= 0.75:
         outcome = "success"
@@ -208,8 +208,8 @@ def write_markdown(path: Path, result: dict[str, Any]) -> None:
         if tag in result["primary"]:
             lines.append(row(tag, result["primary"]))
     rw = result["primary"].get("recovery_with", {})
-    if isinstance(rw, dict) and "recovery" in rw:
-        lines.append(f"\nRecovery: with {rw['recovery']:.3f}; without {result['primary'].get('recovery_without', {}).get('recovery', float('nan')):.3f}.")
+    if isinstance(rw, dict) and "specialization_recovery" in rw:
+        lines.append(f"\nRecovery: with {rw['specialization_recovery']:.3f}; without {result['primary'].get('recovery_without', {}).get('specialization_recovery', float('nan')):.3f}.")
     if result.get("confirmation"):
         lines += ["", "## Confirmation holdout (n = %d)" % result["confirmation"]["n"], "", "| comparison | mean % | 95 % CI | W/T/L | wall ratio |", "|---|---|---|---|---|"]
         for tag in ("with_vs_without", "with_vs_vrp_ils", "without_vs_vrp_ils"):

@@ -120,3 +120,27 @@ Changes before run 2:
 
 If run 2 is void, the next registered step is the same protocol with
 `qwen3.5:9b`, then the API fallback if configured.
+
+## Amendment A2 — registered 2026-09-05 after the smoke test, before any admission campaign
+
+The end-to-end smoke test of `library_admission` (hand reference, 4
+candidates per arm, seed offsets 260990–260992, results under
+`~/Labora/agents/projects/stem4humanity/work/loop1-smoke-results/`) ran
+cleanly and exposed a design gap: the evolution backend samples a new
+library kind in ~3.3 % of mutations (measured over 2 000 mutations of the
+default genome), i.e. one or two of 48 candidates. A with-arm that almost
+never proposes the item would report "no difference" about the search, not
+about the item.
+
+Change: `vrp_hir.mutate_genome` gives a newly active library operator an
+optimistic exploration prior — a mutation of a parent that does not use a
+library kind switches its diversification kind to one with probability
+0.25 (`NEW_ITEM_EXPLORATION`). Measured after the change: the library kind
+appears in ~26 % of mutations when active; the without-arm (nothing active)
+is byte-identical to the pre-amendment behaviour. This is the bandit
+"optimistic initial value" for a new arm and applies only while a library
+item is active, so it is part of *with*, not a confound between arms.
+
+Also fixed before any campaign: the verdict read the recovery number under
+the wrong key (`recovery` → `specialization_recovery`). The primary
+statistic and every gate are unchanged.
