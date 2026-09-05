@@ -170,3 +170,38 @@ with the clean prompt. If void, the authoring step stops here and the
 outcome is reported as **void for both local models**; continuing requires
 an API model, which is the user's decision (no key is configured on this
 machine).
+
+## Amendment A4 — registered 2026-09-05 before authoring run 5: the authoring step becomes a pass-rate optimisation
+
+H.'s ruling: it is legitimate to optimise the authoring step for a non-void
+outcome, because the ladder is an exact verifier and admission runs on fresh
+manifests regardless of how a candidate was found. What is reported changes
+accordingly: **the pass rate per sample, per variant**, is now a primary
+number of this experiment (it is the "evaluations per admission" figure the
+loop-1 critique asks for).
+
+Protocol changes, all in `library_author`, all logged per round:
+1. The literal prompt (system and user) is stored in the session log.
+2. **Fresh ladder fixture per attempt** (seed derived from the run seed and
+   the attempt), so repeated sampling cannot select on one fixed fixture.
+3. **Skeleton mode** (`--mode skeleton`): the imports, the `CONTRACT` and the
+   function signature are fixed by the harness; the model returns only the
+   Python code of `perturb` and its helpers. Import lines the model writes
+   anyway are removed before the ladder. Module mode remains available.
+4. **No numpy** (`--no-numpy`): the operator may not use numpy; routes are
+   plain lists; randomness only through `rng.random()`, `rng.integers(n)`,
+   `rng.choice(list)`. Enforced at the static gate.
+5. **Traceback feedback**: a runtime failure is fed back with the exception,
+   the failing frames inside the operator, and the instance and seed.
+6. **Hint levels** (`--hint gap|recipe`): `gap` is the current evidence text
+   (what the champions did, where they stopped, that the menu lacks a move
+   that makes room while emptying a route). `recipe` adds a plain-language
+   description of a mechanism that does this (insert each customer of the
+   emptied route; when none fits, eject one or two customers from the target
+   route back into the pool; stop when the pool is empty or a step cap is
+   hit). A pass at `recipe` is reported as such — the model implemented a
+   given mechanism — and never as invention or literature recall.
+7. Sweep: variants are run in a fixed order, cheapest assistance first
+   (`gap` before `recipe`; 9b and 7b both), each with a fixed number of
+   attempts; every variant's pass rate is reported, and every pass is
+   queued. Admission (unchanged) runs on the first queued operator.

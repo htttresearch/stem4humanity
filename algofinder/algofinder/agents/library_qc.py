@@ -35,6 +35,7 @@ import importlib.util
 import json
 import sys
 import time
+import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
@@ -165,7 +166,7 @@ def load_source(path: Path, operator_id: str) -> ModuleType:
 
 # -- stage 0: static -------------------------------------------------------
 
-def static_check(source: str, operator_id: str) -> StageResult:
+def static_check(source: str, operator_id: str, *, allowed_modules: frozenset[str] = ALLOWED_MODULES) -> StageResult:
     problems: list[str] = []
     try:
         tree = ast.parse(source)
@@ -177,7 +178,7 @@ def static_check(source: str, operator_id: str) -> StageResult:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             names = [n.name for n in node.names] if isinstance(node, ast.Import) else [node.module or ""]
             for name in names:
-                if name not in ALLOWED_MODULES:
+                if name not in allowed_modules:
                     problems.append(f"import of {name!r} is not allowed")
         elif isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
             problems.append(f"use of {node.id!r} is not allowed")
@@ -260,7 +261,8 @@ def runs_check(module: ModuleType, fixture: Fixture, *, calls_per_routing: int =
                     wall = time.perf_counter() - started
                     second, _ = _call(module, model, routes, seed, _params())
                 except Exception as exc:  # noqa: BLE001 -- the whole point is to catch it
-                    errors.append(f"instance {index} seed {seed}: {type(exc).__name__}: {exc}")
+                    frames = [line.rstrip() for line in traceback.format_exc().splitlines() if "_qc_" in line or line.startswith("    ")]
+                    errors.append(f"instance {index} seed {seed}: {type(exc).__name__}: {exc}" + (" | " + " / ".join(frames[-4:]) if frames else ""))
                     if len(errors) >= 5:
                         return StageResult("runs", False, {"errors": errors, "calls": total})
                     continue
@@ -403,7 +405,7 @@ def differential_check(module: ModuleType, fixture: Fixture, contract: dict[str,
 
 # -- the ladder ------------------------------------------------------------
 
-def run_ladder(operator_id: str, *, source_path: Path | None = None, fixture: Fixture | None = None) -> QCReport:
+def run_ladder(operator_id: str, *, source_path: Path | None = None, fixture: Fixture | None = None, allowed_modules: frozenset[str] = ALLOWED_MODULES) -> QCReport:
     started = time.perf_counter()
     path = source_path or vrp_library.operator_path(operator_id)
     source = path.read_text(encoding="utf-8")
@@ -413,7 +415,7 @@ def run_ladder(operator_id: str, *, source_path: Path | None = None, fixture: Fi
     def finish(ok: bool) -> QCReport:
         return QCReport(operator_id, str(path), ok, stages, fixture.describe(), time.perf_counter() - started)
 
-    static = static_check(source, operator_id)
+    static = static_check(source, operator_id, allowed_modules=allowed_modules)
     stages.append(static)
     if not static.ok:
         return finish(False)
