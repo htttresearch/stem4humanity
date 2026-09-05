@@ -33,6 +33,7 @@ import copy
 import dataclasses
 import importlib.util
 import json
+import signal
 import sys
 import time
 import traceback
@@ -231,10 +232,32 @@ def _routes_key(routes: Sequence[Sequence[int]] | None) -> tuple[tuple[int, ...]
     return tuple(sorted(tuple(int(n) for n in r) for r in routes if r))
 
 
+HARD_CALL_TIMEOUT_SECONDS = 2.0  # an operator that has not returned by then is treated as hung
+
+
+class OperatorTimeout(RuntimeError):
+    pass
+
+
+def _alarm(_signum, _frame):
+    raise OperatorTimeout(f"perturb did not return within {HARD_CALL_TIMEOUT_SECONDS} s (infinite loop?)")
+
+
+def _timed_perturb(module: ModuleType, model: RouteModel, routes: list[list[int]], rng, params: dict[str, Any]):
+    """Call perturb under a hard SIGALRM timeout (main thread only, which the ladder is)."""
+    previous = signal.signal(signal.SIGALRM, _alarm)
+    signal.setitimer(signal.ITIMER_REAL, HARD_CALL_TIMEOUT_SECONDS)
+    try:
+        return module.perturb(model, routes, rng, params=params)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 def _call(module: ModuleType, model: RouteModel, routes: list[list[int]], seed: int, params: dict[str, Any]):
     rng = np.random.default_rng(seed)
     started = time.perf_counter()
-    result = module.perturb(model, [list(r) for r in routes], rng, params=params)
+    result = _timed_perturb(module, model, [list(r) for r in routes], rng, params)
     return result, time.perf_counter() - started
 
 
@@ -258,7 +281,7 @@ def runs_check(module: ModuleType, fixture: Fixture, *, calls_per_routing: int =
                 try:
                     rng = np.random.default_rng(seed)
                     started = time.perf_counter()
-                    first = module.perturb(model, handed, rng, params=_params())
+                    first = _timed_perturb(module, model, handed, rng, _params())
                     wall = time.perf_counter() - started
                     second, _ = _call(module, model, routes, seed, _params())
                 except Exception as exc:  # noqa: BLE001 -- the whole point is to catch it
@@ -471,6 +494,8 @@ MUTANTS: list[tuple[str, str, str, str]] = [
      "    return [list(route) for route in routes]\n    live = [index for index, route in enumerate(routes) if route]", "claims"),
     ("never_reduces", "    if result is not None and (model.vehicles is None or len(result) <= model.vehicles):\n        return result",
      "    if False:\n        return result", "claims"),
+    ("infinite_loop", "    live = [index for index, route in enumerate(routes) if route]",
+     "    while True:\n        pass\n    live = [index for index, route in enumerate(routes) if route]", "runs"),
     ("scale_dependent", "    lightest = float(params.get(\"radial_probability\", 0.75))",
      "    lightest = 1.0 if (model.distances[0][1] % 2.0) < 1.0 else 0.0", "metamorphic"),
 ]
