@@ -235,3 +235,39 @@ what a small model can synthesise depends on the primitives it is given.
 Sweep 2 (after sweep 1 ends): s5 9b toolkit-basic gap; s6 9b toolkit-full
 gap; s7 9b toolkit-full recipe; s8 7b-coder toolkit-full recipe; 8 attempts
 each, otherwise as sweep 1.
+
+## Amendment A6 — registered 2026-09-05 after sweep t, before sweep u: toolkit ergonomics and step mode
+
+**Sweep t** (toolkit variants, thermally governed, 93 rounds): void. The
+failure profile moved again, to *API misuse of the toolkit*: unpacking a
+3-tuple as 2, a missing argument, and above all name shadowing —
+`live_routes = live_routes(routes)` — which the model wrote in most runtime
+failures. Among operators that ran, the making-room step was still not
+attempted (best reduction rate 10 %). Temperatures under the first governor
+settings peaked at GPU 81 / CPU 90.5 °C; defaults tightened (74/62, 82/76,
+rest 60 s and 2× the work, 600 s between runs).
+
+Changes:
+1. Toolkit primitives renamed to verbs (`get_live_routes`, `pop_route`,
+   `find_best_slot`, `insert_customer`, `check_routing`, …), each documented
+   with a one-line usage example; the toolkit reference still passes.
+2. Static gate: assigning to, or redefining, an imported toolkit name is a
+   static error with a plain message, so it becomes a repair round.
+3. **Step mode** (`--mode step`): the harness owns the route-emptying loop
+   (choose a route, pool its customers, place each, re-pool ejected ones,
+   verify, fall back to a small ruin-recreate). The model writes only
+   `place_customer(model, routes, node, rng, penalty) -> (routes, ejected) | None`
+   and may override `choose_target`. The assembled operator is what the
+   ladder verifies. Sanity: a hand-written 15-line `place_customer` using
+   `eject_to_fit` passes the ladder; one that only places where the customer
+   already fits fails the claims bar (6 % vs 30 %), so the bar still
+   separates "makes room" from "does not".
+   Assistance level recorded in provenance as `mode: step`. A pass at this
+   level means: given the loop, the primitives and the recipe, the model
+   wrote the placement step. Reported as such, never as more.
+
+Sweep u: u_1 9b step/full/recipe T=0.3; u_2 7b-coder step/full/recipe;
+u_3 9b step/full/gap; u_4 9b step/full/recipe T=0.7. 8 attempts each,
+governed. If all void: the local models cannot author a verified
+fifteen-line step; the next lever is a larger local coder (14B at 4-bit
+fits the card; a download the user must approve) or an API model.

@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from algofinder.solvers.vrp.model import RouteModel
 from algofinder.solvers.vrp.library.toolkit import (
-    best_insertion, eject_to_fit, insert_at, is_feasible_routing, lightest_route_index,
-    live_routes, remove_route, small_ruin_recreate,
+    find_best_slot, eject_to_fit, insert_customer, check_routing, find_lightest_route,
+    get_live_routes, pop_route, ruin_recreate_small,
 )
 
 CONTRACT = {
@@ -22,19 +22,19 @@ CONTRACT = {
 
 
 def perturb(model: RouteModel, routes, rng, *, params):
-    live = live_routes(routes)
+    live = get_live_routes(routes)
     if len(live) < 2:
         return None
-    target = lightest_route_index(model, live) if rng.random() < float(params.get("radial_probability", 0.75)) else int(rng.integers(len(live)))
-    working, pool = remove_route(live, target)
+    target = find_lightest_route(model, live) if rng.random() < float(params.get("radial_probability", 0.75)) else int(rng.integers(len(live)))
+    working, pool = pop_route(live, target)
     penalty: dict[int, int] = {}
     for _step in range(600):
         if not pool:
             break
         node = pool.pop()
-        option = best_insertion(model, working, node)
+        option = find_best_slot(model, working, node)
         if option is not None:
-            working = insert_at(working, option[1], option[2], node)
+            working = insert_customer(working, option[1], option[2], node)
             continue
         choice = None
         for index, route in enumerate(working):
@@ -50,6 +50,6 @@ def perturb(model: RouteModel, routes, rng, *, params):
         for c in ejected:
             penalty[c] = penalty.get(c, 1) + 1
             pool.append(c)
-    if not pool and is_feasible_routing(model, working):
+    if not pool and check_routing(model, working):
         return working
-    return small_ruin_recreate(model, routes, rng, fraction=float(params.get("removal_fraction", 0.15)))
+    return ruin_recreate_small(model, routes, rng, fraction=float(params.get("removal_fraction", 0.15)))

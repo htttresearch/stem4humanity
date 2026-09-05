@@ -84,43 +84,112 @@ SKELETON_HEADER = textwrap.dedent('''\
 
     ''')
 
-TOOLKIT_BASIC = ("live_routes", "route_loads", "lightest_route_index", "remove_route", "remove_customer",
-                 "cheapest_insertion", "best_insertion", "insert_at", "is_feasible_routing", "small_ruin_recreate")
+TOOLKIT_BASIC = ("get_live_routes", "get_route_loads", "find_lightest_route", "pop_route", "drop_customer",
+                 "find_cheapest_slot", "find_best_slot", "insert_customer", "check_routing", "ruin_recreate_small")
 TOOLKIT_FULL = TOOLKIT_BASIC + ("eject_to_fit",)
 
 TOOLKIT_DOC_BASIC = textwrap.dedent("""\
-    Verified toolkit (already imported; none of these mutate their arguments; USE THEM instead of
-    re-implementing list bookkeeping -- that is where previous attempts failed):
-      live_routes(routes) -> copies of the non-empty routes
-      route_loads(model, routes) -> [load per route]
-      lightest_route_index(model, routes) -> index of the lightest non-empty route (or None)
-      remove_route(routes, index) -> (remaining_routes, pool)   pool = that route's customers
-      remove_customer(routes, node) -> routes without node
-      cheapest_insertion(model, route, node) -> (delta, position) or None if node does not fit (capacity checked)
-      best_insertion(model, routes, node, exclude=None) -> (delta, route_index, position) over all routes, or None if it fits nowhere
-      insert_at(routes, route_index, position, node) -> new routes with node inserted
-      is_feasible_routing(model, routes) -> True iff every customer exactly once, capacity and fleet respected
-      small_ruin_recreate(model, routes, rng, fraction=0.15) -> routes or None  (generic fallback; NOT the missing move)
+    Verified toolkit (already imported; nothing here mutates its arguments; USE THESE instead of
+    re-implementing list bookkeeping -- that is where previous attempts failed). Never assign to
+    these names. One usage line each:
+      live = get_live_routes(routes)                      # copies of the non-empty routes
+      loads = get_route_loads(model, live)                # [load per route]
+      i = find_lightest_route(model, live)                # index of the lightest route, or None
+      rest, pool = pop_route(live, i)                     # rest = other routes, pool = route i's customers (a list)
+      rest = drop_customer(live, node)                    # routes without node
+      slot = find_cheapest_slot(model, route, node)       # (delta, position) or None if node does not fit that route
+      slot = find_best_slot(model, rest, node)            # (delta, route_index, position) or None if it fits nowhere
+      rest = insert_customer(rest, route_index, position, node)   # new routes with node inserted
+      ok = check_routing(model, rest)                     # True iff every customer once, capacity and fleet respected
+      alt = ruin_recreate_small(model, routes, rng, fraction=0.15)  # generic fallback, routes or None; NOT the missing move
     """)
 TOOLKIT_DOC_EJECT = textwrap.dedent("""\
-      eject_to_fit(model, route, node, max_ejections=2, penalty=None) -> (new_route_with_node, ejected_customers, delta) or None
-          makes node fit into route by ejecting 1..max_ejections consecutive customers (they must be re-placed by you);
-          penalty is an optional dict customer -> times ejected so far, used to avoid cycling
+      fit = eject_to_fit(model, route, node, max_ejections=2, penalty=penalty)
+          # (new_route_with_node, ejected_customers, delta) or None; makes node fit into a FULL route by
+          # ejecting 1-2 consecutive customers, which YOU must then re-place; penalty is a dict
+          # customer -> times ejected so far (start with {}), used to avoid cycling
     """)
 TOOLKIT_EXAMPLE = textwrap.dedent('''\
     def perturb(model, routes, rng, *, params):
-        live = live_routes(routes)
+        live = get_live_routes(routes)
         if len(live) < 2:
             return None
         source = int(rng.integers(len(live)))
         node = live[source][int(rng.integers(len(live[source])))]
-        rest = remove_customer(live, node)
-        option = best_insertion(model, rest, node)
-        if option is None:
+        rest = drop_customer(live, node)
+        slot = find_best_slot(model, rest, node)
+        if slot is None:
             return None
-        result = insert_at(rest, option[1], option[2], node)
-        return result if is_feasible_routing(model, result) else None
+        result = insert_customer(rest, slot[1], slot[2], node)
+        return result if check_routing(model, result) else None
     ''')
+
+# Step mode (amendment A6): the harness owns the route-emptying loop; the model
+# writes only place_customer (and may override choose_target).
+STEP_TEMPLATE = textwrap.dedent('''\
+
+
+    def _default_choose_target(model, live, rng, params):
+        if rng.random() < float(params.get("radial_probability", 0.75)):
+            return find_lightest_route(model, live)
+        return int(rng.integers(len(live)))
+
+
+    def _choose(model, live, rng, params):
+        try:
+            chooser = choose_target
+        except NameError:
+            chooser = _default_choose_target
+        return chooser(model, live, rng, params)
+
+
+    def perturb(model, routes, rng, *, params):
+        live = get_live_routes(routes)
+        if len(live) < 2:
+            return None
+        target = _choose(model, live, rng, params)
+        if target is None:
+            return None
+        working, pool = pop_route(live, int(target))
+        penalty = {}
+        for _step in range(600):
+            if not pool:
+                break
+            node = pool.pop()
+            placed = place_customer(model, working, node, rng, penalty)
+            if placed is None:
+                break
+            working, ejected = placed
+            for c in ejected:
+                penalty[c] = penalty.get(c, 1) + 1
+                pool.append(c)
+        if not pool and check_routing(model, working):
+            return working
+        return ruin_recreate_small(model, routes, rng, fraction=float(params.get("removal_fraction", 0.15)))
+    ''')
+
+STEP_TASK = textwrap.dedent("""\
+    ## What to return (step mode)
+    The harness already owns the operator: it picks a route to empty, puts its customers in a pool,
+    and calls YOUR function for each customer until the pool is empty (customers you eject go back
+    into the pool). This loop is fixed and already appended after your code:
+    ```python
+    {template}
+    ```
+    Return in `code` only Python source defining
+
+        def place_customer(model, routes, node, rng, penalty):
+            \"\"\"Return (new_routes, ejected_customers) with node placed into one of routes,
+            or None if it cannot be placed at all. new_routes must contain node exactly once,
+            must not contain the ejected customers, and every route must be within capacity.
+            penalty: dict customer -> times ejected so far (read it to avoid cycling).\"\"\"
+
+    Optionally also define `def choose_target(model, live, rng, params) -> int | None` to pick which
+    route to empty (default: the lightest route with probability radial_probability, else random).
+    The whole operator (your function inside the fixed loop) is what gets verified: it must reduce
+    the route count on at least 30% of calls from a tight incumbent. Placing only where a customer
+    already fits will fail that bar on this deployment, because the other routes are nearly full.
+    """)
 
 NO_NUMPY_TEXT = textwrap.dedent("""\
     numpy is NOT available and must not be used: routes are plain Python lists of ints and
@@ -267,7 +336,12 @@ def build_prompt(*, deployment: str, evidence: str, feedback: str | None = None,
         "## Operator interface\n" + _interface_text(),
         "## API and checkable claims\n" + api_text,
     ]
-    if mode == "skeleton":
+    if mode == "step":
+        parts += [
+            STEP_TASK.format(template=STEP_TEMPLATE.strip()),
+            "## Function format example for the toolkit (a different, weaker function; do not reproduce it)\n```python\n" + TOOLKIT_EXAMPLE + "```",
+        ]
+    elif mode == "skeleton":
         parts += [
             "## What to return\nThe harness has already written this module header (imports and CONTRACT); "
             "do NOT repeat imports or CONTRACT:\n```python\n" + skeleton_header(toolkit).format(contract="{...filled from your operator_id, summary and claims...}") + "```\n"
@@ -282,14 +356,14 @@ def build_prompt(*, deployment: str, evidence: str, feedback: str | None = None,
         "and that you expect to raise the search's gain on this deployment. State in `provenance` "
         "whether the mechanism comes from the literature (name it), your own invention, or the "
         "campaign archive. Declare only claims you are confident hold. `operator_id` must be a "
-        "lowercase Python identifier" + ("." if mode == "skeleton" else " and must equal CONTRACT['id'] in the source.")
+        "lowercase Python identifier" + ("." if mode in ("skeleton", "step") else " and must equal CONTRACT['id'] in the source.")
     )
     if feedback:
-        parts.append("## Your previous attempt failed these checks; fix them and return the " + ("full `code` again" if mode == "skeleton" else "full module again") + "\n" + feedback)
+        parts.append("## Your previous attempt failed these checks; fix them and return the " + ("full `code` again" if mode in ("skeleton", "step") else "full module again") + "\n" + feedback)
     return "\n\n".join(parts)
 
 
-def assemble_skeleton(*, operator_id: str, summary: str, claims: list[str], code: str, toolkit: str = "none") -> tuple[str, list[str]]:
+def assemble_skeleton(*, operator_id: str, summary: str, claims: list[str], code: str, toolkit: str = "none", step: bool = False) -> tuple[str, list[str]]:
     """Fix the header, keep the model's functions; strip any import lines it wrote anyway."""
     contract = {"id": operator_id, "summary": summary, "claims": list(claims), "reference": None}
     stripped: list[str] = []
@@ -304,7 +378,10 @@ def assemble_skeleton(*, operator_id: str, summary: str, claims: list[str], code
             continue
         kept.append(line)
     header = skeleton_header(toolkit).format(contract=repr(contract))
-    return header + "\n".join(kept).strip() + "\n", stripped
+    body = "\n".join(kept).strip() + "\n"
+    if step:
+        body += STEP_TEMPLATE
+    return header + body, stripped
 
 
 DEFAULT_DEPLOYMENT = textwrap.dedent("""\
@@ -409,7 +486,7 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
     config = {"mode": mode, "hint": hint, "no_numpy": no_numpy, "toolkit": toolkit, "fresh_fixture": fresh_fixture, "attempts": attempts, "repairs": repairs, "seed": seed, "temperature": temperature, "num_ctx": num_ctx, "num_predict": num_predict}
     session: dict[str, Any] = {"schema_id": "algofinder.vrp-library-author", "schema_version": "2", "started": stamp, "model": model, "endpoint": endpoint, "config": config, "thermal_policy": thermal.ThermalPolicy().to_mapping(), "system_prompt": SYSTEM_PROMPT, "attempts": [], "outcome": None, "passes": []}
     system = SYSTEM_PROMPT
-    schema = SKELETON_SCHEMA if mode == "skeleton" else PROPOSAL_SCHEMA
+    schema = SKELETON_SCHEMA if mode in ("skeleton", "step") else PROPOSAL_SCHEMA
     rounds_total = 0
     for attempt in range(1, attempts + 1):
         if fresh_fixture:
@@ -434,8 +511,8 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
                 if op_id in registry["items"]:
                     op_id = _sanitize_id(f"{op_id}_r{round_index}")
             stripped: list[str] = []
-            if mode == "skeleton":
-                source_aligned, stripped = assemble_skeleton(operator_id=op_id, summary=str(proposal.get("summary", "")), claims=list(proposal.get("claims", [])), code=str(proposal.get("code", "")), toolkit=toolkit)
+            if mode in ("skeleton", "step"):
+                source_aligned, stripped = assemble_skeleton(operator_id=op_id, summary=str(proposal.get("summary", "")), claims=list(proposal.get("claims", [])), code=str(proposal.get("code", "")), toolkit=toolkit, step=(mode == "step"))
                 source = source_aligned
             else:
                 source = _strip_fences(proposal.get("source", ""))
@@ -506,7 +583,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--evidence-file", type=Path, default=None)
     parser.add_argument("--log-dir", type=Path, default=Path("public/results/loop1"))
     parser.add_argument("--print-prompt", action="store_true")
-    parser.add_argument("--mode", choices=("module", "skeleton"), default="module")
+    parser.add_argument("--mode", choices=("module", "skeleton", "step"), default="module", help="step (A6): harness owns the emptying loop, model writes place_customer")
     parser.add_argument("--hint", choices=("gap", "recipe"), default="gap")
     parser.add_argument("--no-numpy", action="store_true")
     parser.add_argument("--fixed-fixture", action="store_true", help="reuse one fixture for every attempt (pre-A4 behaviour)")

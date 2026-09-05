@@ -190,6 +190,22 @@ def static_check(source: str, operator_id: str, *, allowed_modules: frozenset[st
             has_perturb = True
             if isinstance(node, ast.AsyncFunctionDef):
                 problems.append("perturb must not be async")
+    imported = {alias.asname or alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
+    for node in ast.walk(tree):
+        targets = []
+        if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        elif isinstance(node, ast.For):
+            targets = [node.target]
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name in imported:
+                problems.append(f"function {node.name!r} shadows an imported toolkit name; call it, do not redefine it")
+            targets = [ast.Name(id=a.arg, ctx=ast.Store()) for a in node.args.args + node.args.kwonlyargs]
+        for target in targets:
+            for name in ast.walk(target):
+                if isinstance(name, ast.Name) and name.id in imported:
+                    problems.append(f"variable {name.id!r} shadows the imported toolkit function of the same name; use another variable name")
+    problems = sorted(set(problems), key=problems.index)
     for statement in tree.body:
         if isinstance(statement, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == "CONTRACT" for t in statement.targets
