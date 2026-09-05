@@ -289,3 +289,35 @@ between campaign steps cannot hold a ceiling. Added, all logged:
   capped at 2 500 tokens.
 Campaign wall-clock roughly doubles again; matched budgets are unaffected
 (both arms and every placement pass through the same guard).
+
+---
+
+## Outcome — admission of `route_compaction_u_1_2`, 2026-09-05 21:31–23:41 UTC
+
+**Verdict under the pre-stated rule: failure (no difference).** Registry → `shelved`.
+Results: `public/results/loop1/admission-route_compaction_u_1_2-20260905T213116Z.{json,md}`.
+
+| primary holdout, n = 40, 0.5 s, interleaved | mean | 95 % CI | W/L |
+|---|---|---|---|
+| with vs without | −0.133 % | −0.481 .. +0.168 | 25/15 |
+| with-champion vs `vrp-ils` | +0.720 % | +0.070 .. +1.396 | 14/26 |
+| without-champion vs `vrp-ils` | +0.846 % | +0.183 .. +1.536 | 16/24 |
+| specialist vs `vrp-ils` | +2.213 % | +1.536 .. +2.878 | 30/7 |
+
+Recovery (with) 0.33. Control c01: with −1.48 %, without −2.19 % vs `vrp-ils`
+(both negative; control clean). Wall ratios 1.00. Confirmation not run
+(primary did not favour *with*).
+
+Reading. The with-arm did try the operator: 11 of 48 candidates carried
+`lib:route_compaction_u_1_2` (the A2 prior worked), best dev gap −0.54 %,
+median +0.35 %; plain `ruin_recreate` candidates reached −0.78 % and the
+champion was one of them. The operator is verified-correct but not good
+enough as a 0.5 s diversification move: it closes a chain on 40 % of calls
+against the hand reference's 83 %, spends up to 0.2 s per call, and its
+bookkeeping slip sends failed chains to a ruin-recreate fallback. Both
+champions replicating +0.7..+0.85 % over `vrp-ils` on two more fresh c04
+manifests is the fourth and fifth independent confirmation of the Track E
+result. The authoring step closed (propose → verify → queue); the admission
+step ran end to end and said no. That is the loop working as designed:
+an operator the ladder accepts is not thereby an operator the search wants.
+Thermal: 130 min, CPU max 83 °C, mean 66, never 85; GPU idle.

@@ -1,0 +1,819 @@
+{
+ "schema_id": "algofinder.vrp-library-admission",
+ "stamp": "20260905T213116Z",
+ "operator_id": "route_compaction_u_1_2",
+ "row": "c04-fleet-cost-high",
+ "control_row": "c01-fleet-cost-control",
+ "seed_offsets": {
+  "primary": 260905,
+  "confirmation": 260906,
+  "control": 260907
+ },
+ "manifests": {
+  "primary": {
+   "schema_id": "algofinder.agents.fresh-constructed-vrp-manifests",
+   "schema_version": "1",
+   "row_id": "c04-fleet-cost-high",
+   "row_params": {
+    "n_customers": [
+     60,
+     80
+    ],
+    "family": "uniform",
+    "depot_position": "central",
+    "demand_shape": "large",
+    "avg_route_size": 4.0,
+    "vehicle_fixed_cost": 10000.0
+   },
+   "seed_offset": 260905,
+   "development": {
+    "path": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-primary/development-validation.json",
+    "digest": "a198ed6642b7199bd67dd3ed26e3bbf2512ec79d49f1d39c848fc9fdcdf50a40",
+    "generator_seed": 10316905,
+    "count": 24,
+    "split": "validation"
+   },
+   "holdout": {
+    "path": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-primary/confirmatory-holdout.json",
+    "digest": "4ee45cfa9980db7deaeb90623bb4d87e0806b1328fd4985a6e5709175a14276d",
+    "generator_seed": 20316905,
+    "count": 40,
+    "split": "test_iid"
+   },
+   "overlap": {
+    "development_holdout_instances": 0
+   },
+   "metadata_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-primary/manifest-provenance.json"
+  },
+  "confirmation": {
+   "schema_id": "algofinder.agents.fresh-constructed-vrp-manifests",
+   "schema_version": "1",
+   "row_id": "c04-fleet-cost-high",
+   "row_params": {
+    "n_customers": [
+     60,
+     80
+    ],
+    "family": "uniform",
+    "depot_position": "central",
+    "demand_shape": "large",
+    "avg_route_size": 4.0,
+    "vehicle_fixed_cost": 10000.0
+   },
+   "seed_offset": 260906,
+   "development": {
+    "path": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-confirmation/development-validation.json",
+    "digest": "1681f085a6d250d344ab03177f205a74f4d4b8c6332c946c7407f9b91aaf41e5",
+    "generator_seed": 10316906,
+    "count": 1,
+    "split": "validation"
+   },
+   "holdout": {
+    "path": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-confirmation/confirmatory-holdout.json",
+    "digest": "7f3311113c3b1aefcca993911868624140470602e3ade889b087664e0bbdcbf1",
+    "generator_seed": 20316906,
+    "count": 40,
+    "split": "test_iid"
+   },
+   "overlap": {
+    "development_holdout_instances": 0
+   },
+   "metadata_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-confirmation/manifest-provenance.json"
+  },
+  "control": {
+   "schema_id": "algofinder.agents.fresh-constructed-vrp-manifests",
+   "schema_version": "1",
+   "row_id": "c01-fleet-cost-control",
+   "row_params": {
+    "n_customers": [
+     60,
+     80
+    ],
+    "family": "uniform",
+    "depot_position": "central",
+    "demand_shape": "large",
+    "avg_route_size": 4.0,
+    "vehicle_fixed_cost": 0.0
+   },
+   "seed_offset": 260907,
+   "development": {
+    "path": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-control/development-validation.json",
+    "digest": "291651b11411a288eedd4776f9b782b28ea97843a0c46ab40f88c8ee72a67dc3",
+    "generator_seed": 10313907,
+    "count": 1,
+    "split": "validation"
+   },
+   "holdout": {
+    "path": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-control/confirmatory-holdout.json",
+    "digest": "1e6dc29f83e5221db6ccd6300e209c9875ebc4e191ab3fdff851af88257eb791",
+    "generator_seed": 20313907,
+    "count": 40,
+    "split": "test_iid"
+   },
+   "overlap": {
+    "development_holdout_instances": 0
+   },
+   "metadata_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-control/manifest-provenance.json"
+  }
+ },
+ "arguments": {
+  "operator_id": "route_compaction_u_1_2",
+  "repo_root": "/home/vniversvs/Labora/agents/projects/stem4humanity/5",
+  "work": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2",
+  "row": "c04-fleet-cost-high",
+  "control_row": "c01-fleet-cost-control",
+  "seed_offset": 260905,
+  "confirm_seed_offset": 260906,
+  "control_seed_offset": 260907,
+  "dev_count": 24,
+  "holdout_count": 40,
+  "candidates": 48,
+  "pool_size": 8,
+  "max_evaluated": 2,
+  "budget": 0.5,
+  "model_seed": 6830,
+  "backend": "evolution",
+  "model": "qwen2.5-coder:7b",
+  "results_dir": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/public/results/loop1",
+  "skip_search": false,
+  "no_registry_update": false,
+  "any_state": false,
+  "allow_dirty": false
+ },
+ "champions": {
+  "with": {
+   "campaign_id": "vrp-hir-pilot-20260905-213116",
+   "candidate_id": "candidate-60dc4ea3764449109a4e8c96e7273949",
+   "development_paired_gap_percent": -0.7782761796237333,
+   "genome": {
+    "schema_version": "vrp-hir-v1",
+    "constructor": {
+     "kind": "sequential_insertion"
+    },
+    "neighborhood": {
+     "kind": "k_nearest",
+     "neighbors": 12,
+     "top_k": 10
+    },
+    "route_score": {
+     "kind": "binary",
+     "op": "sub",
+     "left": {
+      "kind": "binary",
+      "op": "sub",
+      "left": {
+       "kind": "feature",
+       "name": "distance"
+      },
+      "right": {
+       "kind": "feature",
+       "name": "depot_left"
+      }
+     },
+     "right": {
+      "kind": "feature",
+      "name": "depot_right"
+     }
+    },
+    "move_schedule": {
+     "kind": "vnd",
+     "max_rounds": 40,
+     "or_opt_segment": 3
+    },
+    "acceptance": {
+     "kind": "strict",
+     "slack": 0.0,
+     "decay": 1.0
+    },
+    "diversification": {
+     "kind": "ruin_recreate",
+     "iterations": 24,
+     "removal_fraction": 0.15,
+     "radial_probability": 0.75
+    },
+    "adaptation": {
+     "stagnation_limit": 12,
+     "budget_share": 1.0
+    }
+   },
+   "base_commit": "3f4395b9c8f516fb2060e2f871c494b787aacbe7",
+   "evaluated_candidates": 48
+  },
+  "without": {
+   "campaign_id": "vrp-hir-pilot-20260905-223523",
+   "candidate_id": "candidate-d347674edfa34610ba858b3e950a54f9",
+   "development_paired_gap_percent": -0.9042142690660809,
+   "genome": {
+    "schema_version": "vrp-hir-v1",
+    "constructor": {
+     "kind": "savings"
+    },
+    "neighborhood": {
+     "kind": "k_nearest",
+     "neighbors": 8,
+     "top_k": 8
+    },
+    "route_score": {
+     "kind": "binary",
+     "op": "sub",
+     "left": {
+      "kind": "binary",
+      "op": "sub",
+      "left": {
+       "kind": "feature",
+       "name": "distance"
+      },
+      "right": {
+       "kind": "feature",
+       "name": "depot_left"
+      }
+     },
+     "right": {
+      "kind": "feature",
+      "name": "depot_right"
+     }
+    },
+    "move_schedule": {
+     "kind": "vnd",
+     "max_rounds": 36,
+     "or_opt_segment": 1
+    },
+    "acceptance": {
+     "kind": "strict",
+     "slack": 0.0,
+     "decay": 1.0
+    },
+    "diversification": {
+     "kind": "multi_start",
+     "iterations": 36,
+     "removal_fraction": 0.15,
+     "radial_probability": 0.75
+    },
+    "adaptation": {
+     "stagnation_limit": 12,
+     "budget_share": 1.0
+    }
+   },
+   "base_commit": "3f4395b9c8f516fb2060e2f871c494b787aacbe7",
+   "evaluated_candidates": 48
+  }
+ },
+ "primary": {
+  "label": "primary",
+  "manifest": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-primary/confirmatory-holdout.json",
+  "split": "test_iid",
+  "n": 40,
+  "budget": 0.5,
+  "mean_wall": {
+   "with": 0.5062314296743352,
+   "without": 0.5073614620254375,
+   "vrp_ils": 0.5087159440492541,
+   "specialist": 0.5081834071497724
+  },
+  "mean_routes": {
+   "with": 18.8,
+   "without": 18.675,
+   "vrp_ils": 19.05,
+   "specialist": 18.475
+  },
+  "infeasible": {
+   "with": 0,
+   "without": 0,
+   "vrp_ils": 0,
+   "specialist": 0
+  },
+  "per_instance_cost": {
+   "with": {
+    "c04-fleet-cost-high/fresh-holdout/000": 221266.26521702894,
+    "c04-fleet-cost-high/fresh-holdout/001": 187955.53671004524,
+    "c04-fleet-cost-high/fresh-holdout/002": 233014.4145101368,
+    "c04-fleet-cost-high/fresh-holdout/003": 188710.02284885745,
+    "c04-fleet-cost-high/fresh-holdout/004": 218619.66198720335,
+    "c04-fleet-cost-high/fresh-holdout/005": 199024.61461062953,
+    "c04-fleet-cost-high/fresh-holdout/006": 199884.74282454138,
+    "c04-fleet-cost-high/fresh-holdout/007": 229472.13457470524,
+    "c04-fleet-cost-high/fresh-holdout/008": 210195.46712007362,
+    "c04-fleet-cost-high/fresh-holdout/009": 230956.06886939995,
+    "c04-fleet-cost-high/fresh-holdout/010": 176842.88955087465,
+    "c04-fleet-cost-high/fresh-holdout/011": 187965.80574500642,
+    "c04-fleet-cost-high/fresh-holdout/012": 198929.235457109,
+    "c04-fleet-cost-high/fresh-holdout/013": 177444.0901885098,
+    "c04-fleet-cost-high/fresh-holdout/014": 176643.51880504878,
+    "c04-fleet-cost-high/fresh-holdout/015": 224267.3100885211,
+    "c04-fleet-cost-high/fresh-holdout/016": 229878.1356246079,
+    "c04-fleet-cost-high/fresh-holdout/017": 208157.04228409068,
+    "c04-fleet-cost-high/fresh-holdout/018": 198676.35018545177,
+    "c04-fleet-cost-high/fresh-holdout/019": 210903.52786790807,
+    "c04-fleet-cost-high/fresh-holdout/020": 234177.42315687553,
+    "c04-fleet-cost-high/fresh-holdout/021": 211945.9359077951,
+    "c04-fleet-cost-high/fresh-holdout/022": 220165.62101110615,
+    "c04-fleet-cost-high/fresh-holdout/023": 210594.7400743234,
+    "c04-fleet-cost-high/fresh-holdout/024": 178833.80095826433,
+    "c04-fleet-cost-high/fresh-holdout/025": 230074.40310528778,
+    "c04-fleet-cost-high/fresh-holdout/026": 189682.22769347878,
+    "c04-fleet-cost-high/fresh-holdout/027": 187643.988079784,
+    "c04-fleet-cost-high/fresh-holdout/028": 187988.52933801277,
+    "c04-fleet-cost-high/fresh-holdout/029": 210377.89766399883,
+    "c04-fleet-cost-high/fresh-holdout/030": 232836.52276198246,
+    "c04-fleet-cost-high/fresh-holdout/031": 188330.23570877244,
+    "c04-fleet-cost-high/fresh-holdout/032": 232062.67340395402,
+    "c04-fleet-cost-high/fresh-holdout/033": 198147.21343760437,
+    "c04-fleet-cost-high/fresh-holdout/034": 199031.94824302057,
+    "c04-fleet-cost-high/fresh-holdout/035": 197500.37861672463,
+    "c04-fleet-cost-high/fresh-holdout/036": 232340.4427784851,
+    "c04-fleet-cost-high/fresh-holdout/037": 220365.19196474206,
+    "c04-fleet-cost-high/fresh-holdout/038": 208798.49197773347,
+    "c04-fleet-cost-high/fresh-holdout/039": 232233.01470887865
+   },
+   "without": {
+    "c04-fleet-cost-high/fresh-holdout/000": 222075.27015786534,
+    "c04-fleet-cost-high/fresh-holdout/001": 188079.44097053472,
+    "c04-fleet-cost-high/fresh-holdout/002": 229653.93098399334,
+    "c04-fleet-cost-high/fresh-holdout/003": 190247.47602426834,
+    "c04-fleet-cost-high/fresh-holdout/004": 218172.96415978495,
+    "c04-fleet-cost-high/fresh-holdout/005": 200167.96346273506,
+    "c04-fleet-cost-high/fresh-holdout/006": 200640.54618073956,
+    "c04-fleet-cost-high/fresh-holdout/007": 229841.29634444148,
+    "c04-fleet-cost-high/fresh-holdout/008": 210908.0410203989,
+    "c04-fleet-cost-high/fresh-holdout/009": 231202.31223959333,
+    "c04-fleet-cost-high/fresh-holdout/010": 176764.83647553698,
+    "c04-fleet-cost-high/fresh-holdout/011": 188027.9724309449,
+    "c04-fleet-cost-high/fresh-holdout/012": 200050.33918874222,
+    "c04-fleet-cost-high/fresh-holdout/013": 177511.45857794577,
+    "c04-fleet-cost-high/fresh-holdout/014": 177006.09528634694,
+    "c04-fleet-cost-high/fresh-holdout/015": 222878.71318042334,
+    "c04-fleet-cost-high/fresh-holdout/016": 230144.35823652695,
+    "c04-fleet-cost-high/fresh-holdout/017": 201198.48400702098,
+    "c04-fleet-cost-high/fresh-holdout/018": 199859.09740210662,
+    "c04-fleet-cost-high/fresh-holdout/019": 210408.11625275,
+    "c04-fleet-cost-high/fresh-holdout/020": 233948.49121823118,
+    "c04-fleet-cost-high/fresh-holdout/021": 212596.7988014001,
+    "c04-fleet-cost-high/fresh-holdout/022": 220373.15126822452,
+    "c04-fleet-cost-high/fresh-holdout/023": 210981.1056581263,
+    "c04-fleet-cost-high/fresh-holdout/024": 178818.49046406255,
+    "c04-fleet-cost-high/fresh-holdout/025": 223133.65654218,
+    "c04-fleet-cost-high/fresh-holdout/026": 188549.15591100758,
+    "c04-fleet-cost-high/fresh-holdout/027": 190046.1053555606,
+    "c04-fleet-cost-high/fresh-holdout/028": 188888.30094646447,
+    "c04-fleet-cost-high/fresh-holdout/029": 212260.34791731377,
+    "c04-fleet-cost-high/fresh-holdout/030": 236027.49055604346,
+    "c04-fleet-cost-high/fresh-holdout/031": 188238.95894489484,
+    "c04-fleet-cost-high/fresh-holdout/032": 231943.91146166445,
+    "c04-fleet-cost-high/fresh-holdout/033": 198664.24280142336,
+    "c04-fleet-cost-high/fresh-holdout/034": 199859.158637484,
+    "c04-fleet-cost-high/fresh-holdout/035": 198091.19933233107,
+    "c04-fleet-cost-high/fresh-holdout/036": 226766.83351522015,
+    "c04-fleet-cost-high/fresh-holdout/037": 214446.78270833875,
+    "c04-fleet-cost-high/fresh-holdout/038": 209074.8484637653,
+    "c04-fleet-cost-high/fresh-holdout/039": 231844.3612692496
+   },
+   "vrp_ils": {
+    "c04-fleet-cost-high/fresh-holdout/000": 230081.2051349977,
+    "c04-fleet-cost-high/fresh-holdout/001": 187609.7238549869,
+    "c04-fleet-cost-high/fresh-holdout/002": 221207.3630280366,
+    "c04-fleet-cost-high/fresh-holdout/003": 187609.4700982708,
+    "c04-fleet-cost-high/fresh-holdout/004": 218126.88759600633,
+    "c04-fleet-cost-high/fresh-holdout/005": 198413.2501860058,
+    "c04-fleet-cost-high/fresh-holdout/006": 198718.10132436632,
+    "c04-fleet-cost-high/fresh-holdout/007": 229057.12660154593,
+    "c04-fleet-cost-high/fresh-holdout/008": 219773.30732213223,
+    "c04-fleet-cost-high/fresh-holdout/009": 229844.2321782907,
+    "c04-fleet-cost-high/fresh-holdout/010": 176047.28786730676,
+    "c04-fleet-cost-high/fresh-holdout/011": 187574.59864860986,
+    "c04-fleet-cost-high/fresh-holdout/012": 207525.38934527186,
+    "c04-fleet-cost-high/fresh-holdout/013": 176999.34880593145,
+    "c04-fleet-cost-high/fresh-holdout/014": 175353.57787152517,
+    "c04-fleet-cost-high/fresh-holdout/015": 230270.9830296051,
+    "c04-fleet-cost-high/fresh-holdout/016": 229432.9649180997,
+    "c04-fleet-cost-high/fresh-holdout/017": 207981.51211098724,
+    "c04-fleet-cost-high/fresh-holdout/018": 208450.6011605463,
+    "c04-fleet-cost-high/fresh-holdout/019": 218692.90797030376,
+    "c04-fleet-cost-high/fresh-holdout/020": 232814.32074565915,
+    "c04-fleet-cost-high/fresh-holdout/021": 219715.2973185979,
+    "c04-fleet-cost-high/fresh-holdout/022": 219370.6502417659,
+    "c04-fleet-cost-high/fresh-holdout/023": 209941.2188944556,
+    "c04-fleet-cost-high/fresh-holdout/024": 186633.03057979446,
+    "c04-fleet-cost-high/fresh-holdout/025": 229418.48486603485,
+    "c04-fleet-cost-high/fresh-holdout/026": 196584.1723954685,
+    "c04-fleet-cost-high/fresh-holdout/027": 187997.72375831305,
+    "c04-fleet-cost-high/fresh-holdout/028": 187999.8848807477,
+    "c04-fleet-cost-high/fresh-holdout/029": 209693.07532953532,
+    "c04-fleet-cost-high/fresh-holdout/030": 230015.22331763094,
+    "c04-fleet-cost-high/fresh-holdout/031": 188509.20841440518,
+    "c04-fleet-cost-high/fresh-holdout/032": 231243.55372991445,
+    "c04-fleet-cost-high/fresh-holdout/033": 207976.70872695913,
+    "c04-fleet-cost-high/fresh-holdout/034": 198608.41972573975,
+    "c04-fleet-cost-high/fresh-holdout/035": 197367.45695741082,
+    "c04-fleet-cost-high/fresh-holdout/036": 232089.78308077325,
+    "c04-fleet-cost-high/fresh-holdout/037": 219020.86952445685,
+    "c04-fleet-cost-high/fresh-holdout/038": 217873.71313704475,
+    "c04-fleet-cost-high/fresh-holdout/039": 231048.61089494824
+   },
+   "specialist": {
+    "c04-fleet-cost-high/fresh-holdout/000": 222149.88310104288,
+    "c04-fleet-cost-high/fresh-holdout/001": 180150.17394343135,
+    "c04-fleet-cost-high/fresh-holdout/002": 221077.46905067287,
+    "c04-fleet-cost-high/fresh-holdout/003": 187821.24491855214,
+    "c04-fleet-cost-high/fresh-holdout/004": 210920.0349799007,
+    "c04-fleet-cost-high/fresh-holdout/005": 198072.4666383452,
+    "c04-fleet-cost-high/fresh-holdout/006": 199198.4335155436,
+    "c04-fleet-cost-high/fresh-holdout/007": 224706.40778105767,
+    "c04-fleet-cost-high/fresh-holdout/008": 210281.1934541577,
+    "c04-fleet-cost-high/fresh-holdout/009": 230402.74794377445,
+    "c04-fleet-cost-high/fresh-holdout/010": 176047.28786730676,
+    "c04-fleet-cost-high/fresh-holdout/011": 179385.9558272653,
+    "c04-fleet-cost-high/fresh-holdout/012": 198998.20336461172,
+    "c04-fleet-cost-high/fresh-holdout/013": 177017.98891038832,
+    "c04-fleet-cost-high/fresh-holdout/014": 175248.63300166535,
+    "c04-fleet-cost-high/fresh-holdout/015": 221082.05685747272,
+    "c04-fleet-cost-high/fresh-holdout/016": 221729.7275369561,
+    "c04-fleet-cost-high/fresh-holdout/017": 200189.93264343962,
+    "c04-fleet-cost-high/fresh-holdout/018": 198593.12867231984,
+    "c04-fleet-cost-high/fresh-holdout/019": 209435.1842612273,
+    "c04-fleet-cost-high/fresh-holdout/020": 241468.03884491476,
+    "c04-fleet-cost-high/fresh-holdout/021": 211860.1463889682,
+    "c04-fleet-cost-high/fresh-holdout/022": 211263.00369200602,
+    "c04-fleet-cost-high/fresh-holdout/023": 204081.29958283834,
+    "c04-fleet-cost-high/fresh-holdout/024": 177436.62302543706,
+    "c04-fleet-cost-high/fresh-holdout/025": 221844.93587973047,
+    "c04-fleet-cost-high/fresh-holdout/026": 186902.73609532588,
+    "c04-fleet-cost-high/fresh-holdout/027": 187934.87915029415,
+    "c04-fleet-cost-high/fresh-holdout/028": 179757.59754648875,
+    "c04-fleet-cost-high/fresh-holdout/029": 209789.4823923057,
+    "c04-fleet-cost-high/fresh-holdout/030": 230015.22331763094,
+    "c04-fleet-cost-high/fresh-holdout/031": 182283.434150475,
+    "c04-fleet-cost-high/fresh-holdout/032": 231193.34829655313,
+    "c04-fleet-cost-high/fresh-holdout/033": 197720.8975537266,
+    "c04-fleet-cost-high/fresh-holdout/034": 192042.60168740613,
+    "c04-fleet-cost-high/fresh-holdout/035": 197367.45695741082,
+    "c04-fleet-cost-high/fresh-holdout/036": 231230.5674502737,
+    "c04-fleet-cost-high/fresh-holdout/037": 212142.3736009345,
+    "c04-fleet-cost-high/fresh-holdout/038": 207915.3592990627,
+    "c04-fleet-cost-high/fresh-holdout/039": 231426.82629740133
+   }
+  },
+  "with_vs_without": {
+   "label": "with_vs_without",
+   "instances": 40,
+   "mean_percent": -0.13325316396986414,
+   "median_percent": 0.11109097045727781,
+   "ci_low": -0.48106457591864876,
+   "ci_high": 0.16842765893747266,
+   "win_rate": 0.625,
+   "mean_baseline_cost": 207484.80260889215,
+   "mean_cost": 207798.43789151436,
+   "significant": false,
+   "wins": 25,
+   "losses": 15,
+   "ties": 0,
+   "wall_ratio": 0.9977727272651117
+  },
+  "with_vs_vrp_ils": {
+   "label": "with_vs_vrp_ils",
+   "instances": 40,
+   "mean_percent": 0.7202106442305383,
+   "median_percent": -0.2012958228697596,
+   "ci_low": 0.06957739711148887,
+   "ci_high": 1.3963825225362685,
+   "win_rate": 0.35,
+   "mean_baseline_cost": 209317.28113931202,
+   "mean_cost": 207798.43789151436,
+   "significant": true,
+   "wins": 14,
+   "losses": 26,
+   "ties": 0,
+   "wall_ratio": 0.9951161067311105
+  },
+  "without_vs_vrp_ils": {
+   "label": "without_vs_vrp_ils",
+   "instances": 40,
+   "mean_percent": 0.845914609108138,
+   "median_percent": -0.2960972296990919,
+   "ci_low": 0.18262189933728779,
+   "ci_high": 1.5362064321240425,
+   "win_rate": 0.4,
+   "mean_baseline_cost": 209317.28113931202,
+   "mean_cost": 207484.80260889215,
+   "significant": true,
+   "wins": 16,
+   "losses": 24,
+   "ties": 0,
+   "wall_ratio": 0.9973374492392841
+  },
+  "specialist_vs_vrp_ils": {
+   "label": "specialist_vs_vrp_ils",
+   "instances": 40,
+   "mean_percent": 2.212713765168405,
+   "median_percent": 3.3019152813809693,
+   "ci_low": 1.53625170302863,
+   "ci_high": 2.877508045634018,
+   "win_rate": 0.75,
+   "mean_baseline_cost": 209317.28113931202,
+   "mean_cost": 204704.6246369579,
+   "significant": true,
+   "wins": 30,
+   "losses": 7,
+   "ties": 3,
+   "wall_ratio": 0.9989531743486495
+  },
+  "recovery_with": {
+   "headroom_percent": 2.212713765168405,
+   "headroom_ci": [
+    1.53625170302863,
+    2.877508045634018
+   ],
+   "headroom_significant": true,
+   "found_percent": 0.7202106442305383,
+   "specialization_recovery": 0.325487487612626,
+   "specialization_recovery_ci": [
+    0.033870623927289664,
+    0.5601052990725052
+   ],
+   "instances": 40,
+   "verdict": "recovery measured",
+   "metadata": {
+    "minimum_credible_headroom_percent": 0.25,
+    "recovery_ci_resamples": 10000,
+    "recovery_ci_resamples_kept": 10000,
+    "specialist": {
+     "label": "specialist",
+     "instances": 40,
+     "mean_percent": 2.212713765168405,
+     "median_percent": 3.3019152813809693,
+     "ci_low": 1.53625170302863,
+     "ci_high": 2.877508045634018,
+     "win_rate": 0.75,
+     "mean_baseline_cost": 209317.28113931202,
+     "mean_cost": 204704.6246369579,
+     "significant": true
+    },
+    "found": {
+     "label": "found",
+     "instances": 40,
+     "mean_percent": 0.7202106442305383,
+     "median_percent": -0.2012958228697596,
+     "ci_low": 0.06957739711148887,
+     "ci_high": 1.3963825225362685,
+     "win_rate": 0.35,
+     "mean_baseline_cost": 209317.28113931202,
+     "mean_cost": 207798.43789151436,
+     "significant": true
+    }
+   }
+  },
+  "recovery_without": {
+   "headroom_percent": 2.212713765168405,
+   "headroom_ci": [
+    1.53625170302863,
+    2.877508045634018
+   ],
+   "headroom_significant": true,
+   "found_percent": 0.845914609108138,
+   "specialization_recovery": 0.3822973501698071,
+   "specialization_recovery_ci": [
+    0.09230004870432582,
+    0.6058826174650365
+   ],
+   "instances": 40,
+   "verdict": "recovery measured",
+   "metadata": {
+    "minimum_credible_headroom_percent": 0.25,
+    "recovery_ci_resamples": 10000,
+    "recovery_ci_resamples_kept": 10000,
+    "specialist": {
+     "label": "specialist",
+     "instances": 40,
+     "mean_percent": 2.212713765168405,
+     "median_percent": 3.3019152813809693,
+     "ci_low": 1.53625170302863,
+     "ci_high": 2.877508045634018,
+     "win_rate": 0.75,
+     "mean_baseline_cost": 209317.28113931202,
+     "mean_cost": 204704.6246369579,
+     "significant": true
+    },
+    "found": {
+     "label": "found",
+     "instances": 40,
+     "mean_percent": 0.845914609108138,
+     "median_percent": -0.2960972296990919,
+     "ci_low": 0.18262189933728779,
+     "ci_high": 1.5362064321240425,
+     "win_rate": 0.4,
+     "mean_baseline_cost": 209317.28113931202,
+     "mean_cost": 207484.80260889215,
+     "significant": true
+    }
+   }
+  }
+ },
+ "confirmation": null,
+ "control": {
+  "label": "control",
+  "manifest": "/home/vniversvs/Labora/agents/projects/stem4humanity/work/loop1-adm-route_compaction_u_1_2/manifests-control/confirmatory-holdout.json",
+  "split": "test_iid",
+  "n": 40,
+  "budget": 0.5,
+  "mean_wall": {
+   "with": 0.5027026276251491,
+   "without": 0.5041833527502604,
+   "vrp_ils": 0.5042873445499936
+  },
+  "mean_routes": {
+   "with": 19.1,
+   "without": 20.025,
+   "vrp_ils": 19.1
+  },
+  "infeasible": {
+   "with": 0,
+   "without": 0,
+   "vrp_ils": 0
+  },
+  "per_instance_cost": {
+   "with": {
+    "c01-fleet-cost-control/fresh-holdout/000": 20275.077319645232,
+    "c01-fleet-cost-control/fresh-holdout/001": 15680.824271366375,
+    "c01-fleet-cost-control/fresh-holdout/002": 15572.460888163587,
+    "c01-fleet-cost-control/fresh-holdout/003": 17547.359669415957,
+    "c01-fleet-cost-control/fresh-holdout/004": 21175.163637078982,
+    "c01-fleet-cost-control/fresh-holdout/005": 20717.484781586667,
+    "c01-fleet-cost-control/fresh-holdout/006": 17381.992981511932,
+    "c01-fleet-cost-control/fresh-holdout/007": 17770.70513934429,
+    "c01-fleet-cost-control/fresh-holdout/008": 16702.668711469647,
+    "c01-fleet-cost-control/fresh-holdout/009": 21232.491278243524,
+    "c01-fleet-cost-control/fresh-holdout/010": 17273.30178634841,
+    "c01-fleet-cost-control/fresh-holdout/011": 21504.18097702556,
+    "c01-fleet-cost-control/fresh-holdout/012": 19283.15271408504,
+    "c01-fleet-cost-control/fresh-holdout/013": 17598.854626891483,
+    "c01-fleet-cost-control/fresh-holdout/014": 16331.168403733696,
+    "c01-fleet-cost-control/fresh-holdout/015": 19425.459984032565,
+    "c01-fleet-cost-control/fresh-holdout/016": 19485.279475264124,
+    "c01-fleet-cost-control/fresh-holdout/017": 21014.878517261965,
+    "c01-fleet-cost-control/fresh-holdout/018": 17647.278396015703,
+    "c01-fleet-cost-control/fresh-holdout/019": 20629.354744834156,
+    "c01-fleet-cost-control/fresh-holdout/020": 19317.73610811116,
+    "c01-fleet-cost-control/fresh-holdout/021": 15314.095237197958,
+    "c01-fleet-cost-control/fresh-holdout/022": 20543.103505188414,
+    "c01-fleet-cost-control/fresh-holdout/023": 18142.995811438814,
+    "c01-fleet-cost-control/fresh-holdout/024": 21231.929502653205,
+    "c01-fleet-cost-control/fresh-holdout/025": 20057.13049191189,
+    "c01-fleet-cost-control/fresh-holdout/026": 19288.882317581298,
+    "c01-fleet-cost-control/fresh-holdout/027": 20327.22964685451,
+    "c01-fleet-cost-control/fresh-holdout/028": 17837.749464709697,
+    "c01-fleet-cost-control/fresh-holdout/029": 19556.73485398724,
+    "c01-fleet-cost-control/fresh-holdout/030": 18712.129289537676,
+    "c01-fleet-cost-control/fresh-holdout/031": 17726.843627972055,
+    "c01-fleet-cost-control/fresh-holdout/032": 16861.75548402959,
+    "c01-fleet-cost-control/fresh-holdout/033": 16086.724889051682,
+    "c01-fleet-cost-control/fresh-holdout/034": 21189.497250972534,
+    "c01-fleet-cost-control/fresh-holdout/035": 22679.68413270648,
+    "c01-fleet-cost-control/fresh-holdout/036": 20177.70174395799,
+    "c01-fleet-cost-control/fresh-holdout/037": 16034.807289245378,
+    "c01-fleet-cost-control/fresh-holdout/038": 17909.232503069863,
+    "c01-fleet-cost-control/fresh-holdout/039": 17831.491555085777
+   },
+   "without": {
+    "c01-fleet-cost-control/fresh-holdout/000": 19920.659287974762,
+    "c01-fleet-cost-control/fresh-holdout/001": 15952.956564777985,
+    "c01-fleet-cost-control/fresh-holdout/002": 16290.524113966432,
+    "c01-fleet-cost-control/fresh-holdout/003": 17481.620396846265,
+    "c01-fleet-cost-control/fresh-holdout/004": 21043.892047669306,
+    "c01-fleet-cost-control/fresh-holdout/005": 19798.7754838575,
+    "c01-fleet-cost-control/fresh-holdout/006": 17280.846828534064,
+    "c01-fleet-cost-control/fresh-holdout/007": 17962.937928409694,
+    "c01-fleet-cost-control/fresh-holdout/008": 16950.661044097276,
+    "c01-fleet-cost-control/fresh-holdout/009": 21025.60011305147,
+    "c01-fleet-cost-control/fresh-holdout/010": 17915.37830552578,
+    "c01-fleet-cost-control/fresh-holdout/011": 21908.663743578585,
+    "c01-fleet-cost-control/fresh-holdout/012": 18977.978216326996,
+    "c01-fleet-cost-control/fresh-holdout/013": 17749.195765351957,
+    "c01-fleet-cost-control/fresh-holdout/014": 16812.951624420817,
+    "c01-fleet-cost-control/fresh-holdout/015": 20020.481950344794,
+    "c01-fleet-cost-control/fresh-holdout/016": 19281.83839412803,
+    "c01-fleet-cost-control/fresh-holdout/017": 20928.79506289929,
+    "c01-fleet-cost-control/fresh-holdout/018": 17745.23865205721,
+    "c01-fleet-cost-control/fresh-holdout/019": 21215.918328439482,
+    "c01-fleet-cost-control/fresh-holdout/020": 19380.511138523296,
+    "c01-fleet-cost-control/fresh-holdout/021": 15430.96244549745,
+    "c01-fleet-cost-control/fresh-holdout/022": 20835.816397195777,
+    "c01-fleet-cost-control/fresh-holdout/023": 18535.603752657433,
+    "c01-fleet-cost-control/fresh-holdout/024": 21678.00387975782,
+    "c01-fleet-cost-control/fresh-holdout/025": 20145.479560083175,
+    "c01-fleet-cost-control/fresh-holdout/026": 19514.880995308544,
+    "c01-fleet-cost-control/fresh-holdout/027": 19676.80664712872,
+    "c01-fleet-cost-control/fresh-holdout/028": 18463.58140254178,
+    "c01-fleet-cost-control/fresh-holdout/029": 19733.612755613492,
+    "c01-fleet-cost-control/fresh-holdout/030": 18818.240180399665,
+    "c01-fleet-cost-control/fresh-holdout/031": 17876.613158884702,
+    "c01-fleet-cost-control/fresh-holdout/032": 17146.01160173965,
+    "c01-fleet-cost-control/fresh-holdout/033": 16201.68506753782,
+    "c01-fleet-cost-control/fresh-holdout/034": 21384.50000151564,
+    "c01-fleet-cost-control/fresh-holdout/035": 22669.051738285092,
+    "c01-fleet-cost-control/fresh-holdout/036": 20392.564449484045,
+    "c01-fleet-cost-control/fresh-holdout/037": 15741.085308910122,
+    "c01-fleet-cost-control/fresh-holdout/038": 17647.901053634432,
+    "c01-fleet-cost-control/fresh-holdout/039": 18537.258497067014
+   },
+   "vrp_ils": {
+    "c01-fleet-cost-control/fresh-holdout/000": 19544.880345038866,
+    "c01-fleet-cost-control/fresh-holdout/001": 15564.522324797163,
+    "c01-fleet-cost-control/fresh-holdout/002": 15596.788371144023,
+    "c01-fleet-cost-control/fresh-holdout/003": 17404.805813893294,
+    "c01-fleet-cost-control/fresh-holdout/004": 20407.964027093472,
+    "c01-fleet-cost-control/fresh-holdout/005": 19529.456091888467,
+    "c01-fleet-cost-control/fresh-holdout/006": 17146.59255565653,
+    "c01-fleet-cost-control/fresh-holdout/007": 17885.20263298993,
+    "c01-fleet-cost-control/fresh-holdout/008": 16815.632646638842,
+    "c01-fleet-cost-control/fresh-holdout/009": 20772.63563122001,
+    "c01-fleet-cost-control/fresh-holdout/010": 17462.515786369735,
+    "c01-fleet-cost-control/fresh-holdout/011": 20993.89379460658,
+    "c01-fleet-cost-control/fresh-holdout/012": 18778.558998490265,
+    "c01-fleet-cost-control/fresh-holdout/013": 17188.783500742924,
+    "c01-fleet-cost-control/fresh-holdout/014": 16657.276031752062,
+    "c01-fleet-cost-control/fresh-holdout/015": 18857.906544404643,
+    "c01-fleet-cost-control/fresh-holdout/016": 19225.53563978225,
+    "c01-fleet-cost-control/fresh-holdout/017": 20676.32492360687,
+    "c01-fleet-cost-control/fresh-holdout/018": 17718.40099680731,
+    "c01-fleet-cost-control/fresh-holdout/019": 20350.12014993028,
+    "c01-fleet-cost-control/fresh-holdout/020": 19287.049535473452,
+    "c01-fleet-cost-control/fresh-holdout/021": 15322.781079299206,
+    "c01-fleet-cost-control/fresh-holdout/022": 19773.475228253457,
+    "c01-fleet-cost-control/fresh-holdout/023": 18283.72471161456,
+    "c01-fleet-cost-control/fresh-holdout/024": 21271.418483784746,
+    "c01-fleet-cost-control/fresh-holdout/025": 19911.150546280078,
+    "c01-fleet-cost-control/fresh-holdout/026": 18821.39618974653,
+    "c01-fleet-cost-control/fresh-holdout/027": 19202.004373850035,
+    "c01-fleet-cost-control/fresh-holdout/028": 18038.066206239477,
+    "c01-fleet-cost-control/fresh-holdout/029": 18977.194236167,
+    "c01-fleet-cost-control/fresh-holdout/030": 18455.966999139513,
+    "c01-fleet-cost-control/fresh-holdout/031": 17755.66154644209,
+    "c01-fleet-cost-control/fresh-holdout/032": 16535.461392685873,
+    "c01-fleet-cost-control/fresh-holdout/033": 15850.691553444223,
+    "c01-fleet-cost-control/fresh-holdout/034": 20861.96683787771,
+    "c01-fleet-cost-control/fresh-holdout/035": 21552.981946661188,
+    "c01-fleet-cost-control/fresh-holdout/036": 19879.857598960272,
+    "c01-fleet-cost-control/fresh-holdout/037": 15554.413417784383,
+    "c01-fleet-cost-control/fresh-holdout/038": 17647.901053634432,
+    "c01-fleet-cost-control/fresh-holdout/039": 18025.149912694094
+   }
+  },
+  "with_vs_without": {
+   "label": "with_vs_without",
+   "instances": 40,
+   "mean_percent": 0.6850665795971824,
+   "median_percent": 0.8424133003999725,
+   "ci_low": 0.07971121661499998,
+   "ci_high": 1.2570287902162138,
+   "win_rate": 0.675,
+   "mean_baseline_cost": 18901.877097100583,
+   "mean_cost": 18776.914825214553,
+   "significant": true,
+   "wins": 27,
+   "losses": 13,
+   "ties": 0,
+   "wall_ratio": 0.9970631217452259
+  },
+  "with_vs_vrp_ils": {
+   "label": "with_vs_vrp_ils",
+   "instances": 40,
+   "mean_percent": -1.4808200086743657,
+   "median_percent": -1.4343860749930955,
+   "ci_low": -2.089395692748205,
+   "ci_high": -0.9035256890669806,
+   "win_rate": 0.3,
+   "mean_baseline_cost": 18489.652741422145,
+   "mean_cost": 18776.914825214553,
+   "significant": true,
+   "wins": 12,
+   "losses": 28,
+   "ties": 0,
+   "wall_ratio": 0.9968575120078441
+  },
+  "without_vs_vrp_ils": {
+   "label": "without_vs_vrp_ils",
+   "instances": 40,
+   "mean_percent": -2.1929666422412994,
+   "median_percent": -1.9427759345508044,
+   "ci_low": -2.6874088310801794,
+   "ci_high": -1.729011279979975,
+   "win_rate": 0.0,
+   "mean_baseline_cost": 18489.652741422145,
+   "mean_cost": 18901.877097100583,
+   "significant": true,
+   "wins": 0,
+   "losses": 39,
+   "ties": 1,
+   "wall_ratio": 0.9997937846331917
+  }
+ },
+ "results_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/public/results/loop1/admission-route_compaction_u_1_2-20260905T213116Z.json",
+ "verdict": {
+  "outcome": "failure (no difference)",
+  "favours_with": false,
+  "confirmed": false,
+  "control_clean": true,
+  "recovery_with": 0.325487487612626,
+  "wall_ok": true,
+  "new_state": "shelved"
+ }
+}

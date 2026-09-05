@@ -11538,6 +11538,27 @@
    "state": "rejected"
   },
   "route_compaction_u_1_2": {
+   "admission": {
+    "outcome": "failure (no difference)",
+    "results": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/public/results/loop1/admission-route_compaction_u_1_2-20260905T213116Z.json",
+    "stamp": "20260905T213116Z",
+    "with_vs_without": {
+     "ci_high": 0.16842765893747266,
+     "ci_low": -0.48106457591864876,
+     "instances": 40,
+     "label": "with_vs_without",
+     "losses": 15,
+     "mean_baseline_cost": 207484.80260889215,
+     "mean_cost": 207798.43789151436,
+     "mean_percent": -0.13325316396986414,
+     "median_percent": 0.11109097045727781,
+     "significant": false,
+     "ties": 0,
+     "wall_ratio": 0.9977727272651117,
+     "win_rate": 0.625,
+     "wins": 25
+    }
+   },
    "claims": [
     "changes_solution",
     "can_reduce_route_count"
@@ -11549,6 +11570,13 @@
      "event": "authored",
      "failed_stage": null,
      "state": "queued"
+    },
+    {
+     "date": "20260905T213116Z",
+     "event": "admission",
+     "outcome": "failure (no difference)",
+     "results": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/public/results/loop1/admission-route_compaction_u_1_2-20260905T213116Z.json",
+     "state": "shelved"
     }
    ],
    "provenance": {
@@ -11673,7 +11701,7 @@
     "wall_seconds": 3.228
    },
    "source": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_compaction_u_1_2.py",
-   "state": "queued"
+   "state": "shelved"
   },
   "route_compaction_u_1_4": {
    "claims": [

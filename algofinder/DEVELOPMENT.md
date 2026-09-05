@@ -14,3 +14,11 @@ both local models** — qwen2.5-coder:7b and qwen3.5:9b, 35 genuine rounds, none
 ladder; the closest reached the claims gate and reduced the route count on ≤ 6 % of calls.
 Record: `public/results/loop1/README.md`. Admission never ran; its driver is smoke-tested.
 Next step needs a stronger authoring model, which is a user decision.
+
+**Evening 2026-09-05 (update to §9).** Assistance ladder for the authoring step
+(amendments A4–A6: skeleton, no numpy, hint levels, verified toolkit, step mode):
+~225 rounds, one pass — `route_compaction_u_1_2` (qwen3.5:9b, step mode, full
+toolkit, recipe; 1 of 8 attempts). Admission ran end to end under the thermal
+governor (A7): **no difference** with vs without (−0.13 %, CI −0.48..+0.17);
+both champions +0.7/+0.85 % over `vrp-ils` on fresh holdouts (Track E replicated
+twice more); operator shelved. Record: `public/results/loop1/`, prereg Outcome.
