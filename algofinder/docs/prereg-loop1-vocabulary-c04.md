@@ -205,3 +205,33 @@ Protocol changes, all in `library_author`, all logged per round:
    (`gap` before `recipe`; 9b and 7b both), each with a fixed number of
    attempts; every variant's pass rate is reported, and every pass is
    queued. Admission (unchanged) runs on the first queued operator.
+
+## Amendment A5 — registered 2026-09-05 during sweep 1, before sweep 2: a verified toolkit as an assistance level
+
+**Sweep 1, variant s1** (qwen3.5:9b, skeleton, no numpy, gap hint, 8 attempts,
+22 rounds): void, but the failure profile moved from the mechanical to the
+substantive — static 2, runs 4, feasible 8, claims 8; the best operator
+reduced the route count on 21 % of calls (threshold 30 %). Reading the code
+gives three causes: the model guesses the semantics of `ruin` (a global
+radial removal) and treats it as "empty this route"; it re-implements
+insertion bookkeeping and loses or duplicates a customer; and it never makes
+room — when a customer fits nowhere it opens a new route or gives up, so the
+move that the evidence names is not attempted.
+
+Change: `solvers/vrp/library/toolkit.py`, twelve non-mutating primitives
+(`live_routes`, `remove_route`, `best_insertion`, `insert_at`,
+`is_feasible_routing`, `small_ruin_recreate`, … and `eject_to_fit`). The
+toolkit is validated by `ops/ejection_chain_toolkit_ref.py`, the hand
+reference rewritten on it in 25 lines: it passes the ladder with the same
+83 % reduction rate and differential ratio 1.0 to `ejection_chain_ref`
+(never active, like the original). Assistance levels for the author
+(`--toolkit`): `none` (as before), `basic` (bookkeeping primitives; the
+prompt says no primitive makes room, write it), `full` (adds
+`eject_to_fit`). A pass is reported with its level; `full` means the model
+composed a given making-room primitive, `basic` means it wrote one.
+This is the library-learning claim applied to the authoring step itself:
+what a small model can synthesise depends on the primitives it is given.
+
+Sweep 2 (after sweep 1 ends): s5 9b toolkit-basic gap; s6 9b toolkit-full
+gap; s7 9b toolkit-full recipe; s8 7b-coder toolkit-full recipe; 8 attempts
+each, otherwise as sweep 1.

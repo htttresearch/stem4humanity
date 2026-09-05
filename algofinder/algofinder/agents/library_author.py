@@ -84,6 +84,44 @@ SKELETON_HEADER = textwrap.dedent('''\
 
     ''')
 
+TOOLKIT_BASIC = ("live_routes", "route_loads", "lightest_route_index", "remove_route", "remove_customer",
+                 "cheapest_insertion", "best_insertion", "insert_at", "is_feasible_routing", "small_ruin_recreate")
+TOOLKIT_FULL = TOOLKIT_BASIC + ("eject_to_fit",)
+
+TOOLKIT_DOC_BASIC = textwrap.dedent("""\
+    Verified toolkit (already imported; none of these mutate their arguments; USE THEM instead of
+    re-implementing list bookkeeping -- that is where previous attempts failed):
+      live_routes(routes) -> copies of the non-empty routes
+      route_loads(model, routes) -> [load per route]
+      lightest_route_index(model, routes) -> index of the lightest non-empty route (or None)
+      remove_route(routes, index) -> (remaining_routes, pool)   pool = that route's customers
+      remove_customer(routes, node) -> routes without node
+      cheapest_insertion(model, route, node) -> (delta, position) or None if node does not fit (capacity checked)
+      best_insertion(model, routes, node, exclude=None) -> (delta, route_index, position) over all routes, or None if it fits nowhere
+      insert_at(routes, route_index, position, node) -> new routes with node inserted
+      is_feasible_routing(model, routes) -> True iff every customer exactly once, capacity and fleet respected
+      small_ruin_recreate(model, routes, rng, fraction=0.15) -> routes or None  (generic fallback; NOT the missing move)
+    """)
+TOOLKIT_DOC_EJECT = textwrap.dedent("""\
+      eject_to_fit(model, route, node, max_ejections=2, penalty=None) -> (new_route_with_node, ejected_customers, delta) or None
+          makes node fit into route by ejecting 1..max_ejections consecutive customers (they must be re-placed by you);
+          penalty is an optional dict customer -> times ejected so far, used to avoid cycling
+    """)
+TOOLKIT_EXAMPLE = textwrap.dedent('''\
+    def perturb(model, routes, rng, *, params):
+        live = live_routes(routes)
+        if len(live) < 2:
+            return None
+        source = int(rng.integers(len(live)))
+        node = live[source][int(rng.integers(len(live[source])))]
+        rest = remove_customer(live, node)
+        option = best_insertion(model, rest, node)
+        if option is None:
+            return None
+        result = insert_at(rest, option[1], option[2], node)
+        return result if is_feasible_routing(model, result) else None
+    ''')
+
 NO_NUMPY_TEXT = textwrap.dedent("""\
     numpy is NOT available and must not be used: routes are plain Python lists of ints and
     model.distances / model.demands are nested lists. For randomness use only rng.random()
@@ -200,10 +238,28 @@ def _example_function() -> str:
     return text[text.index("def perturb("):]
 
 
-def build_prompt(*, deployment: str, evidence: str, feedback: str | None = None, mode: str = "module", hint: str = "gap", no_numpy: bool = False) -> str:
+def skeleton_header(toolkit: str) -> str:
+    if toolkit == "none":
+        return SKELETON_HEADER
+    names = TOOLKIT_FULL if toolkit == "full" else TOOLKIT_BASIC
+    imports = "from algofinder.solvers.vrp.library.toolkit import (\n    " + ", ".join(names) + ",\n)\n"
+    return SKELETON_HEADER.replace(
+        "from algofinder.solvers.vrp.ruin_recreate import recreate, ruin\n",
+        imports,
+    )
+
+
+def build_prompt(*, deployment: str, evidence: str, feedback: str | None = None, mode: str = "module", hint: str = "gap", no_numpy: bool = False, toolkit: str = "none") -> str:
     api_text = API_TEXT
     if no_numpy:
         api_text = api_text.replace("functools, operator, numpy,\n", "functools, operator,\n") + "\n" + NO_NUMPY_TEXT
+    if toolkit != "none":
+        start = api_text.index("Helpers:")
+        end = api_text.index("Interface:")
+        api_text = api_text[:start] + "Helpers: none besides the toolkit below (ruin/recreate are not imported).\n\n" + api_text[end:]
+        api_text += "\n" + TOOLKIT_DOC_BASIC + (TOOLKIT_DOC_EJECT if toolkit == "full" else "")
+        if toolkit == "basic":
+            api_text += "\nThere is no primitive that makes room in a full route; if your mechanism needs one, write it (eject a customer, re-place it elsewhere, keep every customer exactly once).\n"
     parts = [
         "## Deployment\n" + deployment.strip(),
         "## Current genome menu and rules\n" + vrp_rules(),
@@ -214,10 +270,10 @@ def build_prompt(*, deployment: str, evidence: str, feedback: str | None = None,
     if mode == "skeleton":
         parts += [
             "## What to return\nThe harness has already written this module header (imports and CONTRACT); "
-            "do NOT repeat imports or CONTRACT:\n```python\n" + SKELETON_HEADER.format(contract="{...filled from your operator_id, summary and claims...}") + "```\n"
+            "do NOT repeat imports or CONTRACT:\n```python\n" + skeleton_header(toolkit).format(contract="{...filled from your operator_id, summary and claims...}") + "```\n"
             "Return in `code` only Python source that defines `def perturb(model, routes, rng, *, params):` "
-            "plus any helper functions it needs, at module level, nothing else.",
-            "## Function format example (do not reproduce its mechanism)\n```python\n" + _example_function() + "```",
+            "plus any helper functions it needs, at module level, nothing else." + (" Keep it short: the toolkit does the bookkeeping." if toolkit != "none" else ""),
+            "## Function format example (do not reproduce its mechanism)\n```python\n" + (TOOLKIT_EXAMPLE if toolkit != "none" else _example_function()) + "```",
         ]
     else:
         parts.append("## Module format example (do not reproduce its mechanism)\n```python\n" + EXAMPLE_MODULE + "```")
@@ -233,7 +289,7 @@ def build_prompt(*, deployment: str, evidence: str, feedback: str | None = None,
     return "\n\n".join(parts)
 
 
-def assemble_skeleton(*, operator_id: str, summary: str, claims: list[str], code: str) -> tuple[str, list[str]]:
+def assemble_skeleton(*, operator_id: str, summary: str, claims: list[str], code: str, toolkit: str = "none") -> tuple[str, list[str]]:
     """Fix the header, keep the model's functions; strip any import lines it wrote anyway."""
     contract = {"id": operator_id, "summary": summary, "claims": list(claims), "reference": None}
     stripped: list[str] = []
@@ -247,7 +303,7 @@ def assemble_skeleton(*, operator_id: str, summary: str, claims: list[str], code
             stripped.append(bare[:60])
             continue
         kept.append(line)
-    header = SKELETON_HEADER.format(contract=repr(contract))
+    header = skeleton_header(toolkit).format(contract=repr(contract))
     return header + "\n".join(kept).strip() + "\n", stripped
 
 
@@ -344,13 +400,13 @@ def _feedback_from_report(report: dict[str, Any]) -> str:
     return f"Failed stage `{failed}`: {meaning}\n" + json.dumps(stage["detail"], indent=1)[:2500]
 
 
-def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int, temperature: float, deployment: str, evidence: str, log_dir: Path, num_ctx: int, num_predict: int, timeout: float, mode: str = "module", hint: str = "gap", no_numpy: bool = False, fresh_fixture: bool = True, tag: str = "", stop_at_first_pass: bool = False) -> dict[str, Any]:
+def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int, temperature: float, deployment: str, evidence: str, log_dir: Path, num_ctx: int, num_predict: int, timeout: float, mode: str = "module", hint: str = "gap", no_numpy: bool = False, fresh_fixture: bool = True, tag: str = "", stop_at_first_pass: bool = False, toolkit: str = "none") -> dict[str, Any]:
     log_dir.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ") + (f"-{tag}" if tag else "")
     fixture = library_qc.build_fixture()
     registry = vrp_library.load_registry()
     allowed = library_qc.ALLOWED_MODULES - ({"numpy", "numpy.random"} if no_numpy else set())
-    config = {"mode": mode, "hint": hint, "no_numpy": no_numpy, "fresh_fixture": fresh_fixture, "attempts": attempts, "repairs": repairs, "seed": seed, "temperature": temperature, "num_ctx": num_ctx, "num_predict": num_predict}
+    config = {"mode": mode, "hint": hint, "no_numpy": no_numpy, "toolkit": toolkit, "fresh_fixture": fresh_fixture, "attempts": attempts, "repairs": repairs, "seed": seed, "temperature": temperature, "num_ctx": num_ctx, "num_predict": num_predict}
     session: dict[str, Any] = {"schema_id": "algofinder.vrp-library-author", "schema_version": "2", "started": stamp, "model": model, "endpoint": endpoint, "config": config, "system_prompt": SYSTEM_PROMPT, "attempts": [], "outcome": None, "passes": []}
     system = SYSTEM_PROMPT
     schema = SKELETON_SCHEMA if mode == "skeleton" else PROPOSAL_SCHEMA
@@ -362,7 +418,7 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
         record: dict[str, Any] = {"attempt": attempt, "fixture_seed": fixture.seed, "rounds": []}
         session["attempts"].append(record)
         for round_index in range(repairs + 1):
-            user = build_prompt(deployment=deployment, evidence=evidence, feedback=feedback, mode=mode, hint=hint, no_numpy=no_numpy)
+            user = build_prompt(deployment=deployment, evidence=evidence, feedback=feedback, mode=mode, hint=hint, no_numpy=no_numpy, toolkit=toolkit)
             try:
                 proposal, usage = ollama_propose(endpoint=endpoint, model=model, system=system, user=user, seed=seed + 100 * attempt + round_index, temperature=temperature, num_ctx=num_ctx, num_predict=num_predict, timeout=timeout, schema=schema)
             except AuthorError as exc:
@@ -372,10 +428,12 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
             rounds_total += 1
             op_id = _sanitize_id(proposal.get("operator_id", ""))
             if op_id in registry["items"] or op_id == "ejection_chain_ref":
-                op_id = f"{op_id}_{stamp[-6:].lower()}_{attempt}"
+                op_id = _sanitize_id(f"{op_id}_{tag or stamp[9:15]}_{attempt}")
+                if op_id in registry["items"]:
+                    op_id = _sanitize_id(f"{op_id}_r{round_index}")
             stripped: list[str] = []
             if mode == "skeleton":
-                source_aligned, stripped = assemble_skeleton(operator_id=op_id, summary=str(proposal.get("summary", "")), claims=list(proposal.get("claims", [])), code=str(proposal.get("code", "")))
+                source_aligned, stripped = assemble_skeleton(operator_id=op_id, summary=str(proposal.get("summary", "")), claims=list(proposal.get("claims", [])), code=str(proposal.get("code", "")), toolkit=toolkit)
                 source = source_aligned
             else:
                 source = _strip_fences(proposal.get("source", ""))
@@ -397,7 +455,7 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
                 "source": str(path if report["ok"] else archived),
                 "state": "queued" if report["ok"] else "rejected",
                 "doc": str(proposal.get("summary", "")).strip(),
-                "provenance": {"kind": "model", "model": model, "declared": proposal.get("provenance"), "hint": hint, "mode": mode, "date": stamp, "author_session": f"author-{stamp}", "attempt": attempt, "round": round_index,
+                "provenance": {"kind": "model", "model": model, "declared": proposal.get("provenance"), "hint": hint, "mode": mode, "toolkit": toolkit, "date": stamp, "author_session": f"author-{stamp}", "attempt": attempt, "round": round_index,
                                "note": "mechanism described to the model (recipe hint); not invention or recall" if hint == "recipe" else None},
                 "claims": proposal.get("claims"),
                 "qc": report,
@@ -452,12 +510,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--fixed-fixture", action="store_true", help="reuse one fixture for every attempt (pre-A4 behaviour)")
     parser.add_argument("--tag", default="")
     parser.add_argument("--stop-at-first-pass", action="store_true")
+    parser.add_argument("--toolkit", choices=("none", "basic", "full"), default="none", help="A5: verified primitives in the skeleton header; full adds eject_to_fit")
     args = parser.parse_args(argv)
     deployment = args.deployment_file.read_text() if args.deployment_file else DEFAULT_DEPLOYMENT
     evidence = args.evidence_file.read_text() if args.evidence_file else DEFAULT_EVIDENCE
     if args.print_prompt:
-        print(SYSTEM_PROMPT); print(build_prompt(deployment=deployment, evidence=evidence, mode=args.mode, hint=args.hint, no_numpy=args.no_numpy)); return
-    session = author(endpoint=args.endpoint, model=args.model, attempts=args.attempts, repairs=args.repairs, seed=args.seed, temperature=args.temperature, deployment=deployment, evidence=evidence, log_dir=args.log_dir, num_ctx=args.num_ctx, num_predict=args.num_predict, timeout=args.timeout, mode=args.mode, hint=args.hint, no_numpy=args.no_numpy, fresh_fixture=not args.fixed_fixture, tag=args.tag, stop_at_first_pass=args.stop_at_first_pass)
+        print(SYSTEM_PROMPT); print(build_prompt(deployment=deployment, evidence=evidence, mode=args.mode, hint=args.hint, no_numpy=args.no_numpy, toolkit=args.toolkit)); return
+    session = author(endpoint=args.endpoint, model=args.model, attempts=args.attempts, repairs=args.repairs, seed=args.seed, temperature=args.temperature, deployment=deployment, evidence=evidence, log_dir=args.log_dir, num_ctx=args.num_ctx, num_predict=args.num_predict, timeout=args.timeout, mode=args.mode, hint=args.hint, no_numpy=args.no_numpy, fresh_fixture=not args.fixed_fixture, tag=args.tag, stop_at_first_pass=args.stop_at_first_pass, toolkit=args.toolkit)
     print(json.dumps(session["outcome"], indent=1))
     for attempt in session["attempts"]:
         for r in attempt["rounds"]:

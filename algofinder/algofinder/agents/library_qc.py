@@ -58,6 +58,7 @@ ALLOWED_MODULES = frozenset({
     "functools", "operator", "numpy", "numpy.random", "__future__",
     "algofinder.problems.vrp", "algofinder.solvers.vrp.model",
     "algofinder.solvers.vrp.ruin_recreate", "algofinder.solvers.vrp.local_search",
+    "algofinder.solvers.vrp.library.toolkit",
 })
 FORBIDDEN_NAMES = frozenset({
     "open", "exec", "eval", "compile", "__import__", "globals", "locals", "input",
