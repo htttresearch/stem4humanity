@@ -1,0 +1,806 @@
+{
+ "schema_id": "algofinder.vrp-library-author",
+ "started": "20260905T154512Z",
+ "model": "qwen2.5-coder:7b",
+ "endpoint": "http://127.0.0.1:11434",
+ "attempts": [
+  {
+   "attempt": 1,
+   "rounds": [
+    {
+     "round": 0,
+     "operator_id": "route_balance",
+     "proposal": {
+      "reasoning": "The current menu lacks an operator that can make room in full routes while emptying one. The champions found a way to use regret-2 recreate to close routes, but this often required customers to go back into new routes because every other route was nearly full. The proposed operator, 'route_balance', aims to balance the load between routes by moving customers from over-loaded routes to under-loaded ones. This operator is inspired by the literature on balancing vehicle loads in VRP.",
+      "operator_id": "route_balance",
+      "summary": "Balance the load between routes by moving customers from over-loaded routes to under-loaded ones.",
+      "provenance": {
+       "kind": "literature",
+       "source": "Balancing Vehicle Loads in Vehicle Routing Problems"
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2177,
+      "completion_tokens": 819,
+      "wall_seconds": 23.3,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_balance",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_balance.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "import of 'algofinder.solvers.vrp.route_score' is not allowed",
+          "import of 'algofinder.solvers.vrp.route_utils' is not allowed"
+         ],
+         "contract": {
+          "id": "route_balance",
+          "summary": "Balance the load between routes by moving customers from over-loaded routes to under-loaded ones.",
+          "provenance": {
+           "kind": "literature",
+           "source": "Balancing Vehicle Loads in Vehicle Routing Problems"
+          },
+          "claims": [
+           "changes_solution",
+           "can_reduce_route_count",
+           "improves_cost_sometimes"
+          ]
+         }
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.001
+     },
+     "id_aligned": false
+    },
+    {
+     "round": 1,
+     "operator_id": "route_balance_1",
+     "proposal": {
+      "reasoning": "The previous attempt failed because it tried to import modules that are not allowed. I will simplify the operator to avoid these issues and focus on a basic mechanism that can be easily implemented and tested. The new operator will attempt to balance the load between routes by moving customers from over-loaded routes to under-loaded ones. This operator is based on a simple heuristic and is expected to improve the solution quality by reducing the number of routes and improving the cost.",
+      "operator_id": "route_balance",
+      "summary": "Balance the load between routes by moving customers from over-loaded routes to under-loaded ones.",
+      "provenance": {
+       "kind": "literature",
+       "source": "Balancing Vehicle Loads in Vehicle Routing Problems"
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2339,
+      "completion_tokens": 509,
+      "wall_seconds": 9.1,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_balance_1",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_balance_1.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "syntax: invalid syntax (line 1)"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.0
+     },
+     "id_aligned": true
+    },
+    {
+     "round": 2,
+     "operator_id": "route_repair",
+     "proposal": {
+      "reasoning": "The previous attempt had a syntax error. I will correct the syntax and ensure the module is properly formatted.",
+      "operator_id": "route_repair",
+      "summary": "Repair routes by redistributing customers to reduce route loads and potentially reduce the number of routes.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Based on the need to improve route utilization and reduce the number of routes."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2218,
+      "completion_tokens": 568,
+      "wall_seconds": 10.2,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_repair",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_repair.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "syntax: invalid syntax (line 1)"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.0
+     },
+     "id_aligned": false
+    }
+   ]
+  },
+  {
+   "attempt": 2,
+   "rounds": [
+    {
+     "round": 0,
+     "operator_id": "route_repack",
+     "proposal": {
+      "reasoning": "The current menu lacks an operator that can make room in full routes while emptying one, which is crucial for reducing the vehicle count in this deployment. The proposed operator, 'route_repack', addresses this gap by repacking customers from over-capacity routes into under-capacity ones, thereby potentially reducing the total number of vehicles used.",
+      "operator_id": "route_repack",
+      "summary": "Repack customers from over-capacity routes into under-capacity ones to potentially reduce the total number of vehicles used.",
+      "provenance": {
+       "kind": "invented",
+       "source": "The operator is a novel approach designed specifically for this deployment."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2177,
+      "completion_tokens": 485,
+      "wall_seconds": 8.7,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_repack",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_repack.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "syntax: invalid syntax (line 1)"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.0
+     },
+     "id_aligned": false
+    },
+    {
+     "round": 1,
+     "operator_id": "ejection_chain",
+     "proposal": {
+      "reasoning": "The previous attempt had a syntax error due to an invalid module header. The module header should be a valid Python module, and the module name should match the `operator_id` in the `CONTRACT` dictionary. I will correct the syntax and ensure that the module is a valid Python module.",
+      "operator_id": "ejection_chain",
+      "summary": "Eject customers from full routes and reinsert them into the nearest feasible route.",
+      "provenance": {
+       "kind": "invented",
+       "source": "This operator is an original invention to address the specific challenge of filling up routes while emptying others."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2218,
+      "completion_tokens": 687,
+      "wall_seconds": 12.4,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "ejection_chain",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain.py",
+      "ok": false,
+      "failed_stage": "feasible",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": true,
+        "detail": {
+         "errors": [],
+         "contract": {
+          "id": "ejection_chain",
+          "summary": "Eject customers from full routes and reinsert them into the nearest feasible route.",
+          "provenance": {
+           "kind": "invented",
+           "source": "This operator is an original invention to address the specific challenge of filling up routes while emptying others."
+          },
+          "claims": [
+           "changes_solution",
+           "can_reduce_route_count",
+           "improves_cost_sometimes"
+          ]
+         }
+        }
+       },
+       {
+        "stage": "runs",
+        "ok": true,
+        "detail": {
+         "calls": 96,
+         "errors": [],
+         "nondeterministic_calls": 0,
+         "input_mutations": 0,
+         "wall_max": 0.0,
+         "wall_median": 0.0,
+         "wall_cap": 0.2
+        }
+       },
+       {
+        "stage": "feasible",
+        "ok": false,
+        "detail": {
+         "calls": 58,
+         "none": 48,
+         "violations": [
+          "instance 2 seed 0: customers never served: [7, 57]",
+          "instance 2 seed 1: customers never served: [7, 57]",
+          "instance 2 seed 2: customers never served: [7, 57]",
+          "instance 2 seed 3: customers never served: [7, 57]",
+          "instance 2 seed 4: customers never served: [7, 57]",
+          "instance 3 seed 0: customers never served: [4, 30, 46]",
+          "instance 5 seed 0: customers never served: [14, 21, 40, 66, 72, 73]",
+          "instance 2 seed 0: customers never served: [7, 57]",
+          "instance 3 seed 0: customers never served: [4, 30, 46]",
+          "instance 5 seed 0: customers never served: [14, 21, 40, 66, 72, 73]"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.021
+     },
+     "id_aligned": false
+    }
+   ]
+  },
+  {
+   "attempt": 3,
+   "rounds": [
+    {
+     "round": 0,
+     "operator_id": "route_repack_3",
+     "proposal": {
+      "reasoning": "The current menu lacks an operator that can make room in full routes while emptying one, which is crucial for the deployment with tightly packed routes and high fixed costs. The proposed operator, 'route_repack', addresses this gap by repacking customers from over-capacity routes into under-capacity routes, thereby reducing the number of vehicles needed and potentially improving the overall solution cost.",
+      "operator_id": "route_repack",
+      "summary": "Repack customers from over-capacity routes into under-capacity routes to reduce the number of vehicles.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Based on the need to optimize vehicle usage in tightly packed routes."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2177,
+      "completion_tokens": 686,
+      "wall_seconds": 12.3,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_repack_3",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_repack_3.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "syntax: invalid syntax (line 1)"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.0
+     },
+     "id_aligned": true
+    },
+    {
+     "round": 1,
+     "operator_id": "ejection_chain_3",
+     "proposal": {
+      "reasoning": "The previous attempt had a syntax error due to an invalid syntax on line 1. I will correct the syntax and provide a complete module that follows the required format and interface.",
+      "operator_id": "ejection_chain",
+      "summary": "Eject a customer from a route and chain it to the nearest feasible route, reducing the number of routes when possible.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Original operator for this deployment"
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2218,
+      "completion_tokens": 660,
+      "wall_seconds": 12.0,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "ejection_chain_3",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_3.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "syntax: invalid syntax (line 1)"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.0
+     },
+     "id_aligned": true
+    },
+    {
+     "round": 2,
+     "operator_id": "ejection_chain_3",
+     "proposal": {
+      "reasoning": "The previous attempt had a syntax error due to an invalid syntax in the module. I have corrected the syntax and provided a complete module that adheres to the specified interface and requirements.",
+      "operator_id": "ejection_chain",
+      "summary": "Eject customers from a route and reinsert them into the cheapest feasible position in another route, targeting routes that are close to capacity.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Based on the observed behavior of the champions in the campaign and the need for a move that can make room in full routes while emptying one."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2218,
+      "completion_tokens": 729,
+      "wall_seconds": 13.2,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "ejection_chain_3",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_3.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "syntax: invalid syntax (line 1)"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.0
+     },
+     "id_aligned": true
+    }
+   ]
+  },
+  {
+   "attempt": 4,
+   "rounds": [
+    {
+     "round": 0,
+     "operator_id": "route_repack_4",
+     "proposal": {
+      "reasoning": "The current menu lacks an operator that can make room in full routes while emptying one, which is crucial for the deployment with tightly packed routes and high fixed costs. The proposed operator, 'route_repack', aims to address this gap by repacking customers from over-loaded routes into under-loaded ones, thereby potentially reducing the number of vehicles needed.",
+      "operator_id": "route_repack",
+      "summary": "Repack customers from over-loaded routes into under-loaded ones to potentially reduce the number of vehicles needed.",
+      "provenance": {
+       "kind": "invented",
+       "source": "The operator is designed based on the observed need in the deployment and does not directly reference any existing literature or campaign archive."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2177,
+      "completion_tokens": 689,
+      "wall_seconds": 12.4,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_repack_4",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_repack_4.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "syntax: invalid syntax (line 1)"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.0
+     },
+     "id_aligned": true
+    },
+    {
+     "round": 1,
+     "operator_id": "ejection_chain_4",
+     "proposal": {
+      "reasoning": "The previous attempt had a syntax error due to an invalid syntax in the module definition. I have corrected the syntax and ensured that the module follows the required format and interface.",
+      "operator_id": "ejection_chain",
+      "summary": "This operator uses an ejection chain approach to reduce the number of routes by removing customers from one route and inserting them into another, thereby potentially reducing the total number of routes.",
+      "provenance": {
+       "kind": "invented",
+       "source": "This operator is an original invention designed to address the specific challenges of the deployment."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2218,
+      "completion_tokens": 582,
+      "wall_seconds": 10.6,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "ejection_chain_4",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_4.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "syntax: invalid syntax (line 1)"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.0
+     },
+     "id_aligned": true
+    },
+    {
+     "round": 2,
+     "operator_id": "route_rebalance",
+     "proposal": {
+      "reasoning": "The previous attempt had a syntax error due to an invalid syntax in the module definition. I have fixed the syntax and provided a complete module that follows the required format and interface.",
+      "operator_id": "route_rebalance",
+      "summary": "Rebalance routes by moving customers between routes to reduce the number of routes while maintaining feasibility.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Based on the need to reduce the number of routes while maintaining feasibility, I have designed this operator."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2218,
+      "completion_tokens": 712,
+      "wall_seconds": 12.7,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_rebalance",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_rebalance.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "syntax: invalid syntax (line 1)"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.0
+     },
+     "id_aligned": false
+    }
+   ]
+  }
+ ],
+ "outcome": {
+  "operator_id": null,
+  "state": "void",
+  "reason": "no attempt passed the ladder"
+ }
+}

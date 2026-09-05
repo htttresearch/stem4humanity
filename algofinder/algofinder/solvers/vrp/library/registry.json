@@ -1,5 +1,259 @@
 {
  "items": {
+  "ejection_chain": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Eject customers from full routes and reinsert them into the nearest feasible route.",
+   "history": [
+    {
+     "date": "20260905T154512Z",
+     "event": "authored",
+     "failed_stage": "feasible",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 2,
+    "author_session": "author-20260905T154512Z",
+    "date": "20260905T154512Z",
+    "declared": {
+     "kind": "invented",
+     "source": "This operator is an original invention to address the specific challenge of filling up routes while emptying others."
+    },
+    "kind": "model",
+    "model": "qwen2.5-coder:7b",
+    "round": 1
+   },
+   "qc": {
+    "failed_stage": "feasible",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "ejection_chain",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count",
+         "improves_cost_sometimes"
+        ],
+        "id": "ejection_chain",
+        "provenance": {
+         "kind": "invented",
+         "source": "This operator is an original invention to address the specific challenge of filling up routes while emptying others."
+        },
+        "summary": "Eject customers from full routes and reinsert them into the nearest feasible route."
+       },
+       "errors": []
+      },
+      "ok": true,
+      "stage": "static"
+     },
+     {
+      "detail": {
+       "calls": 96,
+       "errors": [],
+       "input_mutations": 0,
+       "nondeterministic_calls": 0,
+       "wall_cap": 0.2,
+       "wall_max": 0.0,
+       "wall_median": 0.0
+      },
+      "ok": true,
+      "stage": "runs"
+     },
+     {
+      "detail": {
+       "calls": 58,
+       "none": 48,
+       "violations": [
+        "instance 2 seed 0: customers never served: [7, 57]",
+        "instance 2 seed 1: customers never served: [7, 57]",
+        "instance 2 seed 2: customers never served: [7, 57]",
+        "instance 2 seed 3: customers never served: [7, 57]",
+        "instance 2 seed 4: customers never served: [7, 57]",
+        "instance 3 seed 0: customers never served: [4, 30, 46]",
+        "instance 5 seed 0: customers never served: [14, 21, 40, 66, 72, 73]",
+        "instance 2 seed 0: customers never served: [7, 57]",
+        "instance 3 seed 0: customers never served: [4, 30, 46]",
+        "instance 5 seed 0: customers never served: [14, 21, 40, 66, 72, 73]"
+       ]
+      },
+      "ok": false,
+      "stage": "feasible"
+     }
+    ],
+    "wall_seconds": 0.021
+   },
+   "source": "public/results/loop1/author-20260905T154512Z-a2-r1-ejection_chain.py",
+   "state": "rejected"
+  },
+  "ejection_chain_3": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Eject customers from a route and reinsert them into the cheapest feasible position in another route, targeting routes that are close to capacity.",
+   "history": [
+    {
+     "date": "20260905T154512Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 3,
+    "author_session": "author-20260905T154512Z",
+    "date": "20260905T154512Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Based on the observed behavior of the champions in the campaign and the need for a move that can make room in full routes while emptying one."
+    },
+    "kind": "model",
+    "model": "qwen2.5-coder:7b",
+    "round": 2
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "ejection_chain_3",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_3.py",
+    "stages": [
+     {
+      "detail": {
+       "errors": [
+        "syntax: invalid syntax (line 1)"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.0
+   },
+   "source": "public/results/loop1/author-20260905T154512Z-a3-r2-ejection_chain_3.py",
+   "state": "rejected"
+  },
+  "ejection_chain_4": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "This operator uses an ejection chain approach to reduce the number of routes by removing customers from one route and inserting them into another, thereby potentially reducing the total number of routes.",
+   "history": [
+    {
+     "date": "20260905T154512Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 4,
+    "author_session": "author-20260905T154512Z",
+    "date": "20260905T154512Z",
+    "declared": {
+     "kind": "invented",
+     "source": "This operator is an original invention designed to address the specific challenges of the deployment."
+    },
+    "kind": "model",
+    "model": "qwen2.5-coder:7b",
+    "round": 1
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "ejection_chain_4",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/ejection_chain_4.py",
+    "stages": [
+     {
+      "detail": {
+       "errors": [
+        "syntax: invalid syntax (line 1)"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.0
+   },
+   "source": "public/results/loop1/author-20260905T154512Z-a4-r1-ejection_chain_4.py",
+   "state": "rejected"
+  },
   "ejection_chain_ref": {
    "doc": "Empty one route (the lightest with probability radial_probability, else random) by an ejection chain: insert each of its customers into another route, ejecting one or two customers back into the pool until the pool empties; if the chain does not close, fall back to a small ruin-recreate.",
    "history": [
@@ -18,6 +272,510 @@
    "qc": null,
    "role": "differential reference and mutation-audit subject for library_qc; never active in a campaign by default",
    "state": "shelved"
+  },
+  "route_balance": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Balance the load between routes by moving customers from over-loaded routes to under-loaded ones.",
+   "history": [
+    {
+     "date": "20260905T154512Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 1,
+    "author_session": "author-20260905T154512Z",
+    "date": "20260905T154512Z",
+    "declared": {
+     "kind": "literature",
+     "source": "Balancing Vehicle Loads in Vehicle Routing Problems"
+    },
+    "kind": "model",
+    "model": "qwen2.5-coder:7b",
+    "round": 0
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "route_balance",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_balance.py",
+    "stages": [
+     {
+      "detail": {
+       "contract": {
+        "claims": [
+         "changes_solution",
+         "can_reduce_route_count",
+         "improves_cost_sometimes"
+        ],
+        "id": "route_balance",
+        "provenance": {
+         "kind": "literature",
+         "source": "Balancing Vehicle Loads in Vehicle Routing Problems"
+        },
+        "summary": "Balance the load between routes by moving customers from over-loaded routes to under-loaded ones."
+       },
+       "errors": [
+        "import of 'algofinder.solvers.vrp.route_score' is not allowed",
+        "import of 'algofinder.solvers.vrp.route_utils' is not allowed"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.001
+   },
+   "source": "public/results/loop1/author-20260905T154512Z-a1-r0-route_balance.py",
+   "state": "rejected"
+  },
+  "route_balance_1": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Balance the load between routes by moving customers from over-loaded routes to under-loaded ones.",
+   "history": [
+    {
+     "date": "20260905T154512Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 1,
+    "author_session": "author-20260905T154512Z",
+    "date": "20260905T154512Z",
+    "declared": {
+     "kind": "literature",
+     "source": "Balancing Vehicle Loads in Vehicle Routing Problems"
+    },
+    "kind": "model",
+    "model": "qwen2.5-coder:7b",
+    "round": 1
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "route_balance_1",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_balance_1.py",
+    "stages": [
+     {
+      "detail": {
+       "errors": [
+        "syntax: invalid syntax (line 1)"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.0
+   },
+   "source": "public/results/loop1/author-20260905T154512Z-a1-r1-route_balance_1.py",
+   "state": "rejected"
+  },
+  "route_rebalance": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Rebalance routes by moving customers between routes to reduce the number of routes while maintaining feasibility.",
+   "history": [
+    {
+     "date": "20260905T154512Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 4,
+    "author_session": "author-20260905T154512Z",
+    "date": "20260905T154512Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Based on the need to reduce the number of routes while maintaining feasibility, I have designed this operator."
+    },
+    "kind": "model",
+    "model": "qwen2.5-coder:7b",
+    "round": 2
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "route_rebalance",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_rebalance.py",
+    "stages": [
+     {
+      "detail": {
+       "errors": [
+        "syntax: invalid syntax (line 1)"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.0
+   },
+   "source": "public/results/loop1/author-20260905T154512Z-a4-r2-route_rebalance.py",
+   "state": "rejected"
+  },
+  "route_repack": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Repack customers from over-capacity routes into under-capacity ones to potentially reduce the total number of vehicles used.",
+   "history": [
+    {
+     "date": "20260905T154512Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 2,
+    "author_session": "author-20260905T154512Z",
+    "date": "20260905T154512Z",
+    "declared": {
+     "kind": "invented",
+     "source": "The operator is a novel approach designed specifically for this deployment."
+    },
+    "kind": "model",
+    "model": "qwen2.5-coder:7b",
+    "round": 0
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "route_repack",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_repack.py",
+    "stages": [
+     {
+      "detail": {
+       "errors": [
+        "syntax: invalid syntax (line 1)"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.0
+   },
+   "source": "public/results/loop1/author-20260905T154512Z-a2-r0-route_repack.py",
+   "state": "rejected"
+  },
+  "route_repack_3": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Repack customers from over-capacity routes into under-capacity routes to reduce the number of vehicles.",
+   "history": [
+    {
+     "date": "20260905T154512Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 3,
+    "author_session": "author-20260905T154512Z",
+    "date": "20260905T154512Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Based on the need to optimize vehicle usage in tightly packed routes."
+    },
+    "kind": "model",
+    "model": "qwen2.5-coder:7b",
+    "round": 0
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "route_repack_3",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_repack_3.py",
+    "stages": [
+     {
+      "detail": {
+       "errors": [
+        "syntax: invalid syntax (line 1)"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.0
+   },
+   "source": "public/results/loop1/author-20260905T154512Z-a3-r0-route_repack_3.py",
+   "state": "rejected"
+  },
+  "route_repack_4": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Repack customers from over-loaded routes into under-loaded ones to potentially reduce the number of vehicles needed.",
+   "history": [
+    {
+     "date": "20260905T154512Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 4,
+    "author_session": "author-20260905T154512Z",
+    "date": "20260905T154512Z",
+    "declared": {
+     "kind": "invented",
+     "source": "The operator is designed based on the observed need in the deployment and does not directly reference any existing literature or campaign archive."
+    },
+    "kind": "model",
+    "model": "qwen2.5-coder:7b",
+    "round": 0
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "route_repack_4",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_repack_4.py",
+    "stages": [
+     {
+      "detail": {
+       "errors": [
+        "syntax: invalid syntax (line 1)"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.0
+   },
+   "source": "public/results/loop1/author-20260905T154512Z-a4-r0-route_repack_4.py",
+   "state": "rejected"
+  },
+  "route_repair": {
+   "claims": [
+    "changes_solution",
+    "can_reduce_route_count",
+    "improves_cost_sometimes"
+   ],
+   "doc": "Repair routes by redistributing customers to reduce route loads and potentially reduce the number of routes.",
+   "history": [
+    {
+     "date": "20260905T154512Z",
+     "event": "authored",
+     "failed_stage": "static",
+     "state": "rejected"
+    }
+   ],
+   "provenance": {
+    "attempt": 1,
+    "author_session": "author-20260905T154512Z",
+    "date": "20260905T154512Z",
+    "declared": {
+     "kind": "invented",
+     "source": "Based on the need to improve route utilization and reduce the number of routes."
+    },
+    "kind": "model",
+    "model": "qwen2.5-coder:7b",
+    "round": 2
+   },
+   "qc": {
+    "failed_stage": "static",
+    "fixture": {
+     "budget_seconds_for_incumbent": 0.15,
+     "incumbent_routes": [
+      19,
+      19,
+      17,
+      17,
+      19,
+      20
+     ],
+     "instances": 6,
+     "removable_routes": [
+      19,
+      20,
+      18,
+      18,
+      20,
+      21
+     ],
+     "row_id": "c04-fleet-cost-high",
+     "seed": 88000000
+    },
+    "ok": false,
+    "operator_id": "route_repair",
+    "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_repair.py",
+    "stages": [
+     {
+      "detail": {
+       "errors": [
+        "syntax: invalid syntax (line 1)"
+       ]
+      },
+      "ok": false,
+      "stage": "static"
+     }
+    ],
+    "wall_seconds": 0.0
+   },
+   "source": "public/results/loop1/author-20260905T154512Z-a1-r2-route_repair.py",
+   "state": "rejected"
   }
  },
  "schema_id": "algofinder.vrp-library",

@@ -222,6 +222,20 @@ def ollama_propose(*, endpoint: str, model: str, system: str, user: str, seed: i
     return proposal, usage
 
 
+def _strip_fences(source: str) -> str:
+    """Run 1 (2026-09-05) found the model wraps the module in ```python fences
+    inside the JSON string; 9 of 11 rounds then failed the static gate at
+    line 1.  That is a transport defect, not an authoring failure, so the
+    fences are removed before the ladder sees the source."""
+    text = source.strip()
+    if text.startswith("```"):
+        first_newline = text.find("\n")
+        text = text[first_newline + 1:] if first_newline >= 0 else ""
+    if text.rstrip().endswith("```"):
+        text = text.rstrip()[:-3]
+    return text.strip() + "\n"
+
+
 def _sanitize_id(raw: str) -> str:
     candidate = re.sub(r"[^a-z0-9_]", "_", raw.strip().lower())
     candidate = re.sub(r"_+", "_", candidate).strip("_")
@@ -235,7 +249,15 @@ def _feedback_from_report(report: dict[str, Any]) -> str:
     stage = next((s for s in report["stages"] if s["stage"] == failed), None)
     if stage is None:
         return "unknown failure"
-    return f"Failed stage `{failed}`:\n" + json.dumps(stage["detail"], indent=1)[:2500]
+    meaning = {
+        "static": "the module did not pass the static rules (imports, forbidden names, CONTRACT shape)",
+        "runs": "perturb crashed, was too slow (> 0.2 s per call), was not deterministic given rng, or mutated its input",
+        "feasible": "a returned routing violated the problem: every customer must appear exactly once, every route within capacity",
+        "metamorphic": "the returned routing changed when all distances and the vehicle cost were scaled by a constant; decisions must not depend on absolute distance values",
+        "claims": "a declared claim did not hold at the required rate; drop the claim or change the mechanism",
+        "differential": "the operator did not reach the required fraction of the reference's route-reduction rate",
+    }.get(failed, "")
+    return f"Failed stage `{failed}`: {meaning}\n" + json.dumps(stage["detail"], indent=1)[:2500]
 
 
 def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int, temperature: float, deployment: str, evidence: str, log_dir: Path, num_ctx: int, num_predict: int, timeout: float) -> dict[str, Any]:
@@ -259,7 +281,7 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
             op_id = _sanitize_id(proposal.get("operator_id", ""))
             if op_id in registry["items"] or op_id == "ejection_chain_ref":
                 op_id = f"{op_id}_{attempt}"
-            source = proposal.get("source", "")
+            source = _strip_fences(proposal.get("source", ""))
             # The model's CONTRACT id must equal the file name; align it rather than
             # rejecting for a naming slip, and record that we did.
             source_aligned = re.sub(r'"id":\s*"[^"]*"', f'"id": "{op_id}"', source, count=1)
@@ -268,8 +290,14 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
             report = library_qc.run_ladder(op_id, fixture=fixture).to_mapping()
             round_record = {"round": round_index, "operator_id": op_id, "proposal": {k: v for k, v in proposal.items() if k != "source"}, "usage": usage, "qc": report, "id_aligned": source_aligned != source}
             record["rounds"].append(round_record)
-            (log_dir / f"author-{stamp}-a{attempt}-r{round_index}-{op_id}.py").write_text(source_aligned, encoding="utf-8")
+            archived = log_dir / f"author-{stamp}-a{attempt}-r{round_index}-{op_id}.py"
+            archived.write_text(source_aligned, encoding="utf-8")
+            if not report["ok"]:
+                # Keep everything, but in the archive: a rejected module must not
+                # dirty the package the campaigns pin by commit.
+                path.unlink(missing_ok=True)
             item = {
+                "source": str(path if report["ok"] else archived),
                 "state": "queued" if report["ok"] else "rejected",
                 "doc": str(proposal.get("summary", "")).strip(),
                 "provenance": {"kind": "model", "model": model, "declared": proposal.get("provenance"), "date": stamp, "author_session": f"author-{stamp}", "attempt": attempt, "round": round_index},
@@ -283,8 +311,11 @@ def author(*, endpoint: str, model: str, attempts: int, repairs: int, seed: int,
                 session["outcome"] = {"operator_id": op_id, "attempt": attempt, "round": round_index, "state": "queued"}
                 (log_dir / f"author-{stamp}.json").write_text(json.dumps(session, indent=1) + "\n", encoding="utf-8")
                 return session
-            if report.get("failed_stage") != "static" or round_index == repairs:
-                break  # only static failures earn a repair round; deeper failures restart
+            if round_index == repairs:
+                break
+            # Amendment A1 (2026-09-05): every ladder failure earns a repair
+            # round, with the failing stage's detail fed back verbatim; the
+            # ladder, not the model, still decides.
             feedback = _feedback_from_report(report)
     session["outcome"] = {"operator_id": None, "state": "void", "reason": "no attempt passed the ladder"}
     (log_dir / f"author-{stamp}.json").write_text(json.dumps(session, indent=1) + "\n", encoding="utf-8")

@@ -91,3 +91,32 @@ extension raise what the search recovers of the known headroom on c04?
 - GPU: only the authoring step; `pool/leases/gpu.lease` is held by this session.
 - No unit tests are added; verification is the ladder, the audit, and the
   campaigns themselves.
+
+---
+
+## Amendment A1 — registered 2026-09-05 after authoring run 1, before run 2
+
+**Run 1** (`public/results/loop1/author-20260905T154512Z.json`, qwen2.5-coder:7b,
+4 attempts, 11 rounds, ~3 min GPU) is **void by harness defect**: the model
+returned the module wrapped in ```` ```python ```` fences inside the JSON
+string, so 9 of 11 rounds failed the static gate at line 1 before any
+mechanism was examined. Of the two rounds that reached the ladder proper, one
+had hallucinated imports (`route_score`, `route_utils`) and one — named
+`ejection_chain` by the model, provenance "invented" — passed static and
+runs and failed **feasible** (it dropped a whole route while ejecting one
+customer). Run 1 is kept in the log and is not counted as the void outcome.
+
+Changes before run 2:
+1. Code fences are stripped from the returned source before the ladder
+   (`library_author._strip_fences`).
+2. **Repair rounds apply to any ladder failure**, not only static ones, with
+   the failing stage's detail and a one-line meaning fed back verbatim; still
+   at most 2 repairs per attempt, 4 attempts. Reason: the ladder's
+   diagnostics ("customers never served: [7, 57]") are exactly the compiler
+   errors a programmer would fix, and the ladder — never the model — remains
+   the judge. This is the lenient direction H. asked for on 2026-09-05.
+3. Nothing else changes: same model, seed, temperature, prompt, fixture, and
+   the same admission protocol.
+
+If run 2 is void, the next registered step is the same protocol with
+`qwen3.5:9b`, then the API fallback if configured.
