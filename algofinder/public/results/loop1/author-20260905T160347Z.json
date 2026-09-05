@@ -1,0 +1,1081 @@
+{
+ "schema_id": "algofinder.vrp-library-author",
+ "started": "20260905T160347Z",
+ "model": "qwen3.5:9b",
+ "endpoint": "http://127.0.0.1:11434",
+ "attempts": [
+  {
+   "attempt": 1,
+   "rounds": [
+    {
+     "round": 0,
+     "operator_id": "route_squeeze",
+     "proposal": {
+      "reasoning": "The current menu lacks an operator that can proactively create space in tightly packed routes to facilitate the emptying of a specific route. The evidence shows that standard ruin-recreate struggles because other routes are nearly full. A 'route_squeeze' operator that removes low-regret customers from full routes (creating slack) and reinserts them elsewhere is needed. This allows subsequent operators to empty a route completely, reducing vehicle count which saves the high fixed cost.",
+      "operator_id": "route_squeeze",
+      "summary": "Proactively remove low-regret customers from capacity-constrained routes to create slack for emptying other routes and reducing vehicle count.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Custom operator designed to address the 'full route' bottleneck observed in the campaign evidence."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2238,
+      "completion_tokens": 1907,
+      "wall_seconds": 44.3,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_squeeze",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_squeeze.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "CONTRACT is missing"
+         ],
+         "contract": null
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.002
+     },
+     "id_aligned": false
+    },
+    {
+     "round": 1,
+     "operator_id": "route_empty_regret_recreate",
+     "proposal": {
+      "reasoning": "The previous attempt failed because the `CONTRACT` dictionary was missing from the module. The schema requires a literal `CONTRACT` dict at the top level alongside the `perturb` function. I will now include it with the correct structure, ensuring all imports are allowed and no forbidden operations (like `exec`, randomness without `rng`, or top-level side effects) are used. The operator implements a 'route-emptying' move: it removes one entire route (lightest first, with radial probability), then reinserts its customers using regret-2 logic to close gaps in other routes, aiming to reduce vehicle count when fixed costs are high.",
+      "operator_id": "route_empty_regret_recreate",
+      "summary": "Remove the lightest full route and regret-reinsert its customers to close gaps elsewhere, reducing vehicle count under high fixed cost.",
+      "provenance": {
+       "kind": "invented",
+       "source": "campaign_archive_analysis"
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2302,
+      "completion_tokens": 1105,
+      "wall_seconds": 25.3,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_empty_regret_recreate",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_empty_regret_recreate.py",
+      "ok": false,
+      "failed_stage": "runs",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": true,
+        "detail": {
+         "errors": [],
+         "contract": {
+          "id": "route_empty_regret_recreate",
+          "summary": "Remove the lightest full route and regret-reinsert its customers to close gaps elsewhere, reducing vehicle count under high fixed cost.",
+          "claims": [
+           "changes_solution",
+           "can_reduce_route_count",
+           "improves_cost_sometimes"
+          ],
+          "reference": null
+         }
+        }
+       },
+       {
+        "stage": "runs",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "instance 0 seed 0: TypeError: unhashable type: 'list'",
+          "instance 0 seed 1: TypeError: unhashable type: 'list'",
+          "instance 0 seed 2: TypeError: unhashable type: 'list'",
+          "instance 0 seed 3: TypeError: unhashable type: 'list'",
+          "instance 0 seed 4: TypeError: unhashable type: 'list'"
+         ],
+         "calls": 5
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.002
+     },
+     "id_aligned": false
+    },
+    {
+     "round": 2,
+     "operator_id": "route_empty_redistribute",
+     "proposal": {
+      "reasoning": "The previous attempt failed with 'TypeError: unhashable type: list' because the code likely attempted to use a list (e.g., `live` or a route) as a dictionary key or in a set, which is not hashable. It also crashed, suggesting an exception was raised during execution (possibly due to incorrect handling of empty routes or index errors). The solution must ensure all data structures used for indexing or hashing are immutable (tuples) or handled carefully. Additionally, the function must be deterministic given the `rng` and avoid mutating the input `routes`. To address the deployment's need to 'make room in full routes while emptying one', the operator should explicitly target a route with low load (to empty it) and redistribute its customers into other routes that have capacity, potentially merging two routes if possible. This aligns with the evidence: standard ruin-recreate fails because other routes are full; this operator proactively empties a light route to create space.",
+      "operator_id": "route_empty_redistribute",
+      "summary": "Identifies the lightest route, empties it by moving its customers to other feasible routes (or creating a new one if fleet allows), prioritizing moves that reduce total vehicle count. This directly addresses the need to make room in full routes while emptying a light one.",
+      "provenance": {
+       "kind": "invented",
+       "source": "derived from campaign evidence that standard ruin-recreate fails due to full routes, requiring an operator that actively empties a route to create capacity."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2403,
+      "completion_tokens": 2008,
+      "wall_seconds": 46.5,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_empty_redistribute",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_empty_redistribute.py",
+      "ok": false,
+      "failed_stage": "claims",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": true,
+        "detail": {
+         "errors": [],
+         "contract": {
+          "id": "route_empty_redistribute",
+          "summary": "Identifies the lightest route, empties it by moving its customers to other feasible routes (or creating a new one if fleet allows), prioritizing moves that reduce total vehicle count.",
+          "claims": [
+           "changes_solution",
+           "can_reduce_route_count"
+          ],
+          "reference": null
+         }
+        }
+       },
+       {
+        "stage": "runs",
+        "ok": true,
+        "detail": {
+         "calls": 96,
+         "errors": [],
+         "nondeterministic_calls": 0,
+         "input_mutations": 0,
+         "wall_max": 0.0001,
+         "wall_median": 0.0,
+         "wall_cap": 0.2
+        }
+       },
+       {
+        "stage": "feasible",
+        "ok": true,
+        "detail": {
+         "calls": 96,
+         "none": 0,
+         "violations": []
+        }
+       },
+       {
+        "stage": "metamorphic",
+        "ok": true,
+        "detail": {
+         "calls": 24,
+         "scale_mismatch": 0,
+         "relabel_mismatch_diagnostic": 0
+        }
+       },
+       {
+        "stage": "claims",
+        "ok": false,
+        "detail": {
+         "claims": {
+          "changes_solution": {
+           "rate": 0.833,
+           "threshold": 0.5,
+           "calls": 48,
+           "ok": true
+          },
+          "can_reduce_route_count": {
+           "rate": 0.0,
+           "threshold": 0.3,
+           "calls": 48,
+           "ok": false
+          }
+         }
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.054
+     },
+     "id_aligned": false
+    }
+   ]
+  },
+  {
+   "attempt": 2,
+   "rounds": [
+    {
+     "round": 0,
+     "operator_id": "route_squeeze_2",
+     "proposal": {
+      "reasoning": "The evidence indicates that standard ruin-recreate operators fail to close routes because they cannot make room in nearly full routes. The current menu lacks an operator that specifically targets 'emptying' a route (removing customers) and simultaneously 'making room' by shifting the remaining load or creating space for new insertions. I will implement a diversification operator called `route_squeeze`. This operator identifies the lightest route, removes a significant fraction of its customers (creating empty slots), and then attempts to reinsert them into other routes. If successful in reducing the total vehicle count (by merging loads), it returns the new solution. The mechanism is an invention tailored to the specific constraint of 'tight capacity' where standard removals are insufficient.",
+      "operator_id": "route_squeeze",
+      "summary": "Identifies the lightest route, removes a fraction of its customers to create empty slots, and attempts to reinsert them into other routes or merge loads to reduce vehicle count.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Campaign archive analysis: The standard menu lacks an operator that explicitly empties a route to make room for consolidation. This operator fills that gap by removing customers from the lightest route and attempting to redistribute them, potentially reducing fleet size."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2238,
+      "completion_tokens": 3080,
+      "wall_seconds": 71.4,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_squeeze_2",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_squeeze_2.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "syntax: unexpected character after line continuation character (line 111)"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.0
+     },
+     "id_aligned": false
+    },
+    {
+     "round": 1,
+     "operator_id": "merge_empty_route",
+     "proposal": {
+      "reasoning": "The previous attempt failed due to a syntax error involving a line continuation character. I must ensure the Python code is syntactically valid, with no trailing characters after backslashes or other continuation issues. The operator must be a complete module: CONTRACT dict and perturb function. It must use only allowed imports. It must not mutate routes. It must return a new routing or None. The mechanism addresses the specific gap: making room in full routes while emptying one, to reduce vehicle count under high fixed costs. I will implement a 'route_merge_and_shift' operator that identifies two routes where one can be emptied (or nearly so) and its customers redistributed into others, potentially freeing a vehicle. This is a diversification move distinct from standard ruin-recreate which just reinserts into existing full routes.",
+      "operator_id": "merge_empty_route",
+      "summary": "Identifies a route that can be emptied by shifting its customers to other routes (if capacity allows) or merging with another, effectively reducing vehicle count when fixed costs are high.",
+      "provenance": {
+       "kind": "invented",
+       "source": "campaign_archive_gap_analysis"
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2307,
+      "completion_tokens": 2309,
+      "wall_seconds": 55.7,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "merge_empty_route",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/merge_empty_route.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "CONTRACT is missing"
+         ],
+         "contract": null
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.001
+     },
+     "id_aligned": false
+    },
+    {
+     "round": 2,
+     "operator_id": "route_consolidation",
+     "proposal": {
+      "reasoning": "The previous attempt failed because it was missing the `CONTRACT` dictionary entirely. The instructions explicitly require returning a JSON object containing the full module source code as a string value for the 'source' key, and that source must include the CONTRACT dict at the top level. I will now construct the complete Python module with the CONTRACT definition, the perturb function, and all necessary imports. The operator implements a specialized 'route consolidation' move: it identifies the lightest route (or a random one if radial_probability > 0), empties it completely using ruin, and then uses regret-2 reinsertion to place those customers into other routes or new ones. This directly addresses the need to make room in full routes while emptying one, which the standard menu options cannot do effectively.",
+      "operator_id": "route_consolidation",
+      "summary": "Specialized diversification operator that empties a lightest route and regret-reinserts its customers into other routes or new ones, creating capacity for consolidation moves.",
+      "provenance": {
+       "kind": "invented",
+       "source": "campaign_archive_analysis"
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2302,
+      "completion_tokens": 1875,
+      "wall_seconds": 44.3,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_consolidation",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_consolidation.py",
+      "ok": false,
+      "failed_stage": "feasible",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": true,
+        "detail": {
+         "errors": [],
+         "contract": {
+          "id": "route_consolidation",
+          "summary": "Specialized diversification operator that empties a lightest route and regret-reinserts its customers into other routes or new ones, creating capacity for consolidation moves.",
+          "claims": [
+           "changes_solution",
+           "can_reduce_route_count",
+           "improves_cost_sometimes"
+          ],
+          "reference": null
+         }
+        }
+       },
+       {
+        "stage": "runs",
+        "ok": true,
+        "detail": {
+         "calls": 96,
+         "errors": [],
+         "nondeterministic_calls": 0,
+         "input_mutations": 0,
+         "wall_max": 0.0003,
+         "wall_median": 0.0,
+         "wall_cap": 0.2
+        }
+       },
+       {
+        "stage": "feasible",
+        "ok": false,
+        "detail": {
+         "calls": 16,
+         "none": 0,
+         "violations": [
+          "instance 0 seed 0: customers served more than once: [26]",
+          "instance 0 seed 1: customers served more than once: [26]",
+          "instance 0 seed 2: customers served more than once: [26]",
+          "instance 0 seed 3: customers served more than once: [26]",
+          "instance 0 seed 4: customers served more than once: [26]",
+          "instance 1 seed 0: customers served more than once: [11, 28]",
+          "instance 2 seed 0: customers served more than once: [2, 18]",
+          "instance 3 seed 0: customers served more than once: [7, 43]",
+          "instance 4 seed 0: customers served more than once: [10, 63]",
+          "instance 5 seed 0: customers served more than once: [6, 31, 34, 65, 74]",
+          "instance 0 seed 0: customers served more than once: [26]",
+          "instance 1 seed 0: customers served more than once: [11]",
+          "instance 2 seed 0: customers served more than once: [18]",
+          "instance 3 seed 0: customers served more than once: [43]",
+          "instance 4 seed 0: customers served more than once: [10]",
+          "instance 5 seed 0: customers served more than once: [6, 31, 65]"
+         ]
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.028
+     },
+     "id_aligned": false
+    }
+   ]
+  },
+  {
+   "attempt": 3,
+   "rounds": [
+    {
+     "round": 0,
+     "operator_id": "make_room_for_vehicle_consolidation",
+     "proposal": {
+      "reasoning": "The evidence indicates that standard ruin-recreate operators (like 'route_ruin' or generic 'ruin_recreate') fail to improve solutions when routes are tightly packed because they empty a route but cannot fit its customers into other full routes. The search needs an operator that actively *makes room* in existing routes before attempting to empty one. This requires identifying the most under-loaded route (the 'slackiest' route) and shifting its load to other routes with capacity, effectively performing a targeted redistribution of demand. This is distinct from random relocation or simple ruin-recreate because it specifically targets the bottleneck of tight packing by pre-conditioning the solution state to accept a route removal. This mechanism aligns with literature on 'load balancing' or 'slack-route identification' in VRP heuristics, adapted here as a diversification step that creates feasibility space for vehicle consolidation.",
+      "operator_id": "make_room_for_vehicle_consolidation",
+      "summary": "Identifies the most under-loaded route and redistributes its demand to other routes with capacity, creating slack to enable subsequent route removals and vehicle consolidation.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Derived from the campaign evidence that standard ruin-recreate fails on tight packing; implements a targeted load-balancing step to create feasibility space for vehicle count reduction."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2238,
+      "completion_tokens": 1840,
+      "wall_seconds": 43.2,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "make_room_for_vehicle_consolidation",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/make_room_for_vehicle_consolidation.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "CONTRACT is missing"
+         ],
+         "contract": null
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.001
+     },
+     "id_aligned": false
+    },
+    {
+     "round": 1,
+     "operator_id": "route_empty_regret_close",
+     "proposal": {
+      "reasoning": "The previous attempt failed because the `CONTRACT` dictionary was missing from the source code. The instructions require returning a complete module containing both the `CONTRACT` dict and the `perturb` function. I will now construct the full module, ensuring all imports are restricted to the allowed list, no top-level statements other than imports/defs/constants exist, and the operator implements the specific 'make room in full routes while emptying one' mechanism described in the evidence (removing a whole route and regret-reinserting with a bias towards closing routes).",
+      "operator_id": "route_empty_regret_close",
+      "summary": "Removes an entire route and regret-reinserts its customers, prioritizing moves that close other routes to reduce vehicle count under fixed cost pressure.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Campaign archive analysis of VRP with high fixed costs"
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2302,
+      "completion_tokens": 1764,
+      "wall_seconds": 41.5,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_empty_regret_close",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_empty_regret_close.py",
+      "ok": false,
+      "failed_stage": "claims",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": true,
+        "detail": {
+         "errors": [],
+         "contract": {
+          "id": "route_empty_regret_close",
+          "summary": "Removes an entire route and regret-reinserts its customers, prioritizing moves that close other routes to reduce vehicle count under fixed cost pressure.",
+          "claims": [
+           "changes_solution",
+           "can_reduce_route_count",
+           "improves_cost_sometimes"
+          ],
+          "reference": null
+         }
+        }
+       },
+       {
+        "stage": "runs",
+        "ok": true,
+        "detail": {
+         "calls": 96,
+         "errors": [],
+         "nondeterministic_calls": 0,
+         "input_mutations": 0,
+         "wall_max": 0.0006,
+         "wall_median": 0.0,
+         "wall_cap": 0.2
+        }
+       },
+       {
+        "stage": "feasible",
+        "ok": true,
+        "detail": {
+         "calls": 96,
+         "none": 0,
+         "violations": []
+        }
+       },
+       {
+        "stage": "metamorphic",
+        "ok": true,
+        "detail": {
+         "calls": 24,
+         "scale_mismatch": 0,
+         "relabel_mismatch_diagnostic": 2
+        }
+       },
+       {
+        "stage": "claims",
+        "ok": false,
+        "detail": {
+         "claims": {
+          "changes_solution": {
+           "rate": 0.771,
+           "threshold": 0.5,
+           "calls": 48,
+           "ok": true
+          },
+          "can_reduce_route_count": {
+           "rate": 0.062,
+           "threshold": 0.3,
+           "calls": 48,
+           "ok": false
+          },
+          "improves_cost_sometimes": {
+           "rate": 0.167,
+           "threshold": 0.05,
+           "calls": 48,
+           "ok": true
+          }
+         }
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.092
+     },
+     "id_aligned": false
+    },
+    {
+     "round": 2,
+     "operator_id": "route_collapse",
+     "proposal": {
+      "reasoning": "The previous attempt failed the 'can_reduce_route_count' claim because it only removed a single random customer from a route. In a Capacitated VRP with tight capacity (large demands), removing one customer rarely frees up enough space to consolidate two full routes into one. To successfully reduce the vehicle count, the operator must remove a significant portion of customers from a specific route (ideally the lightest) to create a large 'hole' that can absorb customers from other routes, effectively merging them. The new operator implements a 'Route Collapse' strategy: it identifies the lightest route, removes a fraction of its customers (using radial probability), and then aggressively attempts to reinsert those customers into existing routes or open a new one only if necessary. This increases the probability of finding a configuration where multiple routes can be merged, thus reducing the total vehicle count.",
+      "operator_id": "route_collapse",
+      "summary": "Collapse the lightest route by removing a fraction of its customers and reinserting them to merge routes or open new ones only when necessary, targeting vehicle count reduction in tight-capacity VRP.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Campaign archive analysis: The menu lacks a move that can make room in full routes while emptying one. Standard ruin_recreate removes too few customers to merge routes under tight capacity constraints."
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count",
+       "improves_cost_sometimes"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2438,
+      "completion_tokens": 1567,
+      "wall_seconds": 38.5,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_collapse",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_collapse.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "CONTRACT is missing"
+         ],
+         "contract": null
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.001
+     },
+     "id_aligned": false
+    }
+   ]
+  },
+  {
+   "attempt": 4,
+   "rounds": [
+    {
+     "round": 0,
+     "operator_id": "shift_load_from_lightest",
+     "proposal": {
+      "reasoning": "The evidence states that standard ruin-recreate fails because routes are nearly full, preventing customers from being reinserted into existing routes. The goal is to 'make room in full routes while emptying one'. Standard operators remove a fraction of nodes (ruin) and try to recreate them. If the removed nodes cannot fit anywhere, they stay removed or require a new route. To solve this, we need an operator that specifically targets the 'lightest' route (the one with the most slack capacity), empties it completely (or significantly reduces its load), and then aggressively attempts to reinsert those customers into other routes. This effectively 'shifts' the burden of capacity constraints from a tight route to others, potentially allowing a vehicle to be freed if all customers can be absorbed elsewhere. The evidence mentions using `radial_probability` to choose the lightest route; I will implement this logic: identify the route with the highest slack (capacity - load), remove all its customers, and attempt regret-2 reinsertion. If successful in fitting them into other routes, we have 'made room' and potentially reduced vehicle count.",
+      "operator_id": "shift_load_from_lightest",
+      "summary": "Identifies the route with maximum capacity slack, removes all its customers, and attempts to reinsert them via regret-2 into other routes to free up a vehicle.",
+      "provenance": {
+       "kind": "invented",
+       "source": "derived from campaign analysis of 'make room in full routes while emptying one'"
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2238,
+      "completion_tokens": 1511,
+      "wall_seconds": 35.7,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "shift_load_from_lightest",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/shift_load_from_lightest.py",
+      "ok": false,
+      "failed_stage": "static",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "CONTRACT is missing"
+         ],
+         "contract": null
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.001
+     },
+     "id_aligned": false
+    },
+    {
+     "round": 1,
+     "operator_id": "route_emptyer",
+     "proposal": {
+      "reasoning": "The previous attempt failed because the `CONTRACT` dictionary was missing from the source code. The instructions require returning a complete module with both the `CONTRACT` dict and the `perturb` function. I must ensure the `CONTRACT` is defined at the top of the file, adheres to the schema (id, summary, claims, reference), and that the `perturb` function is implemented correctly without mutating the input `routes`. The operator logic will implement a 'route emptying' move: select a full route, remove its lightest customer (or a random one if radial_probability > 0), and reinsert them into other routes. This addresses the specific need identified in the evidence: making room in full routes while emptying one.",
+      "operator_id": "route_emptyer",
+      "summary": "Empty a selected route by removing its lightest customer (or random with radial_probability) and regret-reinsert customers to free capacity for consolidating other routes, reducing fleet count when fixed costs are high.",
+      "provenance": {
+       "kind": "invented",
+       "source": "Campaign archive analysis of VRP search behavior under high vehicle fixed costs"
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2302,
+      "completion_tokens": 2223,
+      "wall_seconds": 51.2,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_emptyer",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_emptyer.py",
+      "ok": false,
+      "failed_stage": "runs",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": true,
+        "detail": {
+         "errors": [],
+         "contract": {
+          "id": "route_emptyer",
+          "summary": "Empty a selected route by removing its lightest customer (or random with radial_probability) and regret-reinsert customers to free capacity for consolidating other routes, reducing fleet count when fixed costs are high.",
+          "claims": [
+           "changes_solution",
+           "can_reduce_route_count"
+          ],
+          "reference": null
+         }
+        }
+       },
+       {
+        "stage": "runs",
+        "ok": false,
+        "detail": {
+         "errors": [
+          "instance 0 seed 3: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (9, 2) + inhomogeneous part.",
+          "instance 1 seed 3: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (13, 2) + inhomogeneous part.",
+          "instance 2 seed 3: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (8, 2) + inhomogeneous part.",
+          "instance 3 seed 3: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (14, 2) + inhomogeneous part.",
+          "instance 4 seed 3: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (14, 2) + inhomogeneous part."
+         ],
+         "calls": 36
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.008
+     },
+     "id_aligned": false
+    },
+    {
+     "round": 2,
+     "operator_id": "route_consolidate",
+     "proposal": {
+      "reasoning": "The previous attempt failed due to a numpy broadcasting error ('ValueError: setting an array element with a sequence') which typically occurs when trying to assign a list or variable-length object to a fixed-size numpy array. This often happens if one attempts to pre-allocate a numpy array for routes of varying lengths or if the logic inadvertently creates such an array. The current implementation must avoid numpy arrays for storing route structures and rely solely on Python lists, which are dynamic and handle variable customer counts per route naturally. Additionally, the operator must be deterministic given the `rng` seed to pass checks. The strategy is to implement a 'Route Consolidation' move: identify the lightest route (or one with high slack), remove its customers using the provided `ruin` helper, and then attempt to re-insert them into other routes or open a new one if necessary. However, to strictly adhere to the requirement of 'emptying one' while making room in full routes, we will use the `ruin` function to remove a specific fraction (or all) from a selected route and then use `recreate` with a high radial probability to try and fit them back. If they don't fit anywhere, we might need to manually handle the re-insertion if `recreate` is too restrictive or if we want to force a specific outcome. But given the constraints and the helper functions available (`ruin`, `recreate`), the safest and most robust approach that avoids numpy errors is to use Python lists exclusively for route manipulation. The error message suggests an attempt to use numpy arrays for routes. I will ensure all route storage is via Python lists.",
+      "operator_id": "route_consolidate",
+      "summary": "Remove customers from the lightest route and re-insert them using regret-2 recreate, potentially emptying a route to make room in others.",
+      "provenance": {
+       "kind": "invented",
+       "source": "campaign_archive_analysis"
+      },
+      "claims": [
+       "changes_solution",
+       "can_reduce_route_count"
+      ]
+     },
+     "usage": {
+      "prompt_tokens": 2557,
+      "completion_tokens": 2677,
+      "wall_seconds": 63.1,
+      "done_reason": "stop"
+     },
+     "qc": {
+      "operator_id": "route_consolidate",
+      "source_path": "/home/vniversvs/Labora/agents/projects/stem4humanity/5/algofinder/algofinder/solvers/vrp/library/ops/route_consolidate.py",
+      "ok": false,
+      "failed_stage": "claims",
+      "stages": [
+       {
+        "stage": "static",
+        "ok": true,
+        "detail": {
+         "errors": [],
+         "contract": {
+          "id": "route_consolidate",
+          "summary": "Remove customers from the lightest route and re-insert them using regret-2 recreate to empty a route and make room in others.",
+          "claims": [
+           "changes_solution",
+           "can_reduce_route_count"
+          ],
+          "reference": null
+         }
+        }
+       },
+       {
+        "stage": "runs",
+        "ok": true,
+        "detail": {
+         "calls": 96,
+         "errors": [],
+         "nondeterministic_calls": 0,
+         "input_mutations": 0,
+         "wall_max": 0.0003,
+         "wall_median": 0.0001,
+         "wall_cap": 0.2
+        }
+       },
+       {
+        "stage": "feasible",
+        "ok": true,
+        "detail": {
+         "calls": 96,
+         "none": 0,
+         "violations": []
+        }
+       },
+       {
+        "stage": "metamorphic",
+        "ok": true,
+        "detail": {
+         "calls": 24,
+         "scale_mismatch": 0,
+         "relabel_mismatch_diagnostic": 0
+        }
+       },
+       {
+        "stage": "claims",
+        "ok": false,
+        "detail": {
+         "claims": {
+          "changes_solution": {
+           "rate": 0.667,
+           "threshold": 0.5,
+           "calls": 48,
+           "ok": true
+          },
+          "can_reduce_route_count": {
+           "rate": 0.0,
+           "threshold": 0.3,
+           "calls": 48,
+           "ok": false
+          }
+         }
+        }
+       }
+      ],
+      "fixture": {
+       "row_id": "c04-fleet-cost-high",
+       "seed": 88000000,
+       "instances": 6,
+       "incumbent_routes": [
+        19,
+        19,
+        17,
+        17,
+        19,
+        20
+       ],
+       "removable_routes": [
+        19,
+        20,
+        18,
+        18,
+        20,
+        21
+       ],
+       "budget_seconds_for_incumbent": 0.15
+      },
+      "wall_seconds": 0.071
+     },
+     "id_aligned": false
+    }
+   ]
+  }
+ ],
+ "outcome": {
+  "operator_id": null,
+  "state": "void",
+  "reason": "no attempt passed the ladder"
+ }
+}

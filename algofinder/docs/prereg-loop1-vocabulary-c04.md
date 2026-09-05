@@ -163,7 +163,7 @@ word "ejection" and the reference's name reached the model, contradicting
 naming and any "literature: ejection chain" provenance cannot be taken as
 the model's own recall. Their code never passed the ladder, so no result
 depends on them. Fixed: the placeholder is now `<reference_operator_id>`;
-the prompt contains no occurrence of "eject".
+the prompt contains no occurrence of "ejection" (the only remaining match of "eject" is the word "rejects").
 
 **Run 4** repeats run 3's protocol (qwen3.5:9b, 4 attempts, 2 repairs)
 with the clean prompt. If void, the authoring step stops here and the
