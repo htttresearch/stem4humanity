@@ -81,6 +81,9 @@ the CPU rests between units of work and waits while any sensor is hot.**
 script use `python -m algofinder.agents.thermal wait`. Defaults (tightened after sweep t peaked at GPU 81 / CPU 90.5 under the
 first settings): GPU pause above 74 °C, resume below 62; CPU pause above 82,
 resume below 76; rest at least 60 s and twice as long as the work after every
-model call, 600 s between runs; campaign steps rest as long as they ran (a 22 s two-candidate pilot took the CPU from 73 to 84 °C). Override with the
+model call, 600 s between runs; campaign steps rest as long as they ran (a 22 s two-candidate pilot took the CPU from 73 to 84 °C). Inside the work, a **cell guard** holds every benchmark cell and placement
+solve while CPU > 80 °C (resume ≤ 76), and a **pause watchdog** SIGSTOPs the
+inference server during a model call whenever CPU > 80 or GPU > 74 — measured
+ceiling 80 °C under a continuous solver loop. Override with the
 `ALGOFINDER_THERMAL_*` variables; never with `ALGOFINDER_THERMAL_OFF` outside a
 smoke test. Read temperatures with `python -m algofinder.agents.thermal status`.

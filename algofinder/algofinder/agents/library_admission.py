@@ -123,6 +123,7 @@ def place(work: Path, *, label: str, manifest: Path, split: str, budget: float, 
     for instance in instances:
         state = build_state(instance)
         for name, solver in arms.items():
+            thermal.cell_guard(log=lambda m: _log(work, m))
             started = time.perf_counter()
             result = solver.solve(state, budget_seconds=budget)
             walls[name].append(time.perf_counter() - started)

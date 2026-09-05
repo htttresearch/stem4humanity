@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import textwrap
 import time
@@ -418,19 +419,19 @@ def ollama_propose(*, endpoint: str, model: str, system: str, user: str, seed: i
         "model": model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "stream": False, "think": False, "format": schema,
-        "options": {"temperature": temperature, "seed": seed, "num_ctx": num_ctx, "num_predict": num_predict},
+        "options": {"temperature": temperature, "seed": seed, "num_ctx": num_ctx, "num_predict": num_predict, "num_thread": int(os.environ.get("ALGOFINDER_OLLAMA_THREADS", "2"))},
         "keep_alive": "10m",
     }
     request = Request(endpoint.rstrip("/") + "/api/chat", data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
     started = time.perf_counter()
     try:
-        with urlopen(request, timeout=timeout) as response:
+        with thermal.PauseWatchdog(log=lambda m: print(m, flush=True)) as watchdog, urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         raise AuthorError(f"Ollama HTTP {exc.code}: {exc.read().decode('utf-8', 'replace')[-500:]}") from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise AuthorError(f"Ollama request failed: {exc}") from exc
-    usage = {"prompt_tokens": payload.get("prompt_eval_count"), "completion_tokens": payload.get("eval_count"), "wall_seconds": round(time.perf_counter() - started, 1), "done_reason": payload.get("done_reason")}
+    usage = {"prompt_tokens": payload.get("prompt_eval_count"), "completion_tokens": payload.get("eval_count"), "wall_seconds": round(time.perf_counter() - started, 1), "done_reason": payload.get("done_reason"), "watchdog": watchdog.record()}
     content = payload.get("message", {}).get("content", "")
     try:
         proposal = json.loads(content)

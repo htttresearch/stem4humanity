@@ -271,3 +271,21 @@ u_3 9b step/full/gap; u_4 9b step/full/recipe T=0.7. 8 attempts each,
 governed. If all void: the local models cannot author a verified
 fifteen-line step; the next lever is a larger local coder (14B at 4-bit
 fits the card; a download the user must approve) or an API model.
+
+## Amendment A7 — registered 2026-09-05 after the first pass, before the admission campaign: fine-grained thermal control
+
+Not a change to any measurement. The first admission launch (21:11 UTC)
+reached CPU 92 °C within 15 minutes and was stopped. Measured cause: one
+core at 100 % takes this CPU from 75 to 82 °C in 20 s, so resting only
+between campaign steps cannot hold a ceiling. Added, all logged:
+- **Cell guard** (`thermal.cell_guard`): before every benchmark cell and
+  every placement solve, sleep while CPU Tctl > 80 °C until ≤ 76. Test: a
+  90 s continuous solver loop peaked at exactly 80 °C, throughput ≈ 50 %.
+- **Pause watchdog** (`thermal.PauseWatchdog`): during a model call, SIGSTOP
+  the inference server whenever CPU > 80 or GPU > 74 and SIGCONT when cool;
+  the request just waits. Test: two forced pauses mid-generation, answer
+  intact.
+- Inference server limited to 2 CPU threads (`num_thread`); model output
+  capped at 2 500 tokens.
+Campaign wall-clock roughly doubles again; matched budgets are unaffected
+(both arms and every placement pass through the same guard).

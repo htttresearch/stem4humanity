@@ -16,6 +16,7 @@ from __future__ import annotations
 import inspect
 import json
 import multiprocessing as mp
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from time import perf_counter
@@ -769,6 +770,9 @@ def run_benchmark(
                         memory_bytes=memory_bytes,
                         environment_id=env_id,
                     )
+                # Thermal governor (2026-09-05): never start a cell on a hot CPU.
+                from algofinder.agents.thermal import cell_guard as _cell_guard
+                _cell_guard(log=lambda m: print(m, file=sys.stderr, flush=True))
                 if pool is None:
                     outcome = _run_cell(
                         solver_cls.id, state, solve_budget,

@@ -31,8 +31,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -203,3 +205,151 @@ def main(argv: list[str] | None = None) -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# -- fine-grained control: per-cell guard and in-flight watchdog -------------
+#
+# Measured 2026-09-05: one core at 100 % takes this Ryzen 5700G's Tctl from 75
+# to 82 °C in 20 s, so a governor that only rests *between* campaign steps
+# (~25 s each) cannot keep the CPU under 85.  The two tools below act inside
+# the work: ``cell_guard`` runs before every benchmark cell (a 0.5 s solve)
+# and sleeps while the CPU is above the cell line; ``PauseWatchdog`` samples
+# the CPU during a model call and SIGSTOPs the inference server until it is
+# cool again (the HTTP request simply waits).
+
+CELL_HOT = _env_float("ALGOFINDER_THERMAL_CELL_HOT", 80.0)
+CELL_COOL = _env_float("ALGOFINDER_THERMAL_CELL_COOL", 76.0)
+CELL_POLL = _env_float("ALGOFINDER_THERMAL_CELL_POLL", 2.0)
+_K10 = None
+
+
+def _k10temp_path() -> Path | None:
+    global _K10
+    if _K10 is not None:
+        return _K10 or None
+    for hwmon in Path("/sys/class/hwmon").glob("hwmon*"):
+        try:
+            if (hwmon / "name").read_text().strip() == "k10temp":
+                _K10 = hwmon / "temp1_input"
+                return _K10
+        except OSError:
+            continue
+    _K10 = ""
+    return None
+
+
+def cpu_temperature_fast() -> float | None:
+    path = _k10temp_path()
+    if path is None:
+        return cpu_temperature()
+    try:
+        return int(path.read_text().strip()) / 1000.0
+    except (OSError, ValueError):
+        return None
+
+
+_cell_waits = {"count": 0, "seconds": 0.0}
+
+
+def cell_guard(*, hot: float | None = None, cool: float | None = None, log: Callable[[str], None] | None = None) -> float:
+    """Sleep while the CPU is above the cell line; return seconds waited.  Micro-seconds when cool."""
+    if os.environ.get("ALGOFINDER_THERMAL_OFF", "") == "1":
+        return 0.0
+    hot = CELL_HOT if hot is None else hot
+    cool = CELL_COOL if cool is None else cool
+    temp = cpu_temperature_fast()
+    if temp is None or temp <= hot:
+        return 0.0
+    started = time.perf_counter()
+    if log:
+        log(f"thermal: cell guard, cpu {temp:.1f} > {hot:.0f}; waiting for <= {cool:.0f}")
+    while temp is not None and temp > cool:
+        time.sleep(CELL_POLL)
+        temp = cpu_temperature_fast()
+        if time.perf_counter() - started > 3600:
+            raise ThermalError(f"cell guard: still hot after 3600 s ({temp})")
+    waited = time.perf_counter() - started
+    _cell_waits["count"] += 1
+    _cell_waits["seconds"] += waited
+    return waited
+
+
+def cell_wait_totals() -> dict[str, float]:
+    return dict(_cell_waits)
+
+
+class PauseWatchdog:
+    """While active, SIGSTOP the processes matching ``pattern`` whenever the CPU
+    (or GPU) is above the hot line, SIGCONT them when cool.  Used around an
+    in-flight model call: ollama's inference server is paused mid-generation
+    and the HTTP request just takes longer."""
+
+    def __init__(self, pattern: str = "llama-server|ollama runner", *, hot: float | None = None, cool: float | None = None, gpu_hot: float | None = None, gpu_cool: float | None = None, poll: float = 2.0, log: Callable[[str], None] | None = None) -> None:
+        self.pattern = pattern
+        self.hot = CELL_HOT if hot is None else hot
+        self.cool = CELL_COOL if cool is None else cool
+        policy = ThermalPolicy()
+        self.gpu_hot = policy.gpu_hot if gpu_hot is None else gpu_hot
+        self.gpu_cool = policy.gpu_cool if gpu_cool is None else gpu_cool
+        self.poll = poll
+        self.log = log
+        self.paused_seconds = 0.0
+        self.pauses = 0
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._paused_pids: list[int] = []
+
+    def _pids(self) -> list[int]:
+        try:
+            out = subprocess.run(["pgrep", "-f", self.pattern], capture_output=True, text=True, timeout=3, check=False).stdout.split()
+            return [int(x) for x in out]
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return []
+
+    def _signal(self, sig: int) -> None:
+        for pid in list(self._paused_pids) if sig == signal.SIGCONT else self._pids():
+            try:
+                os.kill(pid, sig)
+                if sig == signal.SIGSTOP and pid not in self._paused_pids:
+                    self._paused_pids.append(pid)
+            except ProcessLookupError:
+                pass
+        if sig == signal.SIGCONT:
+            self._paused_pids = []
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            cpu = cpu_temperature_fast()
+            gpu = gpu_temperature()
+            hot = (cpu is not None and cpu > self.hot) or (gpu is not None and gpu > self.gpu_hot)
+            if hot:
+                started = time.perf_counter()
+                self._signal(signal.SIGSTOP)
+                self.pauses += 1
+                if self.log:
+                    self.log(f"thermal: watchdog paused inference (cpu {cpu} gpu {gpu})")
+                while not self._stop.is_set():
+                    time.sleep(self.poll)
+                    cpu = cpu_temperature_fast(); gpu = gpu_temperature()
+                    if (cpu is None or cpu <= self.cool) and (gpu is None or gpu <= self.gpu_cool):
+                        break
+                self._signal(signal.SIGCONT)
+                self.paused_seconds += time.perf_counter() - started
+                if self.log:
+                    self.log(f"thermal: watchdog resumed after {time.perf_counter() - started:.0f} s (cpu {cpu} gpu {gpu})")
+            self._stop.wait(self.poll)
+
+    def __enter__(self) -> "PauseWatchdog":
+        if os.environ.get("ALGOFINDER_THERMAL_OFF", "") != "1":
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=self.poll + 5)
+        self._signal(signal.SIGCONT)
+
+    def record(self) -> dict[str, Any]:
+        return {"pauses": self.pauses, "paused_seconds": round(self.paused_seconds, 1), "hot": self.hot, "cool": self.cool}
