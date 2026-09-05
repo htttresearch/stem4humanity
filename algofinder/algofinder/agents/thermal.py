@@ -11,13 +11,13 @@ sensor is above its *hot* line until it is back below its *cool* line.
 Thresholds are environment-configurable so an experiment can be run more
 gently without a code change:
 
-    ALGOFINDER_THERMAL_GPU_HOT   (default 78 °C)   pause above this
-    ALGOFINDER_THERMAL_GPU_COOL  (default 68 °C)   resume below this
-    ALGOFINDER_THERMAL_CPU_HOT   (default 85 °C)   Ryzen Tctl
+    ALGOFINDER_THERMAL_GPU_HOT   (default 74 °C)   pause above this (sweep t peaked at 81 with 78)
+    ALGOFINDER_THERMAL_GPU_COOL  (default 62 °C)   resume below this
+    ALGOFINDER_THERMAL_CPU_HOT   (default 82 °C)   Ryzen Tctl (sweep t peaked at 90.5 with 85)
     ALGOFINDER_THERMAL_CPU_COOL  (default 76 °C; idle Tctl here is 71-74)
-    ALGOFINDER_THERMAL_MIN_PAUSE (default 20 s)    rest after every unit of work
-    ALGOFINDER_THERMAL_DUTY      (default 1.0)     rest at least DUTY x the work's duration
-    ALGOFINDER_THERMAL_BETWEEN_RUNS (default 300 s) rest between runs / arms
+    ALGOFINDER_THERMAL_MIN_PAUSE (default 60 s)    rest after every unit of work
+    ALGOFINDER_THERMAL_DUTY      (default 2.0)     rest at least DUTY x the work.s duration
+    ALGOFINDER_THERMAL_BETWEEN_RUNS (default 600 s) rest between runs / arms
     ALGOFINDER_THERMAL_MAX_WAIT  (default 3600 s)  give up (raise) if still hot after this
     ALGOFINDER_THERMAL_POLL      (default 10 s)
     ALGOFINDER_THERMAL_OFF=1     disables the governor (smoke tests only)
@@ -48,18 +48,18 @@ def _env_float(name: str, default: float) -> float:
 
 @dataclass(frozen=True)
 class ThermalPolicy:
-    gpu_hot: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_GPU_HOT", 78.0))
-    gpu_cool: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_GPU_COOL", 68.0))
-    cpu_hot: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_CPU_HOT", 85.0))
+    gpu_hot: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_GPU_HOT", 74.0))
+    gpu_cool: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_GPU_COOL", 62.0))
+    cpu_hot: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_CPU_HOT", 82.0))
     cpu_cool: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_CPU_COOL", 76.0))
-    min_pause: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_MIN_PAUSE", 20.0))
-    duty: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_DUTY", 1.0))
-    between_runs: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_BETWEEN_RUNS", 300.0))
+    min_pause: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_MIN_PAUSE", 60.0))
+    duty: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_DUTY", 2.0))
+    between_runs: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_BETWEEN_RUNS", 600.0))
     max_wait: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_MAX_WAIT", 3600.0))
     poll: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_POLL", 10.0))
     # CPU-bound campaign steps get a lighter duty cycle than GPU model calls
     pilot_min_pause: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_PILOT_MIN_PAUSE", 10.0))
-    pilot_duty: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_PILOT_DUTY", 1.0))
+    pilot_duty: float = field(default_factory=lambda: _env_float("ALGOFINDER_THERMAL_PILOT_DUTY", 1.5))
     enabled: bool = field(default_factory=lambda: os.environ.get("ALGOFINDER_THERMAL_OFF", "") != "1")
 
     def to_mapping(self) -> dict[str, Any]:

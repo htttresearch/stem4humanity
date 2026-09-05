@@ -78,9 +78,9 @@ This machine cannot sustain a hot loop: an authoring sweep took the GPU to
 the CPU rests between units of work and waits while any sensor is hot.**
 `algofinder/agents/thermal.py` is the governor; `library_author`,
 `library_admission` and `pilot` already call it. Between runs in a shell
-script use `python -m algofinder.agents.thermal wait`. Defaults: GPU pause
-above 78 °C, resume below 68; CPU pause above 85, resume below 76; rest at
-least 20 s and as long as the work after every model call, 300 s between
-runs; campaign steps rest as long as they ran (a 22 s two-candidate pilot took the CPU from 73 to 84 °C). Override with the
+script use `python -m algofinder.agents.thermal wait`. Defaults (tightened after sweep t peaked at GPU 81 / CPU 90.5 under the
+first settings): GPU pause above 74 °C, resume below 62; CPU pause above 82,
+resume below 76; rest at least 60 s and twice as long as the work after every
+model call, 600 s between runs; campaign steps rest as long as they ran (a 22 s two-candidate pilot took the CPU from 73 to 84 °C). Override with the
 `ALGOFINDER_THERMAL_*` variables; never with `ALGOFINDER_THERMAL_OFF` outside a
 smoke test. Read temperatures with `python -m algofinder.agents.thermal status`.
