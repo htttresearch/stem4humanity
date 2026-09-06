@@ -1,0 +1,3381 @@
+{
+  "configuration": {
+    "bound_seconds": 0.75,
+    "budgets": [
+      2.0
+    ],
+    "found_solver": null,
+    "general_solver": "vrp-ils",
+    "instances": 64,
+    "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+    "python": "3.13.5",
+    "replicates": 1,
+    "zone": "validation"
+  },
+  "results": [
+    {
+      "distribution": {
+        "base_seed": 62000,
+        "cost_of_not_knowing": "zero if the packing bound binds; this row is the packing-bound control for the family sweep -- a high fixed cost alone must not produce headroom",
+        "exploit": "d03's eccentric depot and 25-customer routes with a vehicle-day cost of 6x per-route travel (2658): 4-5 routes per instance at 88% fill, so the fleet is at its packing bound",
+        "id": "c10-fleet-long-radial",
+        "intended_specialization": "none should be available: with k-1 routes the demand does not fit (0.884 x 4.5 / 3.5 > 1 on train), so the chain cannot close",
+        "metadata": {
+          "added": "2026-09-06, docs/prereg-headroom-survey-fleet-cost-families.md",
+          "axis": "family x vehicle_fixed_cost",
+          "fixed_cost_rule": "6x mean per-route travel of vrp-ils at F=0 on 8 train instances, 1.0 s, rounded to 100",
+          "prediction": "prediction: null or worse (the specialist spends budget on chains that cannot close)",
+          "study": "fleet-cost-families"
+        },
+        "notes": "",
+        "params": {
+          "avg_route_size": 25.0,
+          "demand_shape": "uniform",
+          "depot_position": "eccentric",
+          "family": "uniform",
+          "n_customers": [
+            90,
+            110
+          ],
+          "vehicle_fixed_cost": 15900.0
+        },
+        "seeds": {
+          "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+          "train": 62000,
+          "validation": 362000
+        },
+        "specialist_solver": "vrp-spec-fleet-cost",
+        "subproblem": "cvrp",
+        "tranche": 4
+      },
+      "instances": [
+        {
+          "customers": 106,
+          "name": "c10-fleet-long-radial/validation/000"
+        },
+        {
+          "customers": 91,
+          "name": "c10-fleet-long-radial/validation/001"
+        },
+        {
+          "customers": 93,
+          "name": "c10-fleet-long-radial/validation/002"
+        },
+        {
+          "customers": 101,
+          "name": "c10-fleet-long-radial/validation/003"
+        },
+        {
+          "customers": 91,
+          "name": "c10-fleet-long-radial/validation/004"
+        },
+        {
+          "customers": 108,
+          "name": "c10-fleet-long-radial/validation/005"
+        },
+        {
+          "customers": 109,
+          "name": "c10-fleet-long-radial/validation/006"
+        },
+        {
+          "customers": 110,
+          "name": "c10-fleet-long-radial/validation/007"
+        },
+        {
+          "customers": 105,
+          "name": "c10-fleet-long-radial/validation/008"
+        },
+        {
+          "customers": 101,
+          "name": "c10-fleet-long-radial/validation/009"
+        },
+        {
+          "customers": 103,
+          "name": "c10-fleet-long-radial/validation/010"
+        },
+        {
+          "customers": 101,
+          "name": "c10-fleet-long-radial/validation/011"
+        },
+        {
+          "customers": 103,
+          "name": "c10-fleet-long-radial/validation/012"
+        },
+        {
+          "customers": 107,
+          "name": "c10-fleet-long-radial/validation/013"
+        },
+        {
+          "customers": 92,
+          "name": "c10-fleet-long-radial/validation/014"
+        },
+        {
+          "customers": 105,
+          "name": "c10-fleet-long-radial/validation/015"
+        },
+        {
+          "customers": 97,
+          "name": "c10-fleet-long-radial/validation/016"
+        },
+        {
+          "customers": 110,
+          "name": "c10-fleet-long-radial/validation/017"
+        },
+        {
+          "customers": 98,
+          "name": "c10-fleet-long-radial/validation/018"
+        },
+        {
+          "customers": 102,
+          "name": "c10-fleet-long-radial/validation/019"
+        },
+        {
+          "customers": 105,
+          "name": "c10-fleet-long-radial/validation/020"
+        },
+        {
+          "customers": 104,
+          "name": "c10-fleet-long-radial/validation/021"
+        },
+        {
+          "customers": 98,
+          "name": "c10-fleet-long-radial/validation/022"
+        },
+        {
+          "customers": 102,
+          "name": "c10-fleet-long-radial/validation/023"
+        },
+        {
+          "customers": 98,
+          "name": "c10-fleet-long-radial/validation/024"
+        },
+        {
+          "customers": 100,
+          "name": "c10-fleet-long-radial/validation/025"
+        },
+        {
+          "customers": 100,
+          "name": "c10-fleet-long-radial/validation/026"
+        },
+        {
+          "customers": 91,
+          "name": "c10-fleet-long-radial/validation/027"
+        },
+        {
+          "customers": 110,
+          "name": "c10-fleet-long-radial/validation/028"
+        },
+        {
+          "customers": 92,
+          "name": "c10-fleet-long-radial/validation/029"
+        },
+        {
+          "customers": 97,
+          "name": "c10-fleet-long-radial/validation/030"
+        },
+        {
+          "customers": 95,
+          "name": "c10-fleet-long-radial/validation/031"
+        },
+        {
+          "customers": 100,
+          "name": "c10-fleet-long-radial/validation/032"
+        },
+        {
+          "customers": 104,
+          "name": "c10-fleet-long-radial/validation/033"
+        },
+        {
+          "customers": 103,
+          "name": "c10-fleet-long-radial/validation/034"
+        },
+        {
+          "customers": 108,
+          "name": "c10-fleet-long-radial/validation/035"
+        },
+        {
+          "customers": 99,
+          "name": "c10-fleet-long-radial/validation/036"
+        },
+        {
+          "customers": 95,
+          "name": "c10-fleet-long-radial/validation/037"
+        },
+        {
+          "customers": 103,
+          "name": "c10-fleet-long-radial/validation/038"
+        },
+        {
+          "customers": 98,
+          "name": "c10-fleet-long-radial/validation/039"
+        },
+        {
+          "customers": 99,
+          "name": "c10-fleet-long-radial/validation/040"
+        },
+        {
+          "customers": 110,
+          "name": "c10-fleet-long-radial/validation/041"
+        },
+        {
+          "customers": 103,
+          "name": "c10-fleet-long-radial/validation/042"
+        },
+        {
+          "customers": 100,
+          "name": "c10-fleet-long-radial/validation/043"
+        },
+        {
+          "customers": 101,
+          "name": "c10-fleet-long-radial/validation/044"
+        },
+        {
+          "customers": 91,
+          "name": "c10-fleet-long-radial/validation/045"
+        },
+        {
+          "customers": 108,
+          "name": "c10-fleet-long-radial/validation/046"
+        },
+        {
+          "customers": 100,
+          "name": "c10-fleet-long-radial/validation/047"
+        },
+        {
+          "customers": 100,
+          "name": "c10-fleet-long-radial/validation/048"
+        },
+        {
+          "customers": 108,
+          "name": "c10-fleet-long-radial/validation/049"
+        },
+        {
+          "customers": 104,
+          "name": "c10-fleet-long-radial/validation/050"
+        },
+        {
+          "customers": 103,
+          "name": "c10-fleet-long-radial/validation/051"
+        },
+        {
+          "customers": 108,
+          "name": "c10-fleet-long-radial/validation/052"
+        },
+        {
+          "customers": 95,
+          "name": "c10-fleet-long-radial/validation/053"
+        },
+        {
+          "customers": 90,
+          "name": "c10-fleet-long-radial/validation/054"
+        },
+        {
+          "customers": 92,
+          "name": "c10-fleet-long-radial/validation/055"
+        },
+        {
+          "customers": 98,
+          "name": "c10-fleet-long-radial/validation/056"
+        },
+        {
+          "customers": 96,
+          "name": "c10-fleet-long-radial/validation/057"
+        },
+        {
+          "customers": 91,
+          "name": "c10-fleet-long-radial/validation/058"
+        },
+        {
+          "customers": 96,
+          "name": "c10-fleet-long-radial/validation/059"
+        },
+        {
+          "customers": 109,
+          "name": "c10-fleet-long-radial/validation/060"
+        },
+        {
+          "customers": 91,
+          "name": "c10-fleet-long-radial/validation/061"
+        },
+        {
+          "customers": 103,
+          "name": "c10-fleet-long-radial/validation/062"
+        },
+        {
+          "customers": 90,
+          "name": "c10-fleet-long-radial/validation/063"
+        }
+      ],
+      "records": [
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.493427520359241,
+          "cost": 92004.57067456009,
+          "customers": 106,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/000",
+          "iterations": 11,
+          "lower_bound": 88898.95028016242,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0339818079992256,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.354493563486667,
+          "cost": 91881.05984531768,
+          "customers": 106,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/000",
+          "iterations": 4,
+          "lower_bound": 88898.95028016242,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0043310439978086,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.0810519597244483,
+          "cost": 74386.33021066208,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/001",
+          "iterations": 20,
+          "lower_bound": 72162.95215897303,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.012825073001295,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.0748142462000536,
+          "cost": 74381.82889243566,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/001",
+          "iterations": 4,
+          "lower_bound": 72162.95215897303,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.6256571789999725,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.6940247953884366,
+          "cost": 74732.56553399307,
+          "customers": 93,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/002",
+          "iterations": 20,
+          "lower_bound": 72070.2718227566,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0027744180006266,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.1364990939266395,
+          "cost": 75051.45796369539,
+          "customers": 93,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/002",
+          "iterations": 4,
+          "lower_bound": 72070.2718227566,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.3521975590010697,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.5354380636469362,
+          "cost": 91586.46813367278,
+          "customers": 101,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/003",
+          "iterations": 14,
+          "lower_bound": 88459.05309964623,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0113870990026044,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.613644433031172,
+          "cost": 91655.64874749369,
+          "customers": 101,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/003",
+          "iterations": 4,
+          "lower_bound": 88459.05309964623,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.344878632000473,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2657563876795264,
+          "cost": 74626.2089297348,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/004",
+          "iterations": 18,
+          "lower_bound": 72266.17180779042,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.003368320001755,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.5654883561695154,
+          "cost": 74842.81374904665,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/004",
+          "iterations": 4,
+          "lower_bound": 72266.17180779042,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0052297559996077,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.015431926602364,
+          "cost": 92390.50314905072,
+          "customers": 108,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/005",
+          "iterations": 10,
+          "lower_bound": 88823.8422297235,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.070370057001128,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.405862149201331,
+          "cost": 92737.29827398919,
+          "customers": 108,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/005",
+          "iterations": 6,
+          "lower_bound": 88823.8422297235,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.191238863997569,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.771967022565177,
+          "cost": 92428.45029372057,
+          "customers": 109,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/006",
+          "iterations": 9,
+          "lower_bound": 89068.80436565497,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0013278459991852,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.9418177809314527,
+          "cost": 92579.73433340341,
+          "customers": 109,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/006",
+          "iterations": 2,
+          "lower_bound": 89068.80436565497,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0756530459984788,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.671719146414209,
+          "cost": 91441.70897658766,
+          "customers": 110,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/007",
+          "iterations": 16,
+          "lower_bound": 88203.13748964241,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0328185800026404,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.7856432170993766,
+          "cost": 91542.1935812879,
+          "customers": 110,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/007",
+          "iterations": 7,
+          "lower_bound": 88203.13748964241,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0402396120007324,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.118880531390423,
+          "cost": 92085.06538815753,
+          "customers": 105,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/008",
+          "iterations": 9,
+          "lower_bound": 88442.23537381881,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0876872680019005,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.531803281375874,
+          "cost": 92450.2634986117,
+          "customers": 105,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/008",
+          "iterations": 8,
+          "lower_bound": 88442.23537381881,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.8166699670000526,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.10947567040385,
+          "cost": 91052.44402640716,
+          "customers": 101,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/009",
+          "iterations": 11,
+          "lower_bound": 88306.57263495571,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0194773859984707,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2331293586043577,
+          "cost": 91161.63836039374,
+          "customers": 101,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/009",
+          "iterations": 6,
+          "lower_bound": 88306.57263495571,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.2745632699989073,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.9028382478774124,
+          "cost": 91899.77348699006,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/010",
+          "iterations": 11,
+          "lower_bound": 88447.79895978197,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.014722053998412,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.085678071867575,
+          "cost": 92061.4912869313,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/010",
+          "iterations": 6,
+          "lower_bound": 88447.79895978197,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.2656824120022065,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 2.9380043739628148,
+          "cost": 91204.24610223284,
+          "customers": 101,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/011",
+          "iterations": 11,
+          "lower_bound": 88601.1407127124,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.2905785430011747,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.714183432569655,
+          "cost": 91891.94960213169,
+          "customers": 101,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/011",
+          "iterations": 8,
+          "lower_bound": 88601.1407127124,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.2702694949985016,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 2.9598810700353093,
+          "cost": 90657.1536450742,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/012",
+          "iterations": 20,
+          "lower_bound": 88050.95023702236,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.3503634660009993,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.0317019775221605,
+          "cost": 90720.39263658522,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/012",
+          "iterations": 3,
+          "lower_bound": 88050.95023702236,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0031644139999116,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.4943016523020156,
+          "cost": 92495.55367876861,
+          "customers": 107,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/013",
+          "iterations": 6,
+          "lower_bound": 89372.6052565825,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0731858880026266,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.4943016523020156,
+          "cost": 92495.55367876861,
+          "customers": 107,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/013",
+          "iterations": 1,
+          "lower_bound": 89372.6052565825,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0183544799983792,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.7287559720596084,
+          "cost": 74575.21430765004,
+          "customers": 92,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/014",
+          "iterations": 24,
+          "lower_bound": 71894.44586391996,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0297194630002195,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.137708404973337,
+          "cost": 74869.22839314038,
+          "customers": 92,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/014",
+          "iterations": 5,
+          "lower_bound": 71894.44586391996,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.1630823430023156,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.7327877452022293,
+          "cost": 91778.22720501292,
+          "customers": 105,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/015",
+          "iterations": 4,
+          "lower_bound": 88475.62010041303,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0219223920030345,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.7652425610859424,
+          "cost": 91806.94180461849,
+          "customers": 105,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/015",
+          "iterations": 3,
+          "lower_bound": 88475.62010041303,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.270735567999509,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.9732499067593543,
+          "cost": 74771.61280273179,
+          "customers": 97,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/016",
+          "iterations": 29,
+          "lower_bound": 71914.278787847,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.014298042999144,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.1708254934552835,
+          "cost": 74913.69786096503,
+          "customers": 97,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/016",
+          "iterations": 6,
+          "lower_bound": 71914.278787847,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.1743852219988185,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.774407508864609,
+          "cost": 92126.61225768534,
+          "customers": 110,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/017",
+          "iterations": 12,
+          "lower_bound": 88775.84991252849,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0017162799995276,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.774407508864609,
+          "cost": 92126.61225768534,
+          "customers": 110,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/017",
+          "iterations": 4,
+          "lower_bound": 88775.84991252849,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0018460440005583,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.6144407368171168,
+          "cost": 75034.10727309423,
+          "customers": 98,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/018",
+          "iterations": 15,
+          "lower_bound": 72416.65036216569,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0595084429987764,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.852271318101177,
+          "cost": 75206.33621359701,
+          "customers": 98,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/018",
+          "iterations": 4,
+          "lower_bound": 72416.65036216569,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0253983410002547,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.4276215194721535,
+          "cost": 91895.89581875678,
+          "customers": 102,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/019",
+          "iterations": 10,
+          "lower_bound": 87999.60631260893,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0121155449996877,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.4276215194721535,
+          "cost": 91895.89581875678,
+          "customers": 102,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/019",
+          "iterations": 2,
+          "lower_bound": 87999.60631260893,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.159876402998634,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.661154029969071,
+          "cost": 91911.79793279074,
+          "customers": 105,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/020",
+          "iterations": 16,
+          "lower_bound": 88665.61325973515,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.267975670998567,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.661154029969071,
+          "cost": 91911.79793279074,
+          "customers": 105,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/020",
+          "iterations": 2,
+          "lower_bound": 88665.61325973515,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.1023443110025255,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.317364415646569,
+          "cost": 91842.19370593334,
+          "customers": 104,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/021",
+          "iterations": 15,
+          "lower_bound": 88893.27967799437,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.002793693001877,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.295609964913584,
+          "cost": 91822.85546120086,
+          "customers": 104,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/021",
+          "iterations": 3,
+          "lower_bound": 88893.27967799437,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0361338800030353,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.456233050297011,
+          "cost": 74763.91735272433,
+          "customers": 98,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/022",
+          "iterations": 18,
+          "lower_bound": 72266.22809316532,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.002734899000643,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.01695277393192,
+          "cost": 75169.1283471697,
+          "customers": 98,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/022",
+          "iterations": 8,
+          "lower_bound": 72266.22809316532,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0696301300013147,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.3042817595774006,
+          "cost": 91005.94911692312,
+          "customers": 102,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/023",
+          "iterations": 11,
+          "lower_bound": 88095.04075419014,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0097060189982585,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.23214137366942,
+          "cost": 90942.39701455725,
+          "customers": 102,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/023",
+          "iterations": 6,
+          "lower_bound": 88095.04075419014,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.3521051490024547,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.9541195303158836,
+          "cost": 74847.66892955729,
+          "customers": 98,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/024",
+          "iterations": 8,
+          "lower_bound": 72000.67613263719,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0625396719988203,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.007818419697383,
+          "cost": 74886.33249298768,
+          "customers": 98,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/024",
+          "iterations": 2,
+          "lower_bound": 72000.67613263719,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0380640020011924,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.144865123830146,
+          "cost": 75848.03415585357,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/025",
+          "iterations": 11,
+          "lower_bound": 72829.35559585091,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.1235138949996326,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.178971937333028,
+          "cost": 75872.873928342,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/025",
+          "iterations": 7,
+          "lower_bound": 72829.35559585091,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.215868032002618,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.919269990021427,
+          "cost": 75693.39538859783,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/026",
+          "iterations": 11,
+          "lower_bound": 72144.41674612949,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0602706399986346,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.905814275090909,
+          "cost": 75683.68784154218,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/026",
+          "iterations": 7,
+          "lower_bound": 72144.41674612949,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.1924618939992797,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.680223084399507,
+          "cost": 74780.04986881372,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/027",
+          "iterations": 24,
+          "lower_bound": 72125.6645136074,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.069490677997237,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.5854525629942526,
+          "cost": 74711.69600048717,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/027",
+          "iterations": 5,
+          "lower_bound": 72125.6645136074,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.081111235998833,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.103405706855495,
+          "cost": 91887.42838076534,
+          "customers": 110,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/028",
+          "iterations": 8,
+          "lower_bound": 88265.53536539516,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0118888769975456,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.1355943864282,
+          "cost": 91915.83989111724,
+          "customers": 110,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/028",
+          "iterations": 8,
+          "lower_bound": 88265.53536539516,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.323184933000448,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.065955686028351,
+          "cost": 74323.6776391999,
+          "customers": 92,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/029",
+          "iterations": 47,
+          "lower_bound": 72112.73319544374,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0057419889999437,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.044437619448044,
+          "cost": 74308.16037325803,
+          "customers": 92,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/029",
+          "iterations": 6,
+          "lower_bound": 72112.73319544374,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.1884536599973217,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.4240807635317823,
+          "cost": 74825.34339817686,
+          "customers": 97,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/030",
+          "iterations": 17,
+          "lower_bound": 72348.08648602552,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.115652890999627,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.806657010324724,
+          "cost": 75102.12999208161,
+          "customers": 97,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/030",
+          "iterations": 4,
+          "lower_bound": 72348.08648602552,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0535112770012347,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.1409151405203146,
+          "cost": 74816.70371600144,
+          "customers": 95,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/031",
+          "iterations": 28,
+          "lower_bound": 72538.33613369665,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0008466849976685,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.4920635845599928,
+          "cost": 75071.42095466719,
+          "customers": 95,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/031",
+          "iterations": 7,
+          "lower_bound": 72538.33613369665,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.044559513000422,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 5.039476750684117,
+          "cost": 75923.55270570412,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/032",
+          "iterations": 4,
+          "lower_bound": 72280.9700260713,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.137324068000453,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 5.1473893289479955,
+          "cost": 76001.5529640534,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/032",
+          "iterations": 7,
+          "lower_bound": 72280.9700260713,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.6293176139988645,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.6963749307072726,
+          "cost": 91572.34181823833,
+          "customers": 104,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/033",
+          "iterations": 8,
+          "lower_bound": 88308.14180286384,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.1735365819986328,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.8334696560391013,
+          "cost": 91693.40762268861,
+          "customers": 104,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/033",
+          "iterations": 4,
+          "lower_bound": 88308.14180286384,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0180170300009195,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2005948096685715,
+          "cost": 92262.73296840754,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/034",
+          "iterations": 15,
+          "lower_bound": 89401.35775241065,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.2217694249993656,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.1781207441840795,
+          "cost": 92242.64084872224,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/034",
+          "iterations": 4,
+          "lower_bound": 89401.35775241065,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0350305610008945,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.6775157576043678,
+          "cost": 92326.17602288512,
+          "customers": 108,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/035",
+          "iterations": 5,
+          "lower_bound": 89051.30041767357,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.024543656996684,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.6775157576043678,
+          "cost": 92326.17602288512,
+          "customers": 108,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/035",
+          "iterations": 2,
+          "lower_bound": 89051.30041767357,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.4647764219989767,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.9223725544125028,
+          "cost": 74976.26078626461,
+          "customers": 99,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/036",
+          "iterations": 21,
+          "lower_bound": 72146.40980892535,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0182571839977754,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.9223725544125028,
+          "cost": 74976.26078626461,
+          "customers": 99,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/036",
+          "iterations": 8,
+          "lower_bound": 72146.40980892535,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.012272698000743,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.4918631765533363,
+          "cost": 74507.8465270122,
+          "customers": 95,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/037",
+          "iterations": 12,
+          "lower_bound": 71993.91743474995,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.040427752999676,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.6296776216338875,
+          "cost": 74607.06454481665,
+          "customers": 95,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/037",
+          "iterations": 4,
+          "lower_bound": 71993.91743474995,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.014907537999534,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.1360904991646255,
+          "cost": 91907.8630791481,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/038",
+          "iterations": 18,
+          "lower_bound": 89113.19270909588,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.1680491670013,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.164323965050716,
+          "cost": 91933.02282201163,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/038",
+          "iterations": 4,
+          "lower_bound": 89113.19270909588,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.404333020997001,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.050185170331208,
+          "cost": 75378.99875866738,
+          "customers": 98,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/039",
+          "iterations": 25,
+          "lower_bound": 73147.85377054273,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0366369289986324,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.0527367636102674,
+          "cost": 75380.86519438797,
+          "customers": 98,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/039",
+          "iterations": 6,
+          "lower_bound": 73147.85377054273,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.1629148319989326,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.16503912566868,
+          "cost": 75099.03520684561,
+          "customers": 99,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/040",
+          "iterations": 13,
+          "lower_bound": 72795.04359550045,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.025355450998177,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2098406581703056,
+          "cost": 75131.64850196162,
+          "customers": 99,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/040",
+          "iterations": 6,
+          "lower_bound": 72795.04359550045,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.017294663000939,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.7892879204599996,
+          "cost": 92415.22076694675,
+          "customers": 110,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/041",
+          "iterations": 14,
+          "lower_bound": 89041.19357459135,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0185373470012564,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.5642345440524554,
+          "cost": 92214.83055441355,
+          "customers": 110,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/041",
+          "iterations": 7,
+          "lower_bound": 89041.19357459135,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.010127741999895,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.3003607969910163,
+          "cost": 91839.35422308852,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/042",
+          "iterations": 11,
+          "lower_bound": 88905.16307447753,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.026373169999715,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.708680456889707,
+          "cost": 92202.3714825866,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/042",
+          "iterations": 3,
+          "lower_bound": 88905.16307447753,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.003992581998318,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.3537440909275045,
+          "cost": 74637.41081936436,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/043",
+          "iterations": 11,
+          "lower_bound": 72215.48815270845,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0509580469988578,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.517394187988384,
+          "cost": 74755.59153581926,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/043",
+          "iterations": 7,
+          "lower_bound": 72215.48815270845,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.012028970002575,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.3665461507014416,
+          "cost": 90074.90081284917,
+          "customers": 101,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/044",
+          "iterations": 13,
+          "lower_bound": 87141.2504017751,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0378246969994507,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2449885855553764,
+          "cost": 89968.97403062294,
+          "customers": 101,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/044",
+          "iterations": 2,
+          "lower_bound": 87141.2504017751,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0174836679980217,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.747734912349982,
+          "cost": 74770.4796945721,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/045",
+          "iterations": 20,
+          "lower_bound": 72069.50566944043,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0037493420022656,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.8644809057145646,
+          "cost": 74854.61795487884,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/045",
+          "iterations": 3,
+          "lower_bound": 72069.50566944043,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0221046059996297,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.507693848415682,
+          "cost": 91631.41496874612,
+          "customers": 108,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/046",
+          "iterations": 11,
+          "lower_bound": 88526.18734114387,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.420803214998159,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.436867726250294,
+          "cost": 91568.71530315152,
+          "customers": 108,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/046",
+          "iterations": 2,
+          "lower_bound": 88526.18734114387,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.000367135999113,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.9622785586562146,
+          "cost": 75674.97855731923,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/047",
+          "iterations": 9,
+          "lower_bound": 72790.8041325036,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0057051410003623,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.9622785586562146,
+          "cost": 75674.97855731923,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/047",
+          "iterations": 14,
+          "lower_bound": 72790.8041325036,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0024859479999577,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2947999429942656,
+          "cost": 75195.41439674121,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/048",
+          "iterations": 13,
+          "lower_bound": 72796.90210759846,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0024046060025285,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2974238929678545,
+          "cost": 75197.32455103484,
+          "customers": 100,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/048",
+          "iterations": 18,
+          "lower_bound": 72796.90210759846,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0180254699989746,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.9381804708207317,
+          "cost": 92636.56425263453,
+          "customers": 108,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/049",
+          "iterations": 3,
+          "lower_bound": 89126.59797680509,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0101925269991625,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.043686608869784,
+          "cost": 92730.59828413436,
+          "customers": 108,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/049",
+          "iterations": 2,
+          "lower_bound": 89126.59797680509,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.404119103000994,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 2.9991775550336115,
+          "cost": 91799.0706198502,
+          "customers": 104,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/050",
+          "iterations": 7,
+          "lower_bound": 89126.02294401907,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.4317522370001825,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.0413882798468337,
+          "cost": 91836.69136013207,
+          "customers": 104,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/050",
+          "iterations": 6,
+          "lower_bound": 89126.02294401907,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.25365381300071,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2094635263547566,
+          "cost": 91742.78744908565,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/051",
+          "iterations": 7,
+          "lower_bound": 88889.89857568529,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.051563861001341,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2094635263547566,
+          "cost": 91742.78744908565,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/051",
+          "iterations": 4,
+          "lower_bound": 88889.89857568529,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.386835933000839,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.477595878102299,
+          "cost": 92348.38110341199,
+          "customers": 108,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/052",
+          "iterations": 14,
+          "lower_bound": 88390.60693084678,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0099880320012744,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.5337812555743415,
+          "cost": 92398.04369956591,
+          "customers": 108,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/052",
+          "iterations": 5,
+          "lower_bound": 88390.60693084678,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.0212523299996974,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2333337867221377,
+          "cost": 74483.28327116306,
+          "customers": 95,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/053",
+          "iterations": 22,
+          "lower_bound": 72150.41938395977,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0103416480014857,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.2333337867221377,
+          "cost": 74483.28327116306,
+          "customers": 95,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/053",
+          "iterations": 7,
+          "lower_bound": 72150.41938395977,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.229516325001896,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.9858483939405622,
+          "cost": 74149.03093362675,
+          "customers": 90,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/054",
+          "iterations": 29,
+          "lower_bound": 71306.8480748651,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.017784589999792,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.3223238998931635,
+          "cost": 74388.96101146551,
+          "customers": 90,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/054",
+          "iterations": 7,
+          "lower_bound": 71306.8480748651,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.481196684002498,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.339534338503763,
+          "cost": 75330.45532218016,
+          "customers": 92,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/055",
+          "iterations": 19,
+          "lower_bound": 72197.42334462522,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.11167616399689,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.89444502579468,
+          "cost": 75009.1123068219,
+          "customers": 92,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/055",
+          "iterations": 7,
+          "lower_bound": 72197.42334462522,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.401648506998754,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.8037816943186322,
+          "cost": 75764.88438481594,
+          "customers": 98,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/056",
+          "iterations": 16,
+          "lower_bound": 72988.55894087594,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0327652279993345,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.238096175999031,
+          "cost": 76081.884266266,
+          "customers": 98,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/056",
+          "iterations": 6,
+          "lower_bound": 72988.55894087594,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.1612069270013308,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.129126889241832,
+          "cost": 74803.778994328,
+          "customers": 96,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/057",
+          "iterations": 14,
+          "lower_bound": 71837.51677270271,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0007360380004684,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.184644882893825,
+          "cost": 74843.66174232961,
+          "customers": 96,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/057",
+          "iterations": 5,
+          "lower_bound": 71837.51677270271,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.1063856140026473,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.297987216065981,
+          "cost": 74553.85957490791,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/058",
+          "iterations": 24,
+          "lower_bound": 72173.5840011726,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0751403030008078,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.3550311002156143,
+          "cost": 74595.03019055218,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/058",
+          "iterations": 5,
+          "lower_bound": 72173.5840011726,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.2966323439977714,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.5366046030683633,
+          "cost": 74516.47085481012,
+          "customers": 96,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/059",
+          "iterations": 14,
+          "lower_bound": 71971.13633432961,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.002744139997958,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.8255765814437885,
+          "cost": 74724.4472713347,
+          "customers": 96,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/059",
+          "iterations": 7,
+          "lower_bound": 71971.13633432961,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.235207821999211,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.738149999625288,
+          "cost": 92230.9541299107,
+          "customers": 109,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/060",
+          "iterations": 15,
+          "lower_bound": 88058.60532216834,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0003555020011845,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.741162614368937,
+          "cost": 92233.60699643768,
+          "customers": 109,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/060",
+          "iterations": 8,
+          "lower_bound": 88058.60532216834,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.4900295330007793,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.00162240431536,
+          "cost": 74773.80916144619,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/061",
+          "iterations": 19,
+          "lower_bound": 71896.77183184364,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.013409776998742,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 4.06829501406119,
+          "cost": 74821.74461554948,
+          "customers": 91,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/061",
+          "iterations": 6,
+          "lower_bound": 71896.77183184364,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.107301532996644,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.5966691614026507,
+          "cost": 92606.89148433691,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/062",
+          "iterations": 14,
+          "lower_bound": 89391.7654244812,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.159352353999566,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 3.202288122108327,
+          "cost": 92254.3473108123,
+          "customers": 103,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/062",
+          "iterations": 4,
+          "lower_bound": 89391.7654244812,
+          "replicate": 0,
+          "routes": 5,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.3762312679973547,
+          "zone": "validation"
+        },
+        {
+          "arm": "general",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 2.530185964976428,
+          "cost": 74169.95418162862,
+          "customers": 90,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/063",
+          "iterations": 18,
+          "lower_bound": 72339.62708988409,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-ils",
+          "status": "ok",
+          "wall_seconds": 2.0011720710026566,
+          "zone": "validation"
+        },
+        {
+          "arm": "specialist",
+          "budget_seconds": 2.0,
+          "certified_gap_percent": 2.42572116055347,
+          "cost": 74094.38473166888,
+          "customers": 90,
+          "distribution": "c10-fleet-long-radial",
+          "instance": "c10-fleet-long-radial/validation/063",
+          "iterations": 4,
+          "lower_bound": 72339.62708988409,
+          "replicate": 0,
+          "routes": 4,
+          "solver": "vrp-spec-fleet-cost",
+          "status": "ok",
+          "wall_seconds": 2.445448772999953,
+          "zone": "validation"
+        }
+      ],
+      "thermal_cell_waits": {
+        "count": 13,
+        "seconds": 78.00761221000357
+      },
+      "zone": "validation"
+    }
+  ],
+  "roster": [
+    {
+      "base_seed": 41000,
+      "cost_of_not_knowing": "nothing.  If this distribution shows headroom, the apparatus is measuring machine noise rather than structure, and every other row in the table is suspect.",
+      "exploit": "none -- this is the negative control",
+      "id": "d01-uniform-control",
+      "intended_specialization": "there is nothing to specialize to; a specialist should not beat the general baseline here",
+      "metadata": {},
+      "notes": "measured with a specialist built for a *different* distribution (the cluster one), which is the cheapest available falsification test: it should lose here.",
+      "params": {
+        "avg_route_size": 8.0,
+        "demand_shape": "uniform",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ]
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 41000,
+        "validation": 341000
+      },
+      "specialist_solver": "vrp-spec-clusters",
+      "subproblem": "cvrp",
+      "tranche": 1
+    },
+    {
+      "base_seed": 42000,
+      "cost_of_not_knowing": "the general ILS reaches this partition only through sequences of or-opt / swap / 2-opt* moves that each have to be individually improving; the exact pair re-optimization crosses cost barriers no single one of those moves can.",
+      "exploit": "every route holds about three customers, so the instance is far more a capacitated clustering problem than a routing one: the depot arcs dominate the cost and the *partition* decides almost everything.",
+      "id": "d02-short-routes",
+      "intended_specialization": "re-optimize pairs of nearby routes to proven optimality.  A union of two routes is six or seven customers, which Held-Karp settles exactly over every capacity-feasible two-way split, so the specialist replaces heuristic inter-route moves with an exact one on a subproblem small enough to afford it.",
+      "metadata": {},
+      "notes": "",
+      "params": {
+        "avg_route_size": 3.0,
+        "demand_shape": "uniform",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ]
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 42000,
+        "validation": 342000
+      },
+      "specialist_solver": "vrp-spec-short-routes",
+      "subproblem": "cvrp",
+      "tranche": 1
+    },
+    {
+      "base_seed": 43000,
+      "cost_of_not_knowing": "radial ruin removes a compact disc of customers, which on a 25-stop route usually lands inside a single route and repairs back to where it came from; the sector is the move that changes the partition.",
+      "exploit": "the depot sits in a corner and routes are long, so an optimal plan is a fan of angular sectors: each vehicle drives out along one bearing, serves a wedge, and comes back.",
+      "id": "d03-long-radial",
+      "intended_specialization": "construct by sweep (sort by polar angle around the depot, cut at capacity) instead of by savings merges, and perturb by *sector* -- remove an angular wedge, which is the removal whose repair can move a whole bearing from one vehicle to the next.",
+      "metadata": {},
+      "notes": "",
+      "params": {
+        "avg_route_size": 25.0,
+        "demand_shape": "uniform",
+        "depot_position": "eccentric",
+        "family": "uniform",
+        "n_customers": [
+          90,
+          110
+        ]
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 43000,
+        "validation": 343000
+      },
+      "specialist_solver": "vrp-spec-long-radial",
+      "subproblem": "cvrp",
+      "tranche": 1
+    },
+    {
+      "base_seed": 44000,
+      "cost_of_not_knowing": "a general solver has to discover the cluster boundary through candidate lists that are already mostly intra-cluster, so the expected gain is small -- this row exists to find out how small.",
+      "exploit": "customers sit in four tight suburbs (sigma = 6% of the grid) around an empty core with the depot in it, so inter-suburb arcs cost an order of magnitude more than intra-suburb ones.",
+      "id": "d04-suburbs",
+      "intended_specialization": "cluster first, route second: recover the four suburbs, split each by capacity, and perturb by emptying one suburb entirely so its internal partition is rebuilt from scratch.",
+      "metadata": {},
+      "notes": "",
+      "params": {
+        "avg_route_size": 10.0,
+        "demand_shape": "uniform",
+        "depot_position": "central",
+        "family": "clustered",
+        "n_customers": [
+          70,
+          90
+        ]
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 44000,
+        "validation": 344000
+      },
+      "specialist_solver": "vrp-spec-clusters",
+      "subproblem": "cvrp",
+      "tranche": 1
+    },
+    {
+      "base_seed": 45000,
+      "cost_of_not_knowing": "the general solver sees demand only as a per-customer number and has to rediscover the geometric coupling one insertion at a time.",
+      "exploit": "demand is a deterministic function of geometry: customers in the north-east and south-west quadrants draw 51-100, the other two draw 1-50.  Load is predictable from coordinates alone.",
+      "id": "d05-quadrant-demand",
+      "intended_specialization": "read the quadrant, and pair a heavy-quadrant chunk with a light-quadrant chunk so every vehicle leaves nearly full without the packing search ever running.",
+      "metadata": {},
+      "notes": "the coupling is stronger than the card first stated: the family is 'clustered' with sigma = 6% of the grid, so a suburb almost never straddles a quadrant boundary and each suburb is essentially all-heavy or all-light.  The assignment question is therefore where the vehicles that straddle a heavy and a light region go, not which customers are heavy.",
+      "params": {
+        "avg_route_size": 8.0,
+        "demand_shape": "quadrant",
+        "depot_position": "central",
+        "family": "clustered",
+        "n_customers": [
+          70,
+          90
+        ]
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 45000,
+        "validation": 345000
+      },
+      "specialist_solver": "vrp-spec-quadrant",
+      "subproblem": "cvrp",
+      "tranche": 2
+    },
+    {
+      "base_seed": 46000,
+      "cost_of_not_knowing": "uniform-probability radial ruin spends roughly 85% of its removals on customers whose placement is nearly free to change, so most perturbation effort buys nothing.",
+      "exploit": "15% of customers draw 30-50 units against a background of 1-5, so a handful of heavy customers decide the packing and everyone else is filler.",
+      "id": "d06-heavy-tail-demand",
+      "intended_specialization": "seed one heavy customer per route and fill around it, and bias removal towards demand: relocating a heavy customer changes the packing, relocating a light one almost never does.",
+      "metadata": {},
+      "notes": "",
+      "params": {
+        "avg_route_size": 8.0,
+        "demand_shape": "small-large",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ]
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 46000,
+        "validation": 346000
+      },
+      "specialist_solver": "vrp-spec-heavy-tail",
+      "subproblem": "cvrp",
+      "tranche": 1
+    },
+    {
+      "base_seed": 47000,
+      "cost_of_not_knowing": "distance-driven savings merges stall early against capacity and leave a fleet above the bin-packing bound.",
+      "exploit": "demands span 1-100 with only four customers per route, so the instance is a bin-packing problem with a routing tie-break.",
+      "id": "d07-large-demand-tight",
+      "intended_specialization": "pack first (first-fit-decreasing to the certified minimum fleet), route second, and reject any move that raises the route count.",
+      "metadata": {},
+      "notes": "the 'pack first to the certified minimum fleet' half of the intended specialization was measured and is WRONG.  vrp-ils does sit exactly one route above the Martello-Toth L2 bound on every train instance and a packing into the bound is reachable, but routing it costs 20-90% more, and an ejection-chain elimination of one route from vrp-ils's own solution, fully descended, still costs 32% more.  vehicle_fixed_cost is 0.0 and the fleet is unlimited, so a route costs its two depot legs and nothing else while a 98%-full packing leaves no freedom in which customers share a vehicle.  The built specialist keeps the other half -- at 93% mean fill nearly every inter-route move is capacity blocked, so it adds the exact two-route re-partition, which scores every capacity-feasible two-way split of a union of six to ten customers.",
+      "params": {
+        "avg_route_size": 4.0,
+        "demand_shape": "large",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ]
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 47000,
+        "validation": 347000
+      },
+      "specialist_solver": "vrp-spec-large-demand",
+      "subproblem": "cvrp",
+      "tranche": 2
+    },
+    {
+      "base_seed": 48000,
+      "cost_of_not_knowing": "one global candidate width is wrong for both halves: too narrow for the sparse half, wastefully wide for the dense one.",
+      "exploit": "exactly half the customers are drawn around four centres and half uniformly, so the instance contains two regimes at once.",
+      "id": "d08-random-clustered",
+      "intended_specialization": "detect which regime each customer is in (local density) and use a different candidate width and removal operator for each.",
+      "metadata": {},
+      "notes": "",
+      "params": {
+        "avg_route_size": 12.0,
+        "demand_shape": "uniform",
+        "depot_position": "random",
+        "family": "random-clustered",
+        "n_customers": [
+          80,
+          100
+        ]
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 48000,
+        "validation": 348000
+      },
+      "specialist_solver": null,
+      "subproblem": "cvrp",
+      "tranche": 0
+    },
+    {
+      "base_seed": 49000,
+      "cost_of_not_knowing": "the general solver spends removals uniformly over the map while every barrier-related decision is concentrated at one gate.",
+      "exploit": "a river splits the city and there is exactly one bridge, so the metric is non-Euclidean and every cross-river arc is routed through one gate.  The depot is on one bank, so the far bank is reachable only through that gate.",
+      "id": "d09-barrier-one-bridge",
+      "intended_specialization": "*soft* bank awareness: construct per bank, then let the search cross freely, and aim the perturbation at the gate -- remove the customers nearest the bridge on both banks, which is where the only decisions that involve the barrier live.",
+      "metadata": {},
+      "notes": "docs/problem-class-lineup.md section 5.1 records a *negative* barrier probe: a hard side-split specialist lost to vrp-ils by 3.23% at three bridges and tied at one.  That document's own diagnosis is that the specialist was wrong, not the family -- 'route within a side, and when you must cross, cross at the nearest bridge' is the specialization it names as untried.  This row builds that one: nothing is forbidden, only the construction and the ruin are bank-aware, and the bridge count is one so the gate is unambiguous.",
+      "params": {
+        "avg_route_size": 8.0,
+        "bridges": 1,
+        "demand_shape": "uniform",
+        "depot_position": "eccentric",
+        "family": "barrier",
+        "n_customers": [
+          60,
+          80
+        ]
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 49000,
+        "validation": 349000
+      },
+      "specialist_solver": "vrp-spec-barrier",
+      "subproblem": "cvrp",
+      "tranche": 1
+    },
+    {
+      "base_seed": 50000,
+      "cost_of_not_knowing": "the general solver re-derives a load sum on every candidate move for a constraint that is a constant.",
+      "exploit": "every demand is 1, so capacity is a pure cardinality constraint: each route holds exactly nine customers and no packing search is needed at all.",
+      "id": "d10-unitary-balanced",
+      "intended_specialization": "balanced k-medoid partition into equal-cardinality routes, then TSP within each; every capacity check in the inner loop becomes a length check that can be maintained in O(1).",
+      "metadata": {},
+      "notes": "the packing half of this card is already solved by the baseline: vrp-ils reaches ceil(n/9) routes with every route at exactly nine on every train instance.  What the exact cardinality really buys is (a) an O(1) capacity predicate in place of a demand-vector sum, and (b) the observation that relocation is dead when every route is full, so the surviving inter-route move is the cardinality-preserving three-route cyclic transfer.",
+      "params": {
+        "avg_route_size": 9.0,
+        "demand_shape": "unitary",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          70,
+          90
+        ]
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 50000,
+        "validation": 350000
+      },
+      "specialist_solver": "vrp-spec-unitary",
+      "subproblem": "cvrp",
+      "tranche": 2
+    },
+    {
+      "base_seed": 51000,
+      "cost_of_not_knowing": "the general solver runs a forward time scan on every candidate move, so most of its feasibility work is spent proving that an unconstrained customer is unconstrained.",
+      "exploit": "only 40% of customers have a real time window; the other 60% are open all day.  The constrained minority forms the skeleton of every feasible plan.",
+      "id": "d11-vrptw-rush-hour",
+      "intended_specialization": "schedule the windowed customers first into a feasible skeleton, then insert the open customers as pure distance fill, and never spend a time-feasibility scan on a move that touches only open customers.",
+      "metadata": {},
+      "notes": "",
+      "params": {
+        "avg_route_size": 8.0,
+        "demand_shape": "uniform",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          40,
+          55
+        ],
+        "service_time": 10.0,
+        "slack": 1.35,
+        "window_width": [
+          120.0,
+          300.0
+        ],
+        "windowed_fraction": 0.4
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 51000,
+        "validation": 351000
+      },
+      "specialist_solver": null,
+      "subproblem": "vrptw",
+      "tranche": 0
+    },
+    {
+      "base_seed": 52000,
+      "cost_of_not_knowing": "a purely spatial candidate list on a tight-window instance is mostly infeasible moves; the effective branching factor is far below the nominal k and the solver does not know it.",
+      "exploit": "windows are narrow and every customer has one, and because the witness routing that generated them visited each cluster in one sweep, temporal and spatial neighbourhoods coincide.",
+      "id": "d12-vrptw-tight-clustered",
+      "intended_specialization": "make candidate lists space-*and*-time nearest, so the search never evaluates a geometrically close move that is temporally impossible.",
+      "metadata": {},
+      "notes": "",
+      "params": {
+        "avg_route_size": 8.0,
+        "demand_shape": "uniform",
+        "depot_position": "central",
+        "family": "clustered",
+        "n_customers": [
+          40,
+          55
+        ],
+        "service_time": 10.0,
+        "slack": 1.25,
+        "window_width": [
+          100.0,
+          240.0
+        ],
+        "windowed_fraction": 1.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 52000,
+        "validation": 352000
+      },
+      "specialist_solver": null,
+      "subproblem": "vrptw",
+      "tranche": 0
+    },
+    {
+      "base_seed": 53000,
+      "cost_of_not_knowing": "zero.  If the mismatched specialist clears the headroom gate, the apparatus is rewarding implementation differences or timing noise and every positive fixed-cost row is void.",
+      "exploit": "none -- the per-vehicle cost is zero",
+      "id": "c01-fleet-cost-control",
+      "intended_specialization": "run the fleet-cost ejection-chain specialist despite there being no value in eliminating a route; it must not beat the general baseline on this negative control",
+      "metadata": {
+        "axis": "vehicle_fixed_cost",
+        "fixed_cost_level": "control",
+        "study": "headroom-by-construction"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 4.0,
+        "demand_shape": "large",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ],
+        "vehicle_fixed_cost": 0.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 53000,
+        "validation": 353000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 3
+    },
+    {
+      "base_seed": 54000,
+      "cost_of_not_knowing": "the general improving neighbourhood cannot cross a temporarily worse capacity-feasible assignment to remove a vehicle, although this low cost may correctly be too small to pay for that move",
+      "exploit": "each extra vehicle costs 2,000 distance-equivalent units, below the previously observed one-route elimination crossover",
+      "id": "c02-fleet-cost-low",
+      "intended_specialization": "use an ejection chain to empty a route, then fully descend and keep the result only when the complete fixed-cost objective falls",
+      "metadata": {
+        "axis": "vehicle_fixed_cost",
+        "fixed_cost_level": "low",
+        "study": "headroom-by-construction"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 4.0,
+        "demand_shape": "large",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ],
+        "vehicle_fixed_cost": 2000.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 54000,
+        "validation": 354000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 3
+    },
+    {
+      "base_seed": 55000,
+      "cost_of_not_knowing": "near-full routes make relocate and swap sequences infeasible or locally worsening, so a solver without a route-elimination move can pay for one avoidable vehicle on the deployment objective",
+      "exploit": "each extra vehicle costs 6,000 distance-equivalent units, just above the one-instance crossover reported by the prior study",
+      "id": "c03-fleet-cost-medium",
+      "intended_specialization": "cross the capacity barrier with route-targeted ejection chains, then re-optimize travel and accept only an objective improvement",
+      "metadata": {
+        "axis": "vehicle_fixed_cost",
+        "fixed_cost_level": "medium",
+        "study": "headroom-by-construction"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 4.0,
+        "demand_shape": "large",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ],
+        "vehicle_fixed_cost": 6000.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 55000,
+        "validation": 355000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 3
+    },
+    {
+      "base_seed": 56000,
+      "cost_of_not_knowing": "the generic search can improve arcs indefinitely while remaining one vehicle above a reachable packing because none of its atomic moves can traverse the full capacity barrier",
+      "exploit": "each extra vehicle costs 10,000 distance-equivalent units, so fleet count dominates the local travel penalty of re-partitioning",
+      "id": "c04-fleet-cost-high",
+      "intended_specialization": "explicitly eliminate a route by ejection chain, repair and full descent, without ever accepting a worse complete objective",
+      "metadata": {
+        "axis": "vehicle_fixed_cost",
+        "fixed_cost_level": "high",
+        "study": "headroom-by-construction"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 4.0,
+        "demand_shape": "large",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ],
+        "vehicle_fixed_cost": 10000.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 56000,
+        "validation": 356000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 3
+    },
+    {
+      "base_seed": 57000,
+      "cost_of_not_knowing": "zero, if the mechanism claim is right.  This row is the discriminating control: it holds the objective fixed at c04's level and removes only the tightness, so a gain here would show the specialist's advantage is a general missing operator rather than the planted packing structure",
+      "exploit": "the same high vehicle-day cost as c04 with the capacity barrier removed: routes average ten customers rather than four, so mean fill is far below c04's 93% and ordinary relocate, swap and 2-opt* moves are not capacity-blocked",
+      "id": "c05-fleet-cost-loose-packing",
+      "intended_specialization": "none should be available.  The ejection chain exists to cross a capacity barrier; with slack in every route the corrected generic descent can consolidate routes on its own",
+      "metadata": {
+        "added": "2026-08-29, after the original pre-registration; see the study document section 7",
+        "axis": "capacity_tightness",
+        "fixed_cost_level": "high",
+        "study": "headroom-by-construction"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 10.0,
+        "demand_shape": "large",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ],
+        "vehicle_fixed_cost": 10000.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 57000,
+        "validation": 357000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 3
+    },
+    {
+      "base_seed": 58000,
+      "cost_of_not_knowing": "one avoidable vehicle per instance where the chain closes; the robustness probe in vrp-headroom-by-construction.md section 10.3 saw +1.65% here with a per-instance fixed cost",
+      "exploit": "d02's geometry (three customers per route) with a vehicle-day cost of 6x the baseline's train-zone per-route travel (926): many short routes, each elimination worth one whole route's travel",
+      "id": "c06-fleet-short-routes",
+      "intended_specialization": "eliminate a route by capacity-feasible ejection chain, descend, keep only a complete-objective improvement",
+      "metadata": {
+        "added": "2026-09-06, docs/prereg-headroom-survey-fleet-cost-families.md",
+        "axis": "family x vehicle_fixed_cost",
+        "fixed_cost_rule": "6x mean per-route travel of vrp-ils at F=0 on 8 train instances, 1.0 s, rounded to 100",
+        "prediction": "indicative +1.652% (n=32, not pre-registered); prediction: clears the gate",
+        "study": "fleet-cost-families"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 3.0,
+        "demand_shape": "uniform",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ],
+        "vehicle_fixed_cost": 5600.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 58000,
+        "validation": 358000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 4
+    },
+    {
+      "base_seed": 59000,
+      "cost_of_not_knowing": "one avoidable vehicle per instance where the chain closes; section 10.3 saw +4.75%, the largest effect the project has measured",
+      "exploit": "d06's bimodal demand (a heavy minority of large customers) with a vehicle-day cost of 6x per-route travel (1202): large customers pin the packing, small ones are the slack the chain moves",
+      "id": "c07-fleet-heavy-tail",
+      "intended_specialization": "the same ejection chain; small customers are cheap to eject and reinsert, so chains close where relocate/swap are blocked by the large ones",
+      "metadata": {
+        "added": "2026-09-06, docs/prereg-headroom-survey-fleet-cost-families.md",
+        "axis": "family x vehicle_fixed_cost",
+        "fixed_cost_rule": "6x mean per-route travel of vrp-ils at F=0 on 8 train instances, 1.0 s, rounded to 100",
+        "prediction": "indicative +4.748% (n=32); prediction: clears the gate, the largest row",
+        "study": "fleet-cost-families"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 8.0,
+        "demand_shape": "small-large",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ],
+        "vehicle_fixed_cost": 7200.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 59000,
+        "validation": 359000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 4
+    },
+    {
+      "base_seed": 60000,
+      "cost_of_not_knowing": "small; section 10.3 saw +0.56% undetected (route delta -0.06)",
+      "exploit": "d04's clustered map with a vehicle-day cost of 6x per-route travel (931): the only slack for a displaced customer is in another suburb",
+      "id": "c08-fleet-suburbs",
+      "intended_specialization": "the same ejection chain; expected to close rarely because reinsertion across clusters costs more than a vehicle saves",
+      "metadata": {
+        "added": "2026-09-06, docs/prereg-headroom-survey-fleet-cost-families.md",
+        "axis": "family x vehicle_fixed_cost",
+        "fixed_cost_rule": "6x mean per-route travel of vrp-ils at F=0 on 8 train instances, 1.0 s, rounded to 100",
+        "prediction": "indicative +0.564% (CI -0.09..+1.48, n=32); prediction: below the gate or underpowered -- the family effect",
+        "study": "fleet-cost-families"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 10.0,
+        "demand_shape": "uniform",
+        "depot_position": "central",
+        "family": "clustered",
+        "n_customers": [
+          70,
+          90
+        ],
+        "vehicle_fixed_cost": 5600.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 60000,
+        "validation": 360000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 4
+    },
+    {
+      "base_seed": 61000,
+      "cost_of_not_knowing": "small; section 10.3 saw +0.23% undetected (route delta -0.03)",
+      "exploit": "d09's river-with-bridges metric with a vehicle-day cost of 6x per-route travel (1771): slack on the other bank is expensive to reach",
+      "id": "c09-fleet-barrier",
+      "intended_specialization": "the same ejection chain; expected to close rarely",
+      "metadata": {
+        "added": "2026-09-06, docs/prereg-headroom-survey-fleet-cost-families.md",
+        "axis": "family x vehicle_fixed_cost",
+        "fixed_cost_rule": "6x mean per-route travel of vrp-ils at F=0 on 8 train instances, 1.0 s, rounded to 100",
+        "prediction": "indicative +0.225% (CI -0.09..+0.79, n=32); prediction: resolved null or underpowered",
+        "study": "fleet-cost-families"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 8.0,
+        "demand_shape": "uniform",
+        "depot_position": "eccentric",
+        "family": "barrier",
+        "n_customers": [
+          60,
+          80
+        ],
+        "vehicle_fixed_cost": 10600.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 61000,
+        "validation": 361000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 4
+    },
+    {
+      "base_seed": 62000,
+      "cost_of_not_knowing": "zero if the packing bound binds; this row is the packing-bound control for the family sweep -- a high fixed cost alone must not produce headroom",
+      "exploit": "d03's eccentric depot and 25-customer routes with a vehicle-day cost of 6x per-route travel (2658): 4-5 routes per instance at 88% fill, so the fleet is at its packing bound",
+      "id": "c10-fleet-long-radial",
+      "intended_specialization": "none should be available: with k-1 routes the demand does not fit (0.884 x 4.5 / 3.5 > 1 on train), so the chain cannot close",
+      "metadata": {
+        "added": "2026-09-06, docs/prereg-headroom-survey-fleet-cost-families.md",
+        "axis": "family x vehicle_fixed_cost",
+        "fixed_cost_rule": "6x mean per-route travel of vrp-ils at F=0 on 8 train instances, 1.0 s, rounded to 100",
+        "prediction": "prediction: null or worse (the specialist spends budget on chains that cannot close)",
+        "study": "fleet-cost-families"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 25.0,
+        "demand_shape": "uniform",
+        "depot_position": "eccentric",
+        "family": "uniform",
+        "n_customers": [
+          90,
+          110
+        ],
+        "vehicle_fixed_cost": 15900.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 62000,
+        "validation": 362000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 4
+    },
+    {
+      "base_seed": 63000,
+      "cost_of_not_knowing": "between c04 and c08; unmeasured before",
+      "exploit": "d08's half-clustered, half-uniform map with a random depot and a vehicle-day cost of 6x per-route travel (1507)",
+      "id": "c11-fleet-random-clustered",
+      "intended_specialization": "the same ejection chain; the uniform half supplies cheap reinsertion, the clustered half does not",
+      "metadata": {
+        "added": "2026-09-06, docs/prereg-headroom-survey-fleet-cost-families.md",
+        "axis": "family x vehicle_fixed_cost",
+        "fixed_cost_rule": "6x mean per-route travel of vrp-ils at F=0 on 8 train instances, 1.0 s, rounded to 100",
+        "prediction": "prediction: positive, between the uniform and the clustered rows; may be underpowered at n=64",
+        "study": "fleet-cost-families"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 12.0,
+        "demand_shape": "uniform",
+        "depot_position": "random",
+        "family": "random-clustered",
+        "n_customers": [
+          80,
+          100
+        ],
+        "vehicle_fixed_cost": 9000.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 63000,
+        "validation": 363000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 4
+    },
+    {
+      "base_seed": 64000,
+      "cost_of_not_knowing": "one avoidable vehicle where total slack >= 9; ruin-recreate can also empty a light route by itself, so the gap to the baseline should be smaller than c04's",
+      "exploit": "d10's unit demands (capacity 9) with a vehicle-day cost of 6x per-route travel (1236): any customer fits any slack slot, so chains always close if slack exists",
+      "id": "c12-fleet-unitary",
+      "intended_specialization": "the same ejection chain; here the barrier is purely that every single relocate is distance-worsening until the route is empty",
+      "metadata": {
+        "added": "2026-09-06, docs/prereg-headroom-survey-fleet-cost-families.md",
+        "axis": "family x vehicle_fixed_cost",
+        "fixed_cost_rule": "6x mean per-route travel of vrp-ils at F=0 on 8 train instances, 1.0 s, rounded to 100",
+        "prediction": "prediction: clears the gate, smaller than c04 (compare c05 +0.83%)",
+        "study": "fleet-cost-families"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 9.0,
+        "demand_shape": "unitary",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          70,
+          90
+        ],
+        "vehicle_fixed_cost": 7400.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 64000,
+        "validation": 364000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 4
+    },
+    {
+      "base_seed": 65000,
+      "cost_of_not_knowing": "several avoidable vehicles per instance; unmeasured at this size",
+      "exploit": "c04's packing regime (large demands, four per route, 92% fill) at 150-200 customers and 45 routes, with a vehicle-day cost of 6x per-route travel (891); the scale probe",
+      "id": "c13-fleet-large-n",
+      "intended_specialization": "the same ejection chain, with many more candidate targets per instance and fewer ILS iterations at the 2 s budget",
+      "metadata": {
+        "added": "2026-09-06, docs/prereg-headroom-survey-fleet-cost-families.md",
+        "axis": "family x vehicle_fixed_cost",
+        "fixed_cost_rule": "6x mean per-route travel of vrp-ils at F=0 on 8 train instances, 1.0 s, rounded to 100",
+        "prediction": "prediction: clears the gate; route delta larger than c04's -0.66, percent gain of the same order",
+        "study": "fleet-cost-families"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 4.0,
+        "demand_shape": "large",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          150,
+          200
+        ],
+        "vehicle_fixed_cost": 5300.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 65000,
+        "validation": 365000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 4
+    },
+    {
+      "base_seed": 66000,
+      "cost_of_not_knowing": "one avoidable vehicle where the chain closes; sits between c04 (4 per route) and c05 (10 per route)",
+      "exploit": "d01's control geometry (uniform map, uniform demand, eight per route, 94% fill) with a vehicle-day cost of 6x per-route travel (1254): fleet cost on the roster's negative-control map",
+      "id": "c14-fleet-medium-routes",
+      "intended_specialization": "the same ejection chain",
+      "metadata": {
+        "added": "2026-09-06, docs/prereg-headroom-survey-fleet-cost-families.md",
+        "axis": "family x vehicle_fixed_cost",
+        "fixed_cost_rule": "6x mean per-route travel of vrp-ils at F=0 on 8 train instances, 1.0 s, rounded to 100",
+        "prediction": "prediction: clears the gate, around +1%",
+        "study": "fleet-cost-families"
+      },
+      "notes": "",
+      "params": {
+        "avg_route_size": 8.0,
+        "demand_shape": "uniform",
+        "depot_position": "central",
+        "family": "uniform",
+        "n_customers": [
+          60,
+          80
+        ],
+        "vehicle_fixed_cost": 7500.0
+      },
+      "seeds": {
+        "challenge": "derived from ALGOFINDER_CHALLENGE_KEY; never committed",
+        "train": 66000,
+        "validation": 366000
+      },
+      "specialist_solver": "vrp-spec-fleet-cost",
+      "subproblem": "cvrp",
+      "tranche": 4
+    }
+  ],
+  "summary": {
+    "per_distribution": {
+      "c10-fleet-long-radial": {
+        "budgets": {
+          "2.0": {
+            "found_percent": null,
+            "headroom_ci": [
+              -0.1421316307633909,
+              -0.04477863966285937
+            ],
+            "headroom_percent": -0.09348936812870129,
+            "headroom_significant": true,
+            "instances": 64,
+            "mean_certified_gap_percent": {
+              "general": 3.6405398580828656,
+              "specialist": 3.7373568640785755
+            },
+            "metadata": {
+              "found": null,
+              "minimum_credible_headroom_percent": 0.25,
+              "recovery_ci_resamples": null,
+              "recovery_ci_resamples_kept": null,
+              "specialist": {
+                "ci_high": -0.04477863966285937,
+                "ci_low": -0.1421316307633909,
+                "instances": 64,
+                "label": "specialist",
+                "mean_baseline_cost": 83372.23483298153,
+                "mean_cost": 83447.48413771865,
+                "mean_percent": -0.09348936812870129,
+                "median_percent": -0.04754169275196868,
+                "significant": true,
+                "win_rate": 0.21875
+              }
+            },
+            "specialization_recovery": null,
+            "specialization_recovery_ci": null,
+            "verdict": "denominator unusable: a human specialist does not credibly beat the general baseline on this distribution, so no search outcome on it can be interpreted"
+          }
+        },
+        "exploit": "d03's eccentric depot and 25-customer routes with a vehicle-day cost of 6x per-route travel (2658): 4-5 routes per instance at 88% fill, so the fleet is at its packing bound",
+        "specialist_solver": "vrp-spec-fleet-cost",
+        "zone": "validation"
+      }
+    },
+    "pooled": {
+      "2.0": {
+        "found_percent": null,
+        "headroom_ci": [
+          -0.1421316307633909,
+          -0.04477863966285937
+        ],
+        "headroom_percent": -0.09348936812870129,
+        "headroom_significant": true,
+        "instances": 64,
+        "metadata": {
+          "found": null,
+          "minimum_credible_headroom_percent": 0.25,
+          "recovery_ci_resamples": null,
+          "recovery_ci_resamples_kept": null,
+          "specialist": {
+            "ci_high": -0.04477863966285937,
+            "ci_low": -0.1421316307633909,
+            "instances": 64,
+            "label": "specialist",
+            "mean_baseline_cost": 83372.23483298153,
+            "mean_cost": 83447.48413771865,
+            "mean_percent": -0.09348936812870129,
+            "median_percent": -0.04754169275196868,
+            "significant": true,
+            "win_rate": 0.21875
+          }
+        },
+        "specialization_recovery": null,
+        "specialization_recovery_ci": null,
+        "verdict": "denominator unusable: a human specialist does not credibly beat the general baseline on this distribution, so no search outcome on it can be interpreted"
+      }
+    }
+  }
+}

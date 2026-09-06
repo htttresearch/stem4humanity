@@ -252,3 +252,40 @@ Tranche 4 closes with four rows over the gate (c06, c07, c08, c14), two
 resolved nulls (c09, c13), one row underpowered at n = 160 with a point estimate
 well below the gate (c11) and two "worse" rows at the packing bound
 (c10, c12), whose gated re-measurement follows in §9.
+
+## 9. The gated reference on c10 and c12 — measured 2026-09-06 (a check on the reference, not a replacement of §6)
+
+Same 64 validation instances, same protocol, `vrp-spec-fleet-cost` with
+`packing_gate=True` (commit `15dc8d1`). Files
+`public/results/vrp-headroom-families-gated-<row>.{json,md}`.
+
+| row | §6 (ungated) | gated | 95 % CI | wins | routes | ILS iterations gen / spec | verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| c12 unitary | −0.145 (worse) | **−0.033** | −0.077 .. +0.010 | 38 % | 9.30 → 9.30 | 49 / 31 | resolved null — parity, as predicted |
+| c10 long radial | −0.170 (worse) | **−0.093** | −0.142 .. −0.045 | 22 % | 4.50 → 4.50 | 15 / 5.3 | still worse — prediction failed |
+
+c12 behaves as §7 predicted: with the chain gated off the reference is the
+baseline plus a no-op and the row resolves to parity. c10 does not, and the
+diagnostics say why. The gate fires on **64 of 64** c10 instances (the
+baseline's routing sits at the L2 fleet bound everywhere), so no chain runs;
+yet the reference still completes 5 ILS iterations against the baseline's
+15. The remaining deficit is the reference's *other* difference from
+`vrp-ils`: `route_ruin_probability = 0.5`, a whole-route ruin half the time,
+which on 4–5-route instances of 25 customers removes a fifth of the
+customers per ruin and makes every regret repair three times as expensive.
+§10.1 of the construction study already showed this component contributes
+nothing on c04 ("dead weight"); on c10 it costs 0.09 %. The chain was the
+defect §6 named, and gating it halves the loss; the ruin is a second one.
+
+Consequence for the rows that count: none. On c06–c08 and c14 the route
+counts are 8–24 and the whole-route ruin removes 4–12 % of customers, the
+regime where §10.1 measured it as neutral; the gate is a no-op above the
+bound. Dropping `route_ruin_probability` to 0 by default is the obvious next
+change to the reference, and is not made here because no further tuning was
+declared; it is recorded for the next tranche.
+
+**Tranche 4 closes:** four rows over the gate (c06, c07, c08, c14), two
+resolved nulls (c09, c13), one underpowered at n = 160 well below the gate
+(c11), one packing-bound row at parity once the reference is gated (c12),
+and one packing-bound row on which the reference is still 0.09 % worse for a
+reason now identified (c10).
