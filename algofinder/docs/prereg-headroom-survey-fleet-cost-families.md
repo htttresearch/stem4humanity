@@ -1,0 +1,148 @@
+# Headroom survey, tranche 4: the vehicle-day cost across the roster's families
+
+**Status: pre-registration. Everything through §5 was committed before any
+validation instance of rows c06–c14 was generated or solved.** The only
+solves that preceded this commit were the train-zone calibration in §3, which
+is what fixes each row's cost. Results belong in §6, after the boundary.
+
+Branch `agent/headroom-survey`, copy 1, 2026-09-06. Part of the headroom
+survey H. asked for on 2026-09-06: more deployments on which the search has
+verified room over `vrp-ils`. This tranche is the zero-code part of that
+survey — nine rows that need no new solver, no new generator axis and no new
+specialist, because the reference (`vrp-spec-fleet-cost`, the route-targeted
+ejection chain) already exists and is already verified on c04.
+
+## 1. Question
+
+`vrp-headroom-by-construction.md` §9–10 established that the ejection chain
+is a real, conditional improvement over `vrp-ils` wherever a vehicle-day cost
+is high, and §10.3 probed four historical families with a per-instance cost
+and n = 32: uniform maps paid (+1.65 %, +4.75 %), clustered and barrier maps
+did not detectably (+0.56 %, +0.23 %). Those probes were explicitly not
+pre-registered and their numbers may not be quoted as results.
+
+This tranche asks the same question properly: **on which of the roster's
+geometries and demand shapes does the vehicle-day cost give the search a
+verified target?** Under `DEFINITIONS.md` and H.'s ruling of 2026-09-03
+("any real algorithmic improvement counts; a missing-operator win is a win")
+a row that clears the gate is a usable target for the search and for loop 1,
+whatever the distributional reading. The distributional question (§9 of the
+construction study) is not reopened here.
+
+Two rows are controls in the sense that they should *not* pay: c10, where
+the packing bound makes route elimination infeasible, and to a lesser extent
+c08/c09, where §10.3 predicts the chain rarely closes. A sweep in which every
+row pays would say the cost term alone manufactures headroom, which is the
+reading c01 already excludes; the sweep is informative only if it also
+returns some "no".
+
+## 2. Rows
+
+All rows: `subproblem = cvrp`, reference `vrp-spec-fleet-cost` at its
+published defaults, general baseline `vrp-ils` at its published defaults.
+Geometry and demand parameters are copied verbatim from the historical row
+named in each card; the **only** change is `vehicle_fixed_cost`. Base seeds
+58 000–66 000, disjoint from every zone used before (roster 41 000–52 000,
+construction 53 000–57 000, Track E and loop 1 manifests ≥ 10 M and 260 9xx).
+Machine-readable cards: `benchmark/vrp_constructed_distributions.py`,
+tranche 4.
+
+| row | copied from | family / depot / demand / per route | n | F |
+| --- | --- | --- | --- | --- |
+| c06-fleet-short-routes | d02 | uniform / central / uniform / 3 | 60–80 | 5 600 |
+| c07-fleet-heavy-tail | d06 | uniform / central / small-large / 8 | 60–80 | 7 200 |
+| c08-fleet-suburbs | d04 | clustered / central / uniform / 10 | 70–90 | 5 600 |
+| c09-fleet-barrier | d09 | barrier / eccentric / uniform / 8 | 60–80 | 10 600 |
+| c10-fleet-long-radial | d03 | uniform / eccentric / uniform / 25 | 90–110 | 15 900 |
+| c11-fleet-random-clustered | d08 | random-clustered / random / uniform / 12 | 80–100 | 9 000 |
+| c12-fleet-unitary | d10 | uniform / central / unitary / 9 | 70–90 | 7 400 |
+| c13-fleet-large-n | c04 × scale | uniform / central / large / 4 | 150–200 | 5 300 |
+| c14-fleet-medium-routes | d01 | uniform / central / uniform / 8 | 60–80 | 7 500 |
+
+## 3. How F was fixed (train zone only)
+
+§10.3 used F = 6 × the mean per-route travel, derived per instance. That is
+not a declarable constant. Here the same ratio is applied once per row to a
+train-zone statistic, before any validation instance exists:
+
+    F(row) = round_100( 6 × mean over 8 train instances of
+                         cost(vrp-ils, F = 0, 1.0 s) / routes )
+
+The ratio 6 is inherited from §10.3, which placed it above the ≈ 4.8× crossover
+at which eliminating a vehicle starts to pay on the c04 regime. The
+calibration ran on 2026-09-06 (78 s, single process, `nice 10`, thermal cell
+guard, CPU peak 79 °C):
+
+| row | mean n | routes | fill | per-route travel | F |
+| --- | --- | --- | --- | --- | --- |
+| c06 | 69.4 | 24.12 | 0.932 | 926 | 5 600 |
+| c07 | 65.5 | 8.88 | 0.915 | 1 202 | 7 200 |
+| c08 | 77.0 | 8.38 | 0.912 | 931 | 5 600 |
+| c09 | 73.2 | 9.50 | 0.954 | 1 771 | 10 600 |
+| c10 | 99.2 | 4.50 | 0.884 | 2 658 | 15 900 |
+| c11 | 84.6 | 7.50 | 0.936 | 1 507 | 9 000 |
+| c12 | 80.6 | 9.50 | 0.943 | 1 236 | 7 400 |
+| c13 | 165.5 | 44.75 | 0.924 | 891 | 5 300 |
+| c14 | 65.4 | 8.62 | 0.942 | 1 254 | 7 500 |
+
+`fill` is total demand over routes × capacity for the baseline's solution.
+Note that the generator's `avg_route_size` rule sets capacity from total
+demand, so every row is tightly packed (0.88–0.95); the rows differ in
+geometry and demand shape, not in slack. c10's fill of 0.884 over 4.5 routes
+means that k − 1 routes cannot carry the demand (0.884 × 4.5 / 3.5 > 1) on an
+average train instance, which is why it is the packing-bound control.
+
+## 4. Predictions, fixed now
+
+| row | prediction | basis |
+| --- | --- | --- |
+| c06 | clears the gate | §10.3 indicative +1.65 %, route Δ −0.65 |
+| c07 | clears the gate; largest row | §10.3 indicative +4.75 %, route Δ −0.60 |
+| c08 | below the gate or underpowered | §10.3 +0.56 % undetected, route Δ −0.06; the family effect |
+| c09 | resolved null or underpowered | §10.3 +0.23 % undetected, route Δ −0.03 |
+| c10 | **null or worse** | the packing bound binds; chains cannot close; the specialist spends budget for nothing (compare c01's −0.78 %) |
+| c11 | positive, between uniform and clustered rows; may be underpowered | half the map is uniform |
+| c12 | clears the gate, smaller than c04 | any customer fits any slack; ruin-recreate can also empty light routes, so the baseline gets part of the way (compare c05 +0.83 %) |
+| c13 | clears the gate; route Δ larger than c04's −0.66 | more targets per instance; fewer ILS iterations at 2 s |
+| c14 | clears the gate, around +1 % | between c04 (4 per route, +2.2 %) and c05 (10 per route, +0.8 %) |
+
+The pattern that would confirm §10.3's reading: uniform-map rows (c06, c07,
+c12, c13, c14) pay, clustered/barrier rows (c08, c09) do not, and the
+packing-bound row (c10) does not. The pattern that would refute it: c08 or
+c09 pays as much as the uniform rows (then geometry is not what gates the
+chain), or c10 pays (then something other than route elimination is being
+rewarded, and §6's route-count diagnostic must say what).
+
+## 5. Protocol and verdict rule (unchanged from the construction study §6)
+
+- baseline `vrp-ils`, published defaults; reference `vrp-spec-fleet-cost`,
+  published defaults, identical on every row; no tuning of any kind;
+- zone `validation`; `challenge` stays closed;
+- 64 instances per row, one replicate, 2.0 s identical wall-clock budget per
+  arm, arms interleaved per instance, one process at `nice -n 10`, under the
+  thermal cell guard (added to `benchmark/vrp_headroom.py` in this commit:
+  it holds *between* cells while CPU > 80 °C, never inside one, so matched
+  budgets stay matched; total wait is recorded in the result);
+- canonical paired bootstrap, 10 000 resamples;
+- gate: point estimate ≥ +0.25 % and the interval's lower end above zero;
+- power: a row whose interval still contains +0.25 % is extended to 160
+  validation instances as a strict superset; resolved and worse rows are not
+  extended;
+- diagnostics: route count per arm, iterations, wall time, certified bound;
+  a positive is interpreted only with a route-count mechanism;
+- the run is reported in full whatever it says; a null row is a result.
+
+Command:
+
+    python -m algofinder.benchmark.vrp_headroom \
+        --distributions c06-fleet-short-routes c07-fleet-heavy-tail \
+            c08-fleet-suburbs c09-fleet-barrier c10-fleet-long-radial \
+            c11-fleet-random-clustered c12-fleet-unitary c13-fleet-large-n \
+            c14-fleet-medium-routes \
+        --instances 64 --replicates 1 --budgets 2.0 --bound-seconds 0.75 \
+        --zone validation --out public/results/vrp-headroom-families.json
+
+Expected cost: 9 × 64 × 2 × 2 s ≈ 40 min of solves plus ≈ 7 min of bounds,
+plus thermal holds.
+
+---

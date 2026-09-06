@@ -79,6 +79,7 @@ from algofinder.report.specialization import (
     specialization_recovery,
 )
 from algofinder.solvers.base import InapplicableError, all_solvers
+from algofinder.agents.thermal import cell_guard, cell_wait_totals
 
 GENERAL_SOLVER = "vrp-ils"
 
@@ -146,6 +147,9 @@ def run_distribution(
         if bound_seconds is None:
             bounds.append(None)
             continue
+        # Thermal governor: hold between cells while the CPU is over the
+        # cell line, never inside one, so matched budgets stay matched.
+        cell_guard(log=lambda m: print(f"  {m}", flush=True))
         bound = vrp_lower_bound(
             np.asarray(state.distances, dtype=float),
             np.asarray(state.demands, dtype=float),
@@ -172,6 +176,7 @@ def run_distribution(
                 # drift is shared between the arms rather than assigned to
                 # whichever one happened to run during it.
                 for arm in arms:
+                    cell_guard(log=lambda m: print(f"  {m}", flush=True))
                     solver = arm.build()
                     if hasattr(solver, "seed"):
                         solver.seed = int(getattr(solver, "seed", 0)) + 1000 * replicate
@@ -239,6 +244,7 @@ def run_distribution(
             for descriptor, state in states
         ],
         "records": records,
+        "thermal_cell_waits": cell_wait_totals(),
     }
 
 
