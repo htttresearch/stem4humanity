@@ -1,0 +1,338 @@
+{
+ "unit-commitment:classic:g50h24-s262050-i0": {
+  "cost": 1080687.7627989678,
+  "proven": true,
+  "dual_bound": 1080687.7627989626,
+  "mip_gap": 0.0,
+  "wall_seconds": 0.5258564689975174
+ },
+ "unit-commitment:classic:g50h24-s262050-i1": {
+  "cost": 869509.5427466659,
+  "proven": true,
+  "dual_bound": 869509.5427466637,
+  "mip_gap": 0.0,
+  "wall_seconds": 0.9203600300024846
+ },
+ "unit-commitment:classic:g50h24-s262050-i2": {
+  "cost": 933184.85275718,
+  "proven": true,
+  "dual_bound": 933184.85275718,
+  "mip_gap": 0.0,
+  "wall_seconds": 0.343633027998294
+ },
+ "unit-commitment:classic:g50h24-s262050-i3": {
+  "cost": 917578.3481634919,
+  "proven": true,
+  "dual_bound": 917578.3481634908,
+  "mip_gap": 0.0,
+  "wall_seconds": 0.5627882059998228
+ },
+ "unit-commitment:classic:g50h24-s262050-i4": {
+  "cost": 848596.4759877045,
+  "proven": true,
+  "dual_bound": 848596.4759877037,
+  "mip_gap": 0.0,
+  "wall_seconds": 1.5373673279973445
+ },
+ "unit-commitment:classic:g50h24-s262050-i5": {
+  "cost": 924607.3982946164,
+  "proven": true,
+  "dual_bound": 924607.3982946188,
+  "mip_gap": 0.0,
+  "wall_seconds": 0.5500070289999712
+ },
+ "unit-commitment:classic:g50h24-s262050-i6": {
+  "cost": 1076139.7063991202,
+  "proven": true,
+  "dual_bound": 1076139.70639912,
+  "mip_gap": 0.0,
+  "wall_seconds": 1.1379660650018195
+ },
+ "unit-commitment:classic:g50h24-s262050-i7": {
+  "cost": 880266.9807007682,
+  "proven": true,
+  "dual_bound": 880266.9807007691,
+  "mip_gap": 0.0,
+  "wall_seconds": 1.337745475997508
+ },
+ "unit-commitment:classic:g50h24-s262050-i8": {
+  "cost": 916792.5347180387,
+  "proven": true,
+  "dual_bound": 916792.5347180376,
+  "mip_gap": 0.0,
+  "wall_seconds": 0.8475162600007025
+ },
+ "unit-commitment:classic:g50h24-s262050-i9": {
+  "cost": 1056678.7795981776,
+  "proven": true,
+  "dual_bound": 1056678.7795981767,
+  "mip_gap": 0.0,
+  "wall_seconds": 1.5663977980002528
+ },
+ "unit-commitment:classic:g50h24-s262050-i10": {
+  "cost": 1019047.53483018,
+  "proven": true,
+  "dual_bound": 1019047.5348301791,
+  "mip_gap": 0.0,
+  "wall_seconds": 4.126561901000969
+ },
+ "unit-commitment:classic:g50h24-s262050-i11": {
+  "cost": 969157.5821790203,
+  "proven": true,
+  "dual_bound": 969157.5821790189,
+  "mip_gap": 0.0,
+  "wall_seconds": 2.602760619996843
+ },
+ "unit-commitment:classic:g100h24-s262100-i0": {
+  "cost": 1902745.0479837433,
+  "proven": true,
+  "dual_bound": 1902745.0479837456,
+  "mip_gap": 0.0,
+  "wall_seconds": 7.605757024000923
+ },
+ "unit-commitment:classic:g100h24-s262100-i1": {
+  "cost": 1813707.737697779,
+  "proven": true,
+  "dual_bound": 1813707.7376977794,
+  "mip_gap": 0.0,
+  "wall_seconds": 10.54275139099991
+ },
+ "unit-commitment:classic:g100h24-s262100-i2": {
+  "cost": 1739981.7311734771,
+  "proven": true,
+  "dual_bound": 1739981.7311734883,
+  "mip_gap": 0.0,
+  "wall_seconds": 8.902136515000166
+ },
+ "unit-commitment:classic:g100h24-s262100-i3": {
+  "cost": 1763566.389961783,
+  "proven": true,
+  "dual_bound": 1763566.389961779,
+  "mip_gap": 0.0,
+  "wall_seconds": 4.313605113999074
+ },
+ "unit-commitment:classic:g100h24-s262100-i4": {
+  "cost": 2089411.6749209065,
+  "proven": true,
+  "dual_bound": 2089411.6749209045,
+  "mip_gap": 0.0,
+  "wall_seconds": 5.63060128899815
+ },
+ "unit-commitment:classic:g100h24-s262100-i5": {
+  "cost": 1917719.2476220636,
+  "proven": true,
+  "dual_bound": 1917719.2476220632,
+  "mip_gap": 0.0,
+  "wall_seconds": 5.606555903003027
+ },
+ "unit-commitment:classic:g100h24-s262100-i6": {
+  "cost": 1787154.0418235685,
+  "proven": true,
+  "dual_bound": 1787154.041823567,
+  "mip_gap": 0.0,
+  "wall_seconds": 6.063836238001386
+ },
+ "unit-commitment:classic:g100h24-s262100-i7": {
+  "cost": 2166684.7980570975,
+  "proven": true,
+  "dual_bound": 2166684.7980570896,
+  "mip_gap": 0.0,
+  "wall_seconds": 4.812399518999882
+ },
+ "unit-commitment:classic:g100h24-s262100-i8": {
+  "cost": 1876739.4713951522,
+  "proven": true,
+  "dual_bound": 1876739.4713951522,
+  "mip_gap": 0.0,
+  "wall_seconds": 3.1705828340018343
+ },
+ "unit-commitment:classic:g100h24-s262100-i9": {
+  "cost": 1881936.964006757,
+  "proven": true,
+  "dual_bound": 1881936.9640067748,
+  "mip_gap": 0.0,
+  "wall_seconds": 5.756730720000633
+ },
+ "unit-commitment:classic:g100h24-s262100-i10": {
+  "cost": 1839662.2307564311,
+  "proven": true,
+  "dual_bound": 1839662.2307564442,
+  "mip_gap": 0.0,
+  "wall_seconds": 5.793321319000825
+ },
+ "unit-commitment:classic:g100h24-s262100-i11": {
+  "cost": 2113574.05955051,
+  "proven": true,
+  "dual_bound": 2113574.0595505163,
+  "mip_gap": 0.0,
+  "wall_seconds": 1.5059411889997136
+ },
+ "unit-commitment:classic:g200h24-s262200-i0": {
+  "cost": 4143113.864430331,
+  "proven": true,
+  "dual_bound": 4143113.864430326,
+  "mip_gap": 0.0,
+  "wall_seconds": 13.276014299997769
+ },
+ "unit-commitment:classic:g200h24-s262200-i1": {
+  "cost": 3751928.5690603014,
+  "proven": true,
+  "dual_bound": 3751928.5690602893,
+  "mip_gap": 0.0,
+  "wall_seconds": 12.479541845001222
+ },
+ "unit-commitment:classic:g200h24-s262200-i2": {
+  "cost": 3668737.5041577187,
+  "proven": true,
+  "dual_bound": 3668737.504157701,
+  "mip_gap": 0.0,
+  "wall_seconds": 10.689467133001017
+ },
+ "unit-commitment:classic:g200h24-s262200-i3": {
+  "cost": 3672841.415726937,
+  "proven": true,
+  "dual_bound": 3672841.4157269485,
+  "mip_gap": 0.0,
+  "wall_seconds": 29.606869340997946
+ },
+ "unit-commitment:classic:g200h24-s262200-i4": {
+  "cost": 3955551.261503759,
+  "proven": true,
+  "dual_bound": 3955551.2615037602,
+  "mip_gap": 0.0,
+  "wall_seconds": 23.920268997000676
+ },
+ "unit-commitment:classic:g200h24-s262200-i5": {
+  "cost": 3683956.584013228,
+  "proven": true,
+  "dual_bound": 3683956.58401322,
+  "mip_gap": 0.0,
+  "wall_seconds": 11.539208680998854
+ },
+ "unit-commitment:classic:g200h24-s262200-i6": {
+  "cost": 4182109.2404035656,
+  "proven": true,
+  "dual_bound": 4182109.2404035744,
+  "mip_gap": 0.0,
+  "wall_seconds": 18.618817602997296
+ },
+ "unit-commitment:classic:g200h24-s262200-i7": {
+  "cost": 3809138.07716791,
+  "proven": true,
+  "dual_bound": 3809138.077167909,
+  "mip_gap": 0.0,
+  "wall_seconds": 12.000558197003556
+ },
+ "unit-commitment:classic:g200h24-s262200-i8": {
+  "cost": 3974129.9619117025,
+  "proven": true,
+  "dual_bound": 3974129.9619116825,
+  "mip_gap": 0.0,
+  "wall_seconds": 20.35760238000148
+ },
+ "unit-commitment:classic:g200h24-s262200-i9": {
+  "cost": 3791547.0017240103,
+  "proven": true,
+  "dual_bound": 3791547.0017240327,
+  "mip_gap": 0.0,
+  "wall_seconds": 34.60225552799966
+ },
+ "unit-commitment:classic:g200h24-s262200-i10": {
+  "cost": 4026462.14605822,
+  "proven": true,
+  "dual_bound": 4026462.146058275,
+  "mip_gap": 0.0,
+  "wall_seconds": 11.56456564600012
+ },
+ "unit-commitment:classic:g200h24-s262200-i11": {
+  "cost": 3825781.3143245587,
+  "proven": true,
+  "dual_bound": 3825781.314322994,
+  "mip_gap": 0.0,
+  "wall_seconds": 11.486171053998987
+ },
+ "unit-commitment:classic:g400h24-s262400-i0": {
+  "cost": 7692179.266012097,
+  "proven": true,
+  "dual_bound": 7692179.2660121275,
+  "mip_gap": 0.0,
+  "wall_seconds": 260.859272462003
+ },
+ "unit-commitment:classic:g400h24-s262400-i1": {
+  "cost": 8091424.040507267,
+  "proven": true,
+  "dual_bound": 8091424.040507229,
+  "mip_gap": 0.0,
+  "wall_seconds": 63.10360767800012
+ },
+ "unit-commitment:classic:g400h24-s262400-i2": {
+  "cost": 7906948.099066672,
+  "proven": true,
+  "dual_bound": 7906948.099066693,
+  "mip_gap": 0.0,
+  "wall_seconds": 61.192709943999944
+ },
+ "unit-commitment:classic:g400h24-s262400-i3": {
+  "cost": 7789227.697267111,
+  "proven": true,
+  "dual_bound": 7789227.697267145,
+  "mip_gap": 0.0,
+  "wall_seconds": 243.32567431799907
+ },
+ "unit-commitment:classic:g400h24-s262400-i4": {
+  "cost": 7493943.129374435,
+  "proven": true,
+  "dual_bound": 7493943.129374346,
+  "mip_gap": 0.0,
+  "wall_seconds": 30.279860504997487
+ },
+ "unit-commitment:classic:g400h24-s262400-i5": {
+  "cost": 7883078.0294366125,
+  "proven": true,
+  "dual_bound": 7883078.0294366535,
+  "mip_gap": 0.0,
+  "wall_seconds": 91.89293286599786
+ },
+ "unit-commitment:classic:g400h24-s262400-i6": {
+  "cost": 7572433.223848576,
+  "proven": true,
+  "dual_bound": 7572433.2238485385,
+  "mip_gap": 0.0,
+  "wall_seconds": 54.78111398599867
+ },
+ "unit-commitment:classic:g400h24-s262400-i7": {
+  "cost": 7691893.985514221,
+  "proven": true,
+  "dual_bound": 7691893.9855142655,
+  "mip_gap": 0.0,
+  "wall_seconds": 42.01485961000071
+ },
+ "unit-commitment:classic:g400h24-s262400-i8": {
+  "cost": 7673204.108316426,
+  "proven": true,
+  "dual_bound": 7673204.108316447,
+  "mip_gap": 0.0,
+  "wall_seconds": 37.10316181300004
+ },
+ "unit-commitment:classic:g400h24-s262400-i9": {
+  "cost": 7317413.792773643,
+  "proven": true,
+  "dual_bound": 7317413.792773708,
+  "mip_gap": 0.0,
+  "wall_seconds": 225.75469316399904
+ },
+ "unit-commitment:classic:g400h24-s262400-i10": {
+  "cost": 7468881.65454346,
+  "proven": true,
+  "dual_bound": 7468881.654543436,
+  "mip_gap": 0.0,
+  "wall_seconds": 58.3244954949987
+ },
+ "unit-commitment:classic:g400h24-s262400-i11": {
+  "cost": 7999260.843454385,
+  "proven": true,
+  "dual_bound": 7999260.843454363,
+  "mip_gap": 0.0,
+  "wall_seconds": 37.70733409999957
+ }
+}

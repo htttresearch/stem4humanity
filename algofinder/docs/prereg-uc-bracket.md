@@ -93,3 +93,61 @@ Command:
         --out public/results/uc-bracket.json
 
 ---
+
+## 5. Results — measured 2026-09-06, after the boundary above
+
+Ran the §3 command verbatim (commit `7fe3655`; the family-generator work
+landed in the same tree but this bracket uses the original generator as
+declared). 144 solver runs plus 48 reference solves, all feasible, no
+fallbacks; 29 min wall of which 78 s were thermal holds. Every reference
+optimum was **proven** within its 300 s (mean wall 1.3 / 5.8 / 17.5 / 100.5 s
+at 50 / 100 / 200 / 400 units; max 261 s). File
+`public/results/uc-bracket.{json,md}`, incremental records in
+`uc-bracket.partial.jsonl` (ignored by git).
+
+| size | priority gap % | `uc-ils` gap % | HiGHS@2 s gap % | ils vs priority | HiGHS@2 s vs priority | ils vs HiGHS@2 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| 50 × 24 | +0.548 | +0.040 | +0.000 | +0.504 (+0.326 .. +0.698), 100 % | +0.544 (+0.360 .. +0.749), 100 % | −0.040 (−0.056 .. −0.027), 0 % |
+| 100 × 24 | +0.373 | +0.075 | +0.023 | +0.296 (+0.197 .. +0.403), 100 % | +0.348 (+0.238 .. +0.473), 100 % | −0.052 (−0.084 .. −0.028), 8 % |
+| 200 × 24 | +0.189 | +0.110 | +0.210 | +0.079 (+0.051 .. +0.108), 100 % | −0.021 (−0.090 .. +0.051), 42 % | **+0.100 (+0.042 .. +0.155), 83 %** |
+| 400 × 24 | +0.184 | +0.122 | **+46.28** | +0.063 (+0.025 .. +0.127), 100 % | −46.0 (−48.1 .. −43.9), 0 % | **+31.5 (+30.5 .. +32.5), 100 %** |
+
+Diagnostics: HiGHS at 2 s proved optimality on 10/12 instances at 50 units,
+1/12 at 100, 0/12 at 200 and 400; it never fell back, but at 400 units its
+2 s incumbent is the root heuristic's, 46 % above the optimum. `uc-ils`
+completed 8–12 ILS iterations at 50 units, 1–10 at 100, 0–2 at 200 and 0–1 at
+400 (1 800–2 800 evaluations in 2 s), so at 200+ units its number is the
+descent from the priority list alone.
+
+### Against the predictions
+
+| prediction | outcome |
+| --- | --- |
+| priority gap +0.2 to +2 %, not shrinking with size | +0.55 → +0.18 %: **it shrinks** — the generator's uniform, size-independent unit parameters make the priority order closer to optimal as the fleet averages out |
+| `uc-ils` ≤ 0.1 % at 50–100, +0.1 to +0.5 % at 200–400 | +0.04 / +0.08 / +0.11 / +0.12 %: right at 50–100, better than predicted at 200–400 (the descent alone suffices on this generator) |
+| HiGHS at 2 s optimal through 100 units; at 200–400 an incumbent below `uc-ils` or a fallback | optimal-quality through 100 (+0.02 %); at 200 an incumbent *above* `uc-ils` (+0.21 vs +0.11 %); at 400 catastrophically above (+46 %); no fallback |
+| all references proven at ≤ 200; not all at 400 | all 48 proven, 400 units in ≤ 261 s |
+| ils vs priority clears the gate at every size | clears at 50 and 100 (+0.50, +0.30 %); **positive with the interval above zero but below +0.25 % at 200 and 400** |
+| ils vs HiGHS negative at ≤ 200, undecided at 400 | negative at 50–100; **positive at 200** (+0.10 %, CI above zero, 83 % wins); overwhelming at 400 |
+
+### Verdict
+
+The result that §4 said would un-freeze the class as a campaign target has
+occurred, one size earlier than predicted: **at 200 units × 24 h the
+competent heuristic beats the time-limited MILP at matched budget, with the
+reference optimum still proven on every instance; at 400 units the MILP's
+2 s answer is not usable at all.** The honest campaign size on this
+generator is 200–400 units, where the search's headroom is the gap between
+the heuristic and the proven optimum (+0.11 to +0.12 %) plus whatever the
+MILP cannot reach in the budget.
+
+Two cautions carry forward. The original generator is easy — uniform unit
+parameters, a sinusoidal day, free-start states — and the priority list
+already sits within 0.2 % of the optimum at 200+ units, so the room for a
+search there is small in absolute terms. The family generator built the same
+afternoon (Kazarlis-style units, hot/cold starts, locked initial states, real
+ONS load days) is where the development observations put the priority list
+1–5 % and `uc-ils` 0.006–2.6 % above the optimum with proof times 6–22 s at
+20–100 units; its bracket is the next pre-registration, and the deployment
+story (a declared unit fleet and load distribution, a hand specialist, a
+campaign) is a scope revision H. makes.
