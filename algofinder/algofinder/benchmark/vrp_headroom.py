@@ -137,8 +137,15 @@ def run_distribution(
     bound_seconds: float | None = 1.0,
     bound_iterations: int = 600,
     verbose: bool = False,
+    progress_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Run every arm on every instance of one distribution, at every budget."""
+    """Run every arm on every instance of one distribution, at every budget.
+
+    ``progress_path``: every record is appended there as one JSON line the
+    moment it exists, and a preliminary paired estimate is printed every few
+    instances (AGENTS.md, "write results as you go").  Preliminary means
+    preliminary: a mean over part of the manifest is a hint, not a result.
+    """
     descriptors = distribution.build(zone, count=instances)
     states = [(descriptor, build_state(descriptor)) for descriptor in descriptors]
 
@@ -234,6 +241,24 @@ def run_distribution(
                             "certified_gap_percent": certified_gap_percent(cost, bound),
                         }
                     )
+                    if progress_path is not None:
+                        with progress_path.open("a") as handle:
+                            handle.write(json.dumps(records[-1]) + "\n")
+                done = sum(1 for r in records if r["budget_seconds"] == budget and r["replicate"] == replicate and r["arm"] == arms[0].label)
+                if verbose and len(arms) >= 2 and (done % 8 == 0 or done == len(states)):
+                    pivot = _pivot(records, budget)
+                    base_costs = pivot.get(arms[0].label, {})
+                    for arm in arms[1:]:
+                        other = pivot.get(arm.label, {})
+                        shared = [name for name in base_costs if name in other]
+                        if len(shared) >= 4:
+                            delta = paired_delta(arm.label, [base_costs[n] for n in shared], [other[n] for n in shared], bootstrap=400)
+                            print(
+                                f"  preliminary {distribution.id} {arm.label} vs {arms[0].label}: "
+                                f"n={len(shared)}/{len(states)} gain {delta.mean_percent:+.3f}% "
+                                f"({delta.ci_low:+.3f}..{delta.ci_high:+.3f}) wins {delta.win_rate*100:.0f}%",
+                                flush=True,
+                            )
         if verbose:
             print(f"  {distribution.id} budget {budget}s done", flush=True)
     return {
@@ -511,6 +536,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         arguments.bound_seconds = None
 
     results = []
+    progress_path = None
+    if arguments.out:
+        progress_path = Path(arguments.out).with_suffix(".partial.jsonl")
+        progress_path.parent.mkdir(parents=True, exist_ok=True)
+        progress_path.write_text("")
+        print(f"appending every record to {progress_path} as it lands (preliminary)", flush=True)
     for identifier in arguments.distributions:
         distribution = SELECTABLE_DISTRIBUTIONS[identifier]
         if not arguments.quiet:
@@ -530,6 +561,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 bound_seconds=arguments.bound_seconds,
                 bound_iterations=arguments.bound_iterations,
                 verbose=not arguments.quiet,
+                progress_path=progress_path,
             )
         )
 
