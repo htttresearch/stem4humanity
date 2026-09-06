@@ -244,10 +244,11 @@ re-run: on them the reference's behaviour is identical above the bound.
 
 | row | n | headroom % | 95 % CI | wins | verdict |
 | --- | --- | --- | --- | --- | --- |
-| c11 random-clustered | 160 | +0.074 | −0.056 .. +0.250 | 20 % | resolved null (upper end at the gate) |
+| c11 random-clustered | 160 | +0.074 | −0.060 .. +0.270 | 20 % | still underpowered (the interval contains +0.25 %); the point estimate is a third of the gate, so it is not extended further |
 | c14 medium routes | 160 | **+0.271** | +0.037 .. +0.549 | 25 % | **clears the gate** — the fourth new row |
-| c13 large n | 160 | +0.097 | −0.026 .. +0.228 | 48 % | resolved null at 2 s; §6 item 4 stands: the row is budget-starved and a scaled-budget row is the right test |
+| c13 large n | 160 | +0.097 | −0.021 .. +0.219 | 48 % | resolved null at 2 s; §6 item 4 stands: the row is budget-starved and a scaled-budget row is the right test |
 
-Tranche 4 closes with four rows over the gate (c06, c07, c08, c14), three
-resolved nulls (c09, c11, c13) and two "worse" rows at the packing bound
+Tranche 4 closes with four rows over the gate (c06, c07, c08, c14), two
+resolved nulls (c09, c13), one row underpowered at n = 160 with a point estimate
+well below the gate (c11) and two "worse" rows at the packing bound
 (c10, c12), whose gated re-measurement follows in §9.

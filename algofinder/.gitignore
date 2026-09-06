@@ -5,3 +5,6 @@ __pycache__/
 *ollama.log
 config/scratch/
 private/
+
+# incremental (preliminary) records written by long runs; the final .json is canonical
+public/results/*.partial.jsonl
