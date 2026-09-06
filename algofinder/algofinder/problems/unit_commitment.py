@@ -49,6 +49,8 @@ class UnitCommitmentState:
         p_max: list[float] = []
         c_var: list[float] = []
         c_start: list[float] = []
+        c_start_cold: list[float] = []
+        cold_hours: list[int] = []
         min_up: list[int] = []
         min_down: list[int] = []
         initial_age: list[int] = []
@@ -57,6 +59,8 @@ class UnitCommitmentState:
             p_max.append(float(generator["p_max"]))
             c_var.append(float(generator["c_var"]))
             c_start.append(float(generator["c_start"]))
+            c_start_cold.append(float(generator.get("c_start_cold", generator["c_start"])))
+            cold_hours.append(int(generator.get("cold_hours", 0)))
             min_up.append(int(generator["min_up"]))
             min_down.append(int(generator["min_down"]))
             initial_age.append(int(generator.get("initial_age", -min_down[-1])))
@@ -64,6 +68,10 @@ class UnitCommitmentState:
         p_max_vector = np.asarray(p_max, dtype=float)
         c_var_vector = np.asarray(c_var, dtype=float)
         c_start_vector = np.asarray(c_start, dtype=float)
+        c_start_cold_vector = np.asarray(c_start_cold, dtype=float)
+        cold_hours_vector = np.asarray(cold_hours, dtype=int)
+        if np.any(c_start_cold_vector < c_start_vector - 1e-9) or np.any(cold_hours_vector < 0):
+            raise ValueError("c_start_cold must be at least c_start and cold_hours non-negative")
         min_up_vector = np.asarray(min_up, dtype=int)
         min_down_vector = np.asarray(min_down, dtype=int)
         initial_age_vector = np.asarray(initial_age, dtype=int)
@@ -86,6 +94,10 @@ class UnitCommitmentState:
         self._p_max: NDArray[np.float64] = p_max_vector.copy()
         self._c_var: NDArray[np.float64] = c_var_vector.copy()
         self._c_start: NDArray[np.float64] = c_start_vector.copy()
+        self._c_start_cold: NDArray[np.float64] = c_start_cold_vector.copy()
+        self._cold_hours: NDArray[np.int64] = cold_hours_vector.copy()
+        self._c_start_cold.setflags(write=False)
+        self._cold_hours.setflags(write=False)
         self._min_up: NDArray[np.int64] = min_up_vector.copy()
         self._min_down: NDArray[np.int64] = min_down_vector.copy()
         self._initial_age: NDArray[np.int64] = initial_age_vector.copy()
@@ -121,6 +133,33 @@ class UnitCommitmentState:
     @property
     def c_start(self) -> NDArray[np.float64]:
         return self._c_start
+
+    @property
+    def c_start_cold(self) -> NDArray[np.float64]:
+        """Start-up cost after more than ``cold_hours`` consecutive off-hours."""
+        return self._c_start_cold
+
+    @property
+    def cold_hours(self) -> NDArray[np.int64]:
+        """Off-hours threshold: a start after more than this many is cold."""
+        return self._cold_hours
+
+    @property
+    def has_tiered_start(self) -> bool:
+        """True when some unit's cold start costs more than its hot start."""
+        return bool(np.any(self._c_start_cold > self._c_start + 1e-9))
+
+    def start_cost_after(self, unit: int, off_hours: int) -> float:
+        """Start-up cost of ``unit`` after ``off_hours`` consecutive off-hours.
+
+        Hot if ``off_hours <= cold_hours``, cold otherwise (the Kazarlis
+        convention, with the threshold counted from the last on-hour and the
+        initial age included).  With the default ``cold_hours = 0`` and
+        ``c_start_cold = c_start`` this is the constant ``c_start``.
+        """
+        if off_hours > int(self._cold_hours[unit]):
+            return float(self._c_start_cold[unit])
+        return float(self._c_start[unit])
 
     @property
     def min_up(self) -> NDArray[np.int64]:
@@ -214,6 +253,7 @@ class UnitCommitmentState:
         cost = 0.0
         for unit in self.units:
             previous_on = int(self._initial_age[unit]) > 0
+            off_hours = 0 if previous_on else -int(self._initial_age[unit])
             for hour in range(self.hours):
                 is_on = unit in [int(row[0]) for row in solution[hour]]
                 if is_on:
@@ -221,7 +261,10 @@ class UnitCommitmentState:
                         next(row[1] for row in solution[hour] if int(row[0]) == unit)
                     )
                     if not previous_on:
-                        cost += self._c_start[unit]
+                        cost += self.start_cost_after(unit, off_hours)
+                    off_hours = 0
+                else:
+                    off_hours += 1
                 previous_on = is_on
         return float(cost)
 

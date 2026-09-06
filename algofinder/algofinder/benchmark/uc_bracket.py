@@ -33,7 +33,7 @@ import numpy as np
 
 import algofinder.solvers.registry  # noqa: F401
 from algofinder.agents.thermal import cell_guard, cell_wait_totals
-from algofinder.instances.unit_commitment import generate_classic_instances
+from algofinder.instances.unit_commitment import generate_classic_instances, generate_family_instances
 from algofinder.problems.registry import get_problem
 from algofinder.report.specialization import paired_delta
 from algofinder.solvers.base import InapplicableError, all_solvers
@@ -63,11 +63,15 @@ def run_size(
     seed: int,
     progress_path: Path | None,
     reference_cache: dict[str, Any],
+    generator: str = "classic",
 ) -> list[dict[str, Any]]:
     problem = get_problem("unit-commitment")
     solvers = all_solvers()
     records: list[dict[str, Any]] = []
-    descriptors = generate_classic_instances(units, hours, count=instances, seed=seed, split="validation")
+    if generator == "family":
+        descriptors = generate_family_instances(units, hours, count=instances, seed=seed, split="validation")
+    else:
+        descriptors = generate_classic_instances(units, hours, count=instances, seed=seed, split="validation")
     costs: dict[str, dict[str, float]] = {label: {} for label, _ in ARMS}
     reference_costs: dict[str, float] = {}
     for index, instance in enumerate(descriptors):
@@ -88,6 +92,7 @@ def run_size(
             reference_cache[instance.name] = cached
         reference_costs[instance.name] = cached["cost"]
         base = {
+            "generator": generator,
             "units": units,
             "hours": hours,
             "instance": instance.name,
@@ -196,7 +201,7 @@ def render_markdown(summary: dict[str, Any], configuration: dict[str, Any]) -> s
     lines = [
         "# Unit-commitment bracket",
         "",
-        f"Fresh instances (seed block {SEED_BASE}+), matched budget {configuration['budget']} s per arm, "
+        f"Generator `{configuration.get('generator', 'classic')}`, fresh instances (seed block {SEED_BASE}+), matched budget {configuration['budget']} s per arm, "
         f"arms interleaved per instance; reference = `uc-milp-highs` at {configuration['reference_budget']} s, "
         "exact where proven. `gap` is percent above the reference; paired gains are instance-paired "
         "with a 10 000-resample bootstrap interval (positive = the first arm is cheaper).",
@@ -225,6 +230,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--instances", type=int, default=12)
     parser.add_argument("--budget", type=float, default=2.0)
     parser.add_argument("--reference-budget", type=float, default=300.0)
+    parser.add_argument("--generator", choices=["classic", "family"], default="classic")
     parser.add_argument("--out", required=True)
     arguments = parser.parse_args(argv)
 
@@ -249,11 +255,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 seed=SEED_BASE + units,
                 progress_path=progress_path,
                 reference_cache=reference_cache,
+                generator=arguments.generator,
             )
         )
         cache_path.write_text(json.dumps(reference_cache, indent=1))
         summary = summarize(records)
         configuration = {
+            "generator": arguments.generator,
             "units": arguments.units,
             "hours": arguments.hours,
             "instances": arguments.instances,

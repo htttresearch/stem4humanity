@@ -83,6 +83,11 @@ class UCExactDPSolver(Solver):
         started = perf_counter()
         trace = context.trace if context is not None else NullTraceRecorder()
         generator_count = state.generator_count
+        if getattr(state, "has_tiered_start", False):
+            raise InapplicableError(
+                "the exact DP caps ages at min up/down and cannot price a tiered "
+                "(hot/cold) start-up; use uc-milp-highs as the reference"
+            )
         hours = state.hours
         if generator_count > self.max_generators:
             raise InapplicableError(

@@ -26,6 +26,11 @@ Three-binary formulation per unit ``g`` and hour ``t``: ``u`` committed,
          sum_{s=t-DT+1..t} w[g,s] <= 1 - u[g,t]      (minimum down)
          initial-age carry-over: a unit on for ``a < UT`` hours stays on for
          ``UT - a`` more; off for ``a < DT`` hours stays off for ``DT - a``.
+         tiered start-up (when the instance has one): a cost variable
+         ``d[g,t] >= c_hot v[g,t]`` and ``d[g,t] >= c_cold (u[g,t] - sum_{s=1..H+1} u[g,t-s])``
+         with ``H = cold_hours`` and the pre-horizon ``u`` taken from the
+         initial age, so ``d`` is the cold cost exactly when the unit was off
+         for more than ``H`` hours before the start (Carrion--Arroyo 2006).
 
 ``v`` and ``w`` are left continuous in ``[0, 1]``: at a transition the balance
 row forces them integral, and away from one any positive value only adds
@@ -81,10 +86,14 @@ def build_milp(state: UnitCommitmentState) -> dict[str, Any]:
     demand = np.asarray(state.demand, dtype=float)
     reserve = np.asarray(state.reserve, dtype=float)
 
-    # column blocks: u, v, w, p; index (g, t) -> g * T + t
+    tiered = bool(state.has_tiered_start)
+    c_cold = np.asarray(state.c_start_cold, dtype=float)
+    cold_hours = np.asarray(state.cold_hours, dtype=int)
+
+    # column blocks: u, v, w, p (+ d, the tiered start-up cost); index (g, t) -> g * T + t
     block = n * t_count
-    u0, v0, w0, p0 = 0, block, 2 * block, 3 * block
-    ncol = 4 * block
+    u0, v0, w0, p0, d0 = 0, block, 2 * block, 3 * block, 4 * block
+    ncol = 5 * block if tiered else 4 * block
 
     def col(base: int, g: int, t: int) -> int:
         return base + g * t_count + t
@@ -93,7 +102,18 @@ def build_milp(state: UnitCommitmentState) -> dict[str, Any]:
     for g in range(n):
         for t in range(t_count):
             cost[col(p0, g, t)] = c_var[g]
-            cost[col(v0, g, t)] = c_start[g]
+            if tiered:
+                cost[col(d0, g, t)] = 1.0  # d carries the whole start-up cost
+            else:
+                cost[col(v0, g, t)] = c_start[g]
+
+    def history(g: int, s: int) -> float:
+        # pre-horizon commitment at hour -s (s >= 1) from the initial age:
+        # off for |a| hours then on before that; on units count as on.
+        age = int(initial_age[g])
+        if age > 0:
+            return 1.0
+        return 0.0 if s <= -age else 1.0
 
     rows: list[int] = []
     cols: list[int] = []
@@ -143,12 +163,26 @@ def build_milp(state: UnitCommitmentState) -> dict[str, Any]:
             entries = [(col(w0, g, s), 1.0) for s in range(max(0, t - dt + 1), t + 1)]
             entries.append((col(u0, g, t), 1.0))
             add(entries, -inf, 1.0)
+            if tiered:
+                # d >= c_hot * v
+                add([(col(d0, g, t), 1.0), (col(v0, g, t), -float(c_start[g]))], 0.0, inf)
+                # d >= c_cold * (u_t - sum_{s=1..H+1} u_{t-s});  pre-horizon terms are constants
+                entries = [(col(d0, g, t), 1.0), (col(u0, g, t), -float(c_cold[g]))]
+                constant = 0.0
+                for s_back in range(1, int(cold_hours[g]) + 2):
+                    if t - s_back >= 0:
+                        entries.append((col(u0, g, t - s_back), float(c_cold[g])))
+                    else:
+                        constant += float(c_cold[g]) * history(g, s_back - t)
+                add(entries, -constant, inf)
 
     lower = np.zeros(ncol)
     upper = np.ones(ncol)
     for g in range(n):
         for t in range(t_count):
             upper[col(p0, g, t)] = float(p_max[g])
+            if tiered:
+                upper[col(d0, g, t)] = float(c_cold[g])
         # initial-age carry-over, exactly as the verifier counts ages
         age = int(initial_age[g])
         if age > 0:
@@ -166,7 +200,7 @@ def build_milp(state: UnitCommitmentState) -> dict[str, Any]:
         "constraints": LinearConstraint(matrix, np.asarray(lb), np.asarray(ub)),
         "bounds": Bounds(lower, upper),
         "integrality": integrality,
-        "layout": {"u0": u0, "v0": v0, "w0": w0, "p0": p0, "n": n, "T": t_count},
+        "layout": {"u0": u0, "v0": v0, "w0": w0, "p0": p0, "d0": d0 if tiered else None, "n": n, "T": t_count, "tiered": tiered},
     }
 
 
@@ -223,7 +257,14 @@ class UCMilpHighsSolver(Solver):
             fallback = True
             proven = False
             priority = [-float(state.c_var[g]) for g in range(n)]
-            solution = priority_list_schedule(state, priority)
+            try:
+                solution = priority_list_schedule(state, priority)
+            except InapplicableError as error:
+                raise InapplicableError(
+                    f"HiGHS returned no incumbent (status {int(result.status)}: "
+                    f"{getattr(result, 'message', '')}) and the priority-list fallback "
+                    f"failed too: {error}"
+                ) from error
             if not state.verify(solution):
                 raise InapplicableError("no feasible commitment found")
         cost = float(state.objective_value(solution))

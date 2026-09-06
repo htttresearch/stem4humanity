@@ -1,4 +1,4 @@
-"""Unit-commitment instance generators: thermal classic and storage arbitrage.
+"""Unit-commitment instance generators: thermal classic, thermal family (2026-09-06), storage arbitrage.
 
 ``classic`` instances are thermal unit commitment problems: a demand
 curve with a fixed reserve requirement and a small fleet of generators
@@ -10,6 +10,12 @@ the 0.01 MWh grid). Best-known values come from the exact DP solvers.
 """
 
 from __future__ import annotations
+
+import json
+import math
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -80,6 +86,141 @@ def generate_classic_instances(
                     "generators": generators,
                     "demand": demand.tolist(),
                     "reserve": reserve.tolist(),
+                },
+                best_known=None,
+                split=split,
+            )
+        )
+    return records
+
+
+#: Unit families for :func:`generate_family_instances`, ranges after the
+#: Kazarlis et al. (1996) 10-unit system that the UC literature scales to
+#: 20-100 units: large base-load units with long minimum times and expensive
+#: cold starts, mid-merit units, and small peakers with short minimum times.
+#: ``share`` is the sampling weight; every other entry is a uniform range.
+UNIT_FAMILIES: tuple[dict[str, Any], ...] = (
+    {"name": "base", "share": 0.2, "p_max": (300.0, 500.0), "p_min_ratio": (0.30, 0.36),
+     "c_var": (15.0, 20.0), "min_up": (6, 8), "min_down": (6, 8),
+     "c_start_per_mw": (9.0, 11.0), "cold_ratio": (1.9, 2.1), "cold_hours": (4, 5)},
+    {"name": "mid", "share": 0.35, "p_max": (100.0, 200.0), "p_min_ratio": (0.15, 0.25),
+     "c_var": (20.0, 30.0), "min_up": (4, 6), "min_down": (4, 6),
+     "c_start_per_mw": (4.0, 6.0), "cold_ratio": (1.9, 2.1), "cold_hours": (3, 4)},
+    {"name": "peaker", "share": 0.45, "p_max": (40.0, 90.0), "p_min_ratio": (0.18, 0.30),
+     "c_var": (30.0, 60.0), "min_up": (1, 3), "min_down": (1, 3),
+     "c_start_per_mw": (0.5, 3.0), "cold_ratio": (1.5, 2.0), "cold_hours": (0, 2)},
+)
+
+_PROFILES_PATH = Path(__file__).resolve().parent.parent / "data" / "instances" / "load_profiles_ons_2026.json"
+
+
+@lru_cache(maxsize=1)
+def load_profiles() -> list[dict[str, Any]]:
+    """Real hourly load-day shapes (ONS, 2026, four subsystems), peak-normalised."""
+    with _PROFILES_PATH.open() as handle:
+        return list(json.load(handle)["profiles"])
+
+
+def generate_family_instances(
+    units: int | tuple[int, int],
+    hours: int = 24,
+    *,
+    count: int,
+    seed: int,
+    split: str = "test",
+    peak_factor: tuple[float, float] = (0.78, 0.88),
+    reserve_fraction: float = 0.10,
+    subsystems: tuple[str, ...] = ("N", "NE", "S", "SE"),
+) -> list[Instance]:
+    """Thermal UC instances at the field's minimum: unit families, tiered
+    start-up costs, non-free initial states, and demand from real load days.
+
+    Demand is a real ONS hourly day (peak-normalised, see
+    ``data/instances/load_profiles_ons_2026.json``) scaled so that the
+    day's peak is ``peak_factor`` of the fleet's capacity, then jittered by
+    2 %; ``hours`` beyond 24 chains consecutive days.  Reserve is a fixed
+    fraction of demand.  Initial states are drawn as on/off with an age
+    inside the unit's minimum times, so the first hours are constrained.
+    """
+    if isinstance(units, tuple):
+        unit_lo, unit_hi = units
+    else:
+        unit_lo = unit_hi = units
+    profiles = [p for p in load_profiles() if p["subsystem"] in subsystems]
+    if not profiles:
+        raise ValueError("no load profiles for the requested subsystems")
+    rng = np.random.default_rng(seed)
+    shares = np.asarray([f["share"] for f in UNIT_FAMILIES], dtype=float)
+    shares /= shares.sum()
+    records: list[Instance] = []
+    for index in range(count):
+        n = int(rng.integers(unit_lo, unit_hi + 1)) if unit_lo != unit_hi else unit_lo
+        generators = []
+        for _ in range(n):
+            family = UNIT_FAMILIES[int(rng.choice(len(UNIT_FAMILIES), p=shares))]
+            p_max = float(rng.uniform(*family["p_max"]))
+            min_up = int(rng.integers(family["min_up"][0], family["min_up"][1] + 1))
+            min_down = int(rng.integers(family["min_down"][0], family["min_down"][1] + 1))
+            c_start = p_max * float(rng.uniform(*family["c_start_per_mw"]))
+            if rng.random() < 0.5:
+                initial_age = int(rng.integers(1, min_up + 1))
+            else:
+                initial_age = -int(rng.integers(1, min_down + 1))
+            generators.append(
+                {
+                    "family": family["name"],
+                    "p_min": p_max * float(rng.uniform(*family["p_min_ratio"])),
+                    "p_max": p_max,
+                    "c_var": float(rng.uniform(*family["c_var"])),
+                    "c_start": c_start,
+                    "c_start_cold": c_start * float(rng.uniform(*family["cold_ratio"])),
+                    "cold_hours": int(rng.integers(family["cold_hours"][0], family["cold_hours"][1] + 1)),
+                    "min_up": min_up,
+                    "min_down": min_down,
+                    "initial_age": initial_age,
+                }
+            )
+        capacity = float(sum(g["p_max"] for g in generators))
+        days = int(math.ceil(hours / 24))
+        chosen = [profiles[int(rng.integers(len(profiles)))] for _ in range(days)]
+        shape = np.concatenate([np.asarray(p["shape"], dtype=float) for p in chosen])[:hours]
+        peak = capacity * float(rng.uniform(*peak_factor))
+        demand = peak * shape * rng.uniform(0.98, 1.02, size=hours)
+        # Feasibility by construction.  Initial ages lock units: an on-unit
+        # with age a < min_up must stay on for min_up - a hours, an off-unit
+        # with age -a must stay off for min_down - a hours.  Demand must sit
+        # above the locked-on minimum and demand + reserve below the capacity
+        # of the units that may be on, hour by hour, or no schedule exists.
+        locked_on_min = np.zeros(hours)
+        available_max = np.full(hours, capacity)
+        for g in generators:
+            age = g["initial_age"]
+            if age > 0:
+                for t in range(min(hours, g["min_up"] - age)):
+                    locked_on_min[t] += g["p_min"]
+            else:
+                for t in range(min(hours, g["min_down"] + age)):
+                    available_max[t] -= g["p_max"]
+        ceiling = 0.95 * available_max / (1.0 + reserve_fraction)
+        demand = np.minimum(np.maximum(demand, 1.02 * locked_on_min), ceiling)
+        if np.any(1.02 * locked_on_min > ceiling):
+            raise ValueError("locked initial states leave no feasible demand band; change the seed")
+        reserve = reserve_fraction * demand
+        name = f"unit-commitment:family:g{n}h{hours}-s{seed}-i{index}"
+        records.append(
+            Instance(
+                name=name,
+                problem="unit-commitment",
+                subproblem="classic",
+                family="family",
+                seed=seed,
+                data={
+                    "hours": hours,
+                    "generators": generators,
+                    "demand": demand.tolist(),
+                    "reserve": reserve.tolist(),
+                    "load_profiles": [{"subsystem": p["subsystem"], "date": p["date"]} for p in chosen],
+                    "peak_factor": peak / capacity,
                 },
                 best_known=None,
                 split=split,
@@ -184,6 +325,9 @@ def generate_unit_commitment_manifests(
 
 __all__ = [
     "generate_classic_instances",
+    "generate_family_instances",
     "generate_storage_instances",
+    "load_profiles",
+    "UNIT_FAMILIES",
     "generate_unit_commitment_manifests",
 ]

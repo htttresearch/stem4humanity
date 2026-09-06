@@ -44,6 +44,8 @@ class CommitmentModel:
     demand: np.ndarray
     reserve: np.ndarray
     merit: np.ndarray  # unit indices sorted by c_var (ties by index)
+    c_start_cold: np.ndarray | None = None  # tiered start-up (None = constant c_start)
+    cold_hours: np.ndarray | None = None
 
     @classmethod
     def from_state(cls, state: UnitCommitmentState) -> "CommitmentModel":
@@ -63,6 +65,8 @@ class CommitmentModel:
             demand=np.asarray(state.demand, dtype=float),
             reserve=np.asarray(state.reserve, dtype=float),
             merit=np.lexsort((np.arange(len(c_var)), c_var)),
+            c_start_cold=np.asarray(state.c_start_cold, dtype=float) if state.has_tiered_start else None,
+            cold_hours=np.asarray(state.cold_hours, dtype=int) if state.has_tiered_start else None,
         )
 
     # ------------------------------------------------------------------
@@ -89,41 +93,52 @@ class CommitmentModel:
         cost = (on_f * self.p_min) @ self.c_var + fill @ self.c_var[merit]
         return cost
 
-    def start_cost(self, on: np.ndarray) -> float:
-        previous = np.vstack([self.initial_on[None, :], on[:-1]])
-        starts = on & ~previous
-        return float((starts.sum(axis=0) * self.c_start).sum())
+    def scan(self, on: np.ndarray) -> tuple[np.ndarray, float]:
+        """One pass over the hours: (per-unit up/down violation flags, start-up cost).
 
-    def run_violations(self, on: np.ndarray) -> np.ndarray:
-        """Boolean per unit: some minimum-up or minimum-down time is violated.
-
-        Same age arithmetic as ``UnitCommitmentState.verify``: a unit may
-        switch off only after ``min_up`` consecutive on-hours (counting the
-        initial age), and on only after ``min_down`` off-hours.  Nothing past
-        the horizon is checked, as in the verifier.
+        Same age arithmetic as ``UnitCommitmentState.verify`` and the same
+        start-up tiering as ``objective_value``: a unit may switch off only
+        after ``min_up`` consecutive on-hours (the initial age counts) and on
+        only after ``min_down`` off-hours; a start after more than
+        ``cold_hours`` off-hours pays the cold cost.  Nothing past the horizon
+        is checked, as in the verifier.
         """
         t_count, n = on.shape
         state = self.initial_on.copy()
         run = self.initial_age.astype(int).copy()
         bad = np.zeros(n, dtype=bool)
+        start_cost = 0.0
         for t in range(t_count):
             now = on[t]
             switched = now != state
-            # switching off needs run >= min_up; switching on needs run >= min_down
             need = np.where(state, self.min_up, self.min_down)
             bad |= switched & (run < need)
+            starting = switched & ~state
+            if starting.any():
+                if self.c_start_cold is None:
+                    start_cost += float(self.c_start[starting].sum())
+                else:
+                    cold = run > self.cold_hours
+                    start_cost += float(np.where(cold, self.c_start_cold, self.c_start)[starting].sum())
             run = np.where(switched, 1, run + 1)
             state = now
-        return bad
+        return bad, start_cost
+
+    def start_cost(self, on: np.ndarray) -> float:
+        return self.scan(on)[1]
+
+    def run_violations(self, on: np.ndarray) -> np.ndarray:
+        return self.scan(on)[0]
 
     def evaluate(self, on: np.ndarray) -> float | None:
         """Total cost of ``on``, or None if infeasible (any reason)."""
         hourly = self.dispatch_cost(on)
         if hourly is None:
             return None
-        if self.run_violations(on).any():
+        bad, start_cost = self.scan(on)
+        if bad.any():
             return None
-        return float(hourly.sum()) + self.start_cost(on)
+        return float(hourly.sum()) + start_cost
 
     # ------------------------------------------------------------------
     # repair
