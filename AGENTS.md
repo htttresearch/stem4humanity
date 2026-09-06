@@ -87,3 +87,28 @@ inference server during a model call whenever CPU > 80 or GPU > 74 — measured
 ceiling 80 °C under a continuous solver loop. Override with the
 `ALGOFINDER_THERMAL_*` variables; never with `ALGOFINDER_THERMAL_OFF` outside a
 smoke test. Read temperatures with `python -m algofinder.agents.thermal status`.
+
+## Write results as you go (standing rule, 2026-09-06)
+
+**Any run longer than a few minutes writes its results incrementally, per
+unit of work, so a preliminary answer can be read at any moment.** A
+measurement that keeps every record in memory and writes one file at the end
+is not acceptable: H. should never have to wait for the whole run to learn
+whether there is anything there.
+
+Concretely, for every long-running driver, sweep, campaign or measurement:
+
+- append one record per completed cell / instance / row to a file on disk
+  the moment it exists (JSONL, or rewrite the JSON after each row), and
+  print a one-line running summary (row, n so far, current point estimate,
+  interval if computable) with `flush=True`;
+- prefer one row or one arm per invocation over one monolithic run, so
+  partial output is a complete, readable table rather than a truncated one;
+- label the partial numbers as **preliminary** — a mean over 20 of 64
+  instances is a hint, not a result, and must never be quoted as one;
+- the final file stays canonical; the incremental one is what you read
+  while waiting.
+
+This binds every agent of every vendor working here, the same as the rules
+above. `benchmark/vrp_headroom.py` was the motivating example: it solved for
+an hour and reported nothing until the end.
