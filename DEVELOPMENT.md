@@ -364,3 +364,41 @@ what closes routes when a vehicle costs 10 000. Details:
 budget, so every historical TSP number would need re-running under the new
 semantics before comparison); a genome able to express chained ejection;
 the P0.5 run proper on the registered manifest now that the model path works.
+
+## 10. Headroom survey and the second class, 2026-09-06 — branch `agent/headroom-survey` (copy 1)
+
+H.'s two asks: more deployments with headroom, and a look at the energy pivot.
+
+**Headroom survey.** Record: `~/Labora/research/stem4humanity/plans/2026-09-06-headroom-survey.md`
+(catalogue, ranking) and `algofinder/docs/prereg-headroom-survey-fleet-cost-families.md`
+(tranche 4, pre-registered). Nine zero-code rows c06–c14: the roster's geometries and
+demand shapes with a vehicle-day cost fixed per row from the train zone. Result
+(validation, n = 64, 2 s): **c07 +3.93 %, c06 +1.18 %, c08 +0.89 % clear the gate**, and
+c14 +0.27 % at the pre-registered extension to n = 160 — six verified fleet-cost
+deployments with c03/c04. c09 resolved null; c11 resolved null at n = 160; c10 and c12
+significantly worse because they sit at the packing bound and the reference burned its
+budget on chains that cannot close — a reference defect, fixed by a packing-bound gate on
+`vrp-spec-fleet-cost` (`packing_gate`, default on) and re-measured separately. c13
+(150–200 customers) is budget-starved at 2 s. Two probes: a hard fleet cap is a real
+feasibility gap (3/8 refusals for both arms — the chain must move into the repair path);
+the duration cap as the VRPTW generator builds it never binds. `benchmark/vrp_headroom.py`
+now runs under the thermal cell guard and writes every record as it lands.
+
+**Standing rule added (AGENTS.md): write results as you go.** Every long run appends
+records incrementally and prints preliminary estimates.
+
+**Unit commitment un-frozen as the second class** (H.'s decision after
+`reviews/2026-09-06-energy-problem-lineup.md`). `uc-milp-highs` (HiGHS through
+`scipy.optimize.milp`; matches the exact DP on every manifest instance, 1e-13),
+`solvers/unit_commitment/commitment.py` (vectorised matrix model + repair, matches the
+verifier to 1e-14), `uc-ils` (block-move local search, the `vrp-ils` analogue),
+`benchmark/uc_bracket.py` (weak / strong / time-limited MILP / cached optimum, incremental
+output), `docs/prereg-uc-bracket.md`. Then the generator's upgrade: tiered hot/cold
+start-up (Carrión–Arroyo in the MILP; the MILP's objective matches the verifier to 8e-15),
+Kazarlis-style unit families, locked initial states with a feasibility band, and demand
+from 984 real ONS 2026 hourly load days (`data/instances/load_profiles_ons_2026.json`).
+Development observations: on the original generator HiGHS at 2 s is already optimal
+through 100 units and `uc-ils` within 0.1 %; on the family generator the MILP needs
+6–22 s at 20–100 units, priority list 1–5 % above the optimum, `uc-ils` 0.006–2.6 %,
+HiGHS at 2 s within 0.2 % — the realistic generator has a real search problem and the
+time-limited MILP is the arm to beat. Bracket results: `public/results/uc-bracket.*`.
