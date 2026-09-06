@@ -1880,6 +1880,7 @@ class FleetCostSpecialist(SpecialistBase):
         max_chain_steps: int = 600,
         max_ejections: int = 2,
         route_ruin_probability: float = 0.5,
+        packing_gate: bool = True,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
@@ -1887,10 +1888,27 @@ class FleetCostSpecialist(SpecialistBase):
         self.max_chain_steps = int(max_chain_steps)
         self.max_ejections = int(max_ejections)
         self.route_ruin_probability = float(route_ruin_probability)
+        # Packing-bound gate (added 2026-09-06 after tranche 4 of the headroom
+        # survey): on rows where k - 1 routes cannot carry the demand (c10,
+        # c12) the chain can never close, and trying it on every promising
+        # candidate cost the whole budget -- 0 ILS iterations against the
+        # baseline's 15-47, and a significantly *worse* result.  With the
+        # gate the chain is skipped whenever the routing already sits at the
+        # Martello--Toth L2 fleet bound, which is a proven bound, so nothing
+        # reachable is skipped.  Every tranche-4 row was measured without it;
+        # on instances above the bound the two behave identically.
+        self.packing_gate = bool(packing_gate)
         self._neighbour_lists: list[list[int]] = []
+        self._fleet_bound = 0
 
     def prepare(self, model: RouteModel, state: CVRPState) -> None:
         self._neighbour_lists = candidate_neighbours(model, self.neighbours)
+        if self.packing_gate:
+            from algofinder.benchmark.vrp_bound import minimum_vehicles_l2
+
+            self._fleet_bound = minimum_vehicles_l2(
+                np.asarray(model.demands, dtype=float)[1:], float(model.capacity)
+            )
 
     def construct(self, model, state, neighbour_lists, deadline):
         routes, _cost = multistart_savings(model, neighbour_lists, deadline)
@@ -1910,6 +1928,8 @@ class FleetCostSpecialist(SpecialistBase):
     def polish(self, model, state, routes, touched, deadline):
         routes = [list(route) for route in routes if route]
         if len(routes) < 2:
+            return routes
+        if self.packing_gate and len(routes) <= self._fleet_bound:
             return routes
         before = model.solution_cost(routes)
         best = routes

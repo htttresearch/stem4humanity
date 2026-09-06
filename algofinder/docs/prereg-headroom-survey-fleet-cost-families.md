@@ -217,3 +217,25 @@ supersets: the generator is sequential, so instances 000–063 are the same
 draws). Launched after this commit, one row per invocation with the
 incremental runner; results in `public/results/vrp-headroom-families-power-<row>.{json,md}`
 and in §7 below when they land.
+
+## 7. After the results: the packing-bound gate on the reference (declared before the re-run)
+
+§6 item 3 named the defect: on packing-bound rows the reference spends the
+budget on chains that cannot close and comes out worse. The fix is now in
+`vrp-spec-fleet-cost` (`packing_gate=True` by default, commit after
+`d70be13`): the chain phase is skipped whenever the routing already sits at
+the Martello–Toth L2 fleet bound, a proven bound, so nothing reachable is
+skipped; on every instance above the bound the reference is unchanged.
+Train-zone check (2 s, 2 instances each): on c12 the gated reference runs
+14–18 ILS iterations instead of 1 and is at or above the baseline; on c04 it
+is unchanged where the routing is above the bound and skips the chain where
+it is not.
+
+**Re-run, declared now:** c10 and c12 at n = 64 on the same validation
+instances with the gated reference, reported in §8 as a *check on the
+reference*, not as a replacement of §6 (which stands as measured).
+Prediction: both move from "worse" to a resolved null at or near parity
+(the gate makes the reference the baseline plus a no-op); neither clears
+the gate. If either clears it, the gate has changed more than it should
+and §8 must say how. The three gate-clearing rows (c06–c08) are not
+re-run: on them the reference's behaviour is identical above the bound.
