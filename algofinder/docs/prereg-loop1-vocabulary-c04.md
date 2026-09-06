@@ -321,3 +321,16 @@ result. The authoring step closed (propose → verify → queue); the admission
 step ran end to end and said no. That is the loop working as designed:
 an operator the ladder accepts is not thereby an operator the search wants.
 Thermal: 130 min, CPU max 83 °C, mean 66, never 85; GPU idle.
+
+## Amendment A8 — registered 2026-09-06 (UTC) before any 14B call: a larger local coder
+
+H.'s decision after the admission verdict: try `qwen2.5-coder:14b`. Only the
+4-bit quantization (Q4_K_M, 9.0 GB) can fit the 12 GB card together with the
+prompt's working memory; 5-bit (≈10.5 GB) and above cannot. Server started
+with flash attention and an 8-bit KV cache; context 8 192 tokens (prompts
+≈3.5k + 2.5k output cap). **Fit criterion, checked before use:** the loaded
+model reports 100 % of its size in VRAM; any CPU offload → the model is not
+used and this amendment is void. Protocol otherwise identical to sweep u
+(step mode, full toolkit; recipe hint first, then gap; 8 attempts, 2
+repairs, T = 0.3), governed by A7. Pass rate per attempt is reported next to
+the 9B's 1/8 at the same level; any pass goes to the same admission test.
