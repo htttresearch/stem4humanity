@@ -239,3 +239,15 @@ Prediction: both move from "worse" to a resolved null at or near parity
 the gate. If either clears it, the gate has changed more than it should
 and §8 must say how. The three gate-clearing rows (c06–c08) are not
 re-run: on them the reference's behaviour is identical above the bound.
+
+## 8. Power extensions — measured 2026-09-06 (160 validation instances, strict supersets of §6's 64)
+
+| row | n | headroom % | 95 % CI | wins | verdict |
+| --- | --- | --- | --- | --- | --- |
+| c11 random-clustered | 160 | +0.074 | −0.056 .. +0.250 | 20 % | resolved null (upper end at the gate) |
+| c14 medium routes | 160 | **+0.271** | +0.037 .. +0.549 | 25 % | **clears the gate** — the fourth new row |
+| c13 large n | 160 | +0.097 | −0.026 .. +0.228 | 48 % | resolved null at 2 s; §6 item 4 stands: the row is budget-starved and a scaled-budget row is the right test |
+
+Tranche 4 closes with four rows over the gate (c06, c07, c08, c14), three
+resolved nulls (c09, c11, c13) and two "worse" rows at the packing bound
+(c10, c12), whose gated re-measurement follows in §9.
