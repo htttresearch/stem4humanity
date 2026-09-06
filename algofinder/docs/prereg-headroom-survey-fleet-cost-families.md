@@ -146,3 +146,74 @@ Expected cost: 9 × 64 × 2 × 2 s ≈ 40 min of solves plus ≈ 7 min of bounds
 plus thermal holds.
 
 ---
+
+## 6. Results — measured 2026-09-06, after the boundary above
+
+Ran the §5 command verbatim from commit `0bef0e0` (runner without the
+incremental output added later in `738ebb6`). 1 152 solver runs, all `ok`,
+no inapplicable, no infeasible routing; both arms 2.00–2.07 s against the
+2.0 s budget. Wall ≈ 2 h 25 min of which 2 798 s (47 min) were thermal cell
+holds (361 holds; the CPU sat on the 80 °C line with the desktop load).
+Result file `public/results/vrp-headroom-families.{json,md}`.
+
+| row | headroom % | 95 % CI | wins | gate | power | routes gen → spec | ILS iters gen / spec | predicted |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| c06 short routes | **+1.182** | +0.849 .. +1.527 | 73 % | **yes** | — | 23.61 → 23.17 | 46 / 3.9 | clears ✔ |
+| c07 heavy tail | **+3.926** | +2.832 .. +5.068 | 56 % | **yes** | — | 9.66 → 9.14 | 52 / 2.9 | clears, largest ✔ |
+| c08 suburbs | **+0.892** | +0.301 .. +1.620 | 27 % | **yes** | — | 8.53 → 8.42 | 34 / 1.1 | below gate ✘ |
+| c09 barrier | −0.011 | −0.039 .. +0.022 | 31 % | no | resolved | 9.06 → 9.06 | 42 / 1.6 | null ✔ |
+| c10 long radial | −0.170 | −0.222 .. −0.122 | 5 % | no | **worse** | 4.50 → 4.50 | 14.5 / **0.0** | null or worse ✔ |
+| c11 random-clustered | +0.260 | −0.066 .. +0.746 | 19 % | no | underpowered | 7.91 → 7.88 | 23 / 0.7 | positive, maybe underpowered ✔ |
+| c12 unitary | −0.145 | −0.187 .. −0.103 | 11 % | no | **worse** | 9.30 → 9.30 | 47 / 1.0 | clears ✘ |
+| c13 large n | +0.121 | −0.097 .. +0.338 | 58 % | no | underpowered | 45.20 → 45.08 | **2.5 / 0.0** | clears ✘ (budget-starved, see below) |
+| c14 medium routes | +0.282 | −0.077 .. +0.737 | 25 % | no | underpowered | 8.98 → 8.94 | 56 / 1.9 | clears ≈ +1 % ✘ (direction right) |
+| pooled | +0.704 | +0.512 .. +0.901 | — | yes | — | | | |
+
+**Three new rows clear the gate: c06, c07, c08.** With c03 and c04 that
+makes five verified fleet-cost deployments. Six of nine predictions held in
+direction; three were wrong, each for a reason the diagnostics make plain.
+
+**What the diagnostics say.**
+
+1. *The mechanism is the route count, as required.* Every gate-clearing row
+   sheds vehicles (−0.44, −0.52, −0.11 routes); every null or worse row sheds
+   none (c09, c10, c12 exactly 0.00). c08's +0.89 % on only 27 % wins is the
+   fleet-cost signature: the chain closes on a quarter of the instances and
+   each closure is worth a whole vehicle.
+2. *c08 refutes the "family effect" reading of §10.3.* Clustered maps do pay,
+   at the gate-clearing level, once n = 64 and the cost is fixed per row.
+   The §10.3 probe was underpowered, not wrong in sign. Geometry gates the
+   *rate* of closure, not whether the move pays.
+3. *c10 and c12 are packing-bound rows, and the reference is wasteful on
+   them.* On c10 (4.5 routes, fill 0.884) and c12 (9.3 routes of capacity 9,
+   fill 0.943, total slack ≈ 4.8 < 9) k − 1 routes cannot carry the demand,
+   so no chain can close. The prediction for c12 missed this because it
+   reasoned about slack per route rather than total slack against one full
+   route; the §3 fill table already contained the answer. The specialist
+   then runs 0–1 ILS iterations against the baseline's 15–47 because it
+   spends the budget on chains that cannot close, and is significantly
+   *worse*. **That is a defect of the reference, not evidence about the
+   deployment**: gating the chain on `routes > minimum_vehicles_l2` (the
+   packing bound the repository already computes) would make it a no-op
+   there. The verdict rule stands as written; the row is recorded as
+   "worse", and the reference improvement is noted for the next tranche.
+4. *c13 is budget-starved, not resolved.* At 150–200 customers the general
+   arm completes 2.5 ILS iterations in 2 s and the specialist 0.0 — neither
+   solver gets past construction and one descent, so the row measures
+   construction quality, not the chain. The pre-registered extension to 160
+   instances is run because the rule says so, but a scale row needs a budget
+   that scales; a c13 variant at 8 s is proposed as a new pre-registered row,
+   not run here.
+5. *The chain is expensive everywhere.* Specialist iterations are 1–4
+   against the baseline's 14–56 on every row; the gain on c06/c07/c08 is
+   move quality beating a 10–20× iteration deficit. A cheaper chain (fewer
+   steps, fewer targets, the packing-bound gate) would likely widen every
+   positive row and remove the "worse" verdicts. Not tuned here; no tuning
+   was authorised.
+
+**Power extensions (pre-registered in §5).** c11, c13 and c14 have intervals
+containing +0.25 % and are extended to 160 validation instances (strict
+supersets: the generator is sequential, so instances 000–063 are the same
+draws). Launched after this commit, one row per invocation with the
+incremental runner; results in `public/results/vrp-headroom-families-power-<row>.{json,md}`
+and in §7 below when they land.
