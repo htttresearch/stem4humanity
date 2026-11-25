@@ -14,17 +14,24 @@ from brsimlab.chassis.bus import CouplingBus
 from brsimlab.chassis.contracts import CouplingMode
 from brsimlab.chassis.topology import build_canonical_topology
 from brsimlab.chassis.world_gen import EmpiricalDataAnchor, SharedWorldGenerator
+from brsimlab.data.empirical_calibrator import run_empirical_backtest_validation
 from brsimlab.lab.agents import AutonomousResearchAgent
 from brsimlab.lab.goals import RG01_SPEC, evaluate_goal_pareto
 from brsimlab.lab.ladder import UsabilityLadderEvaluator
+from brsimlab.lab.nexus import AutonomousNexusResearchAgent, RG02_SPEC
 from brsimlab.simulators.agroecon_bridge import AgroEconPlugInBridge
+from brsimlab.simulators.agroecon_closed_loop import AgroEconClosedLoopSimulator
 from brsimlab.simulators.dist_municipal import DistributionMunicipalSimulator
 from brsimlab.simulators.enduse_economy import ConcreteEndUseSimulator
+from brsimlab.simulators.isolated_microgrids import IsolatedMicrogridsSimulator
 from brsimlab.simulators.sin_supply import SINSupplySimulator
 
 
 DEFAULT_ONS_PATH = Path(
     "/home/vniversvs/Labora/agents/projects/stem4humanity/1/algofinder/algofinder/data/instances/load_profiles_ons_2026.json"
+)
+DEFAULT_ENERGY_DB = Path(
+    "/home/vniversvs/Labora/agents/projects/stem4humanity/work/brsimlab_data/energy_warehouse.sqlite"
 )
 DEFAULT_AGRO_DB = Path(
     "/home/vniversvs/Labora/agents/projects/stem4humanity/work/agroeconsim/data/warehouse.sqlite"
@@ -48,6 +55,7 @@ def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
 def run_rg01_pipeline(
     *,
     ons_path: Path,
+    energy_db: Path,
     agro_db: Path,
     agro_geo: Path,
     out_dir: Path,
@@ -61,36 +69,55 @@ def run_rg01_pipeline(
     out_dir.mkdir(parents=True, exist_ok=True)
     jsonl_path = out_dir / f"rg01_run_log_{stamp}.jsonl"
 
-    # 1. Layer 0 & Layer 1: Canonical Topology + Empirical Anchor + AgroEconSim S6 Bridge
+    # 1. Layer 0 & Layer 1: Canonical Topology + Empirical Anchor (2024-2026 ONS Warehouse + AgroEconSim)
     topo = build_canonical_topology(agro_geo)
     topo_audit = topo.verify_conservation()
-    anchor = EmpiricalDataAnchor(ons_path, agro_db)
+    anchor = EmpiricalDataAnchor(ons_path, agro_db, energy_db_path=energy_db, topology=topo)
     world_gen = SharedWorldGenerator(topo, anchor)
     agro_bridge = AgroEconPlugInBridge(agro_db, topo)
     agro_nexus = agro_bridge.compute_nexus_snapshot()
+    ewh = anchor.energy_warehouse
 
     print(
         f"[F0] Topology verified ({topo_audit['checks_passed']} checks, "
         f"{topo_audit['agro_poles_linked']} agro poles linked) | "
-        f"ONS 2026 days={len(anchor.complete_dates)} | Agro DB={agro_nexus['connected']}",
+        f"ONS real days={len(anchor.complete_dates)} ({anchor.complete_dates[0]}..{anchor.complete_dates[-1]}) | "
+        f"Energy DB={ewh is not None} | Agro DB={agro_nexus['connected']}",
         flush=True,
     )
-    _append_jsonl(jsonl_path, {"stage": "F0_foundation", "topology": topo_audit, "provenance": anchor.provenance_summary(), "agro_nexus": agro_nexus})
+    _append_jsonl(
+        jsonl_path,
+        {
+            "stage": "F0_foundation",
+            "topology": topo_audit,
+            "provenance": anchor.provenance_summary(),
+            "energy_warehouse": ewh.summary() if ewh else None,
+            "agro_nexus": agro_nexus,
+        },
+    )
 
-    # 2. Instantiate Coupled Triad S1 + S2 + S3 on CouplingBus
-    s2 = ConcreteEndUseSimulator()
+    # 2. Instantiate Coupled Triad S1 + S2 + S3 on CouplingBus (using real ANEEL MMGD if available)
+    mmgd_override = ewh.aneel_mmgd_mw_by_zone if (ewh and ewh.aneel_mmgd_mw_by_zone) else None
+    s2 = ConcreteEndUseSimulator(mmgd_by_zone_override=mmgd_override)
     s3 = DistributionMunicipalSimulator()
     s1 = SINSupplySimulator()
     bus = CouplingBus(topology=topo, enduse_sim=s2, dist_sim=s3, sin_sim=s1)
 
-    # 3. Historical Real-2026 Replay Backtest (30 real consecutive ONS 2026 days in dry/wind season)
+    # 3. Historical Real-2026 Multi-Metric Backtest (30 consecutive real ONS days with verified gen mix, EAR, CMO, curtailment!)
     real_world = world_gen.sample_world(
         world_seed=202609,
-        n_days=21,
+        n_days=30,
         regime=RG01_SPEC.real_anchor_regime,
         split="real_2026",
     )
     backtest_res = bus.run(real_world, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM)
+    emp_val = (
+        run_empirical_backtest_validation(
+            warehouse=ewh, topology=topo, sim_result=backtest_res, dates=real_world.dates
+        )
+        if ewh is not None
+        else {"validated": False}
+    )
     # Compute subsystem load tracking vs real ONS 2026 curves
     sim_sub = topo.aggregate_zones_to_subsystems(backtest_res.zone_net_load_mw)
     ons_abs_err, ons_ref_tot = 0.0, 0.0
@@ -114,12 +141,15 @@ def run_rg01_pipeline(
             sec: round(100.0 * val / max(1.0, sum(backtest_res.sector_consumption_mwh.values())), 2)
             for sec, val in sorted(backtest_res.sector_consumption_mwh.items())
         },
+        "empirical_ons_validation": emp_val,
         "wall_seconds": round(backtest_res.wall_seconds, 4),
     }
     print(
-        f"[F1] Real-2026 Backtest ({backtest_summary['dates'][0]}..{backtest_summary['dates'][1]}): "
-        f"invariants={backtest_res.invariants_checked} PASS | load WAPE vs ONS={backtest_wape_vs_ons:.2f}% | "
-        f"NE curt={backtest_summary['ne_curtailment_pct']:.1f}% | PLD SE/NE={backtest_summary['mean_pld_se_brl_mwh']:.1f}/{backtest_summary['mean_pld_ne_brl_mwh']:.1f} BRL/MWh",
+        f"[F1] Real-ONS Backtest ({backtest_summary['dates'][0]}..{backtest_summary['dates'][1]}): "
+        f"invariants={backtest_res.invariants_checked} PASS | load WAPE={backtest_wape_vs_ons:.2f}% | "
+        f"NE curt={backtest_summary['ne_curtailment_pct']:.1f}% | "
+        f"EmpVal hydro_err={emp_val.get('hydro_gen_rel_err_pct')}%, vre_err={emp_val.get('vre_gen_rel_err_pct')}%, "
+        f"EAR_MAE={emp_val.get('ear_se_mae_pp')}pp, EAR_corr={emp_val.get('ear_se_corr')}",
         flush=True,
     )
     _append_jsonl(jsonl_path, {"stage": "F1_real_2026_backtest", "summary": backtest_summary})
@@ -286,15 +316,16 @@ def _render_markdown_report(data: dict[str, Any], jsonl_path: Path, json_path: P
         f"",
         f"## 1. Foundation & Provenance (F0)",
         f"- **Canonical Topology (`N0..N5`):** {data['topology_audit']['subsystems']} SIN subsystems, {data['topology_audit']['zones']} electrical zones, {data['topology_audit']['ufs']} UFs, {data['topology_audit']['corridors']} transmission corridors — **{data['topology_audit']['checks_passed']} spatial conservation checks passed**.",
-        f"- **Real ONS 2026 Load Anchor:** `{prov['ons_complete_days']}` complete 4-subsystem days (`{prov['ons_date_range'][0]}` .. `{prov['ons_date_range'][1]}`), SHA-256 `{prov['ons_sha256'][:16]}...`.",
-        f"- **Shared Layer-1 Macro/Climate (`AgroEconSim-BR` SQLite):** `{prov['climate_locations_loaded']}` ERA5 locations loaded, latest BCB PTAX `R\$ {prov['macro_snapshot']['ptax_brl_usd']:.2f}/USD`, SELIC `{prov['macro_snapshot']['selic_annual_pct']:.2f}%`, World Bank Brent `USD {prov['macro_snapshot']['brent_usd_bbl']:.2f}/bbl`, NG `USD {prov['macro_snapshot']['ng_usd_mmbtu']:.2f}/MMBtu`, NOAA ONI `{prov['macro_snapshot']['oni_latest']:.2f}`.",
+        f"- **Real ONS 2024–2026 Warehouse:** `{prov['ons_complete_days']}` complete 4-subsystem days (`{prov['ons_date_range'][0]}` .. `{prov['ons_date_range'][1]}`), SQLite tables `{prov.get('energy_warehouse_tables', {})}`.",
+        f"- **Shared Layer-1 Macro/Climate (`AgroEconSim-BR` SQLite):** `{prov['climate_locations_loaded']}` ERA5 locations loaded, latest BCB PTAX `R$ {prov['macro_snapshot']['ptax_brl_usd']:.2f}/USD`, SELIC `{prov['macro_snapshot']['selic_annual_pct']:.2f}%`, World Bank Brent `USD {prov['macro_snapshot']['brent_usd_bbl']:.2f}/bbl`, NG `USD {prov['macro_snapshot']['ng_usd_mmbtu']:.2f}/MMBtu`, NOAA ONI `{prov['macro_snapshot']['oni_latest']:.2f}`.",
         f"- **S6 (`AgroEconSim-BR`) Plug-In Bridge:** connected=`{ag['connected']}`, `{ag['agro_poles_linked_to_sin_zones']}` agricultural poles + `{ag['agro_ports_linked_to_sin_zones']}` ports mapped conservatively to SIN zones, IBGE PAM `{ag['pam_reference_year']}` sugarcane bagasse potential `{ag['bagasse_cogen_potential_gwh_by_zone']}` GWh, NPK imports `{ag['npk_imports_total_mt_2015_2025']}` Mt.",
         f"",
-        f"## 2. Coupled Triad Backtest on Real 2026 ONS Window (F1: S1 + S2 + S3)",
+        f"## 2. Coupled Triad Multi-Metric Backtest vs. Real Verified ONS Data (F1: S1 + S2 + S3)",
         f"- **Window:** `{bt['dates'][0]}` to `{bt['dates'][1]}` ({bt['n_days']} days, closed-loop co-simulation).",
         f"- **Runtime Invariants:** `{bt['invariants_checked']}` checked, **all passed (`{bt['invariants_passed']}`)**.",
-        f"- **Subsystem Net-Load Tracking vs. Real ONS 2026:** WAPE = `{bt['net_load_wape_vs_real_ons_pct']}%`.",
-        f"- **Operational Metrics:** NE curtailment `{bt['ne_curtailment_pct']}%`, mean PLD SE `R\$ {bt['mean_pld_se_brl_mwh']}/MWh` vs NE `R\$ {bt['mean_pld_ne_brl_mwh']}/MWh`, final SE EAR `{bt['final_ear_se_pct']}%`.",
+        f"- **Subsystem Net-Load Tracking vs. Real ONS:** WAPE = **`{bt['net_load_wape_vs_real_ons_pct']}%`**.",
+        f"- **Operational Metrics:** NE curtailment `{bt['ne_curtailment_pct']}%` (empirical ONS constrained-off sample: `{bt.get('empirical_ons_validation', {}).get('obs_ne_curtailment_pct_warehouse')}%`), mean PLD SE `R$ {bt['mean_pld_se_brl_mwh']}/MWh` vs NE `R$ {bt['mean_pld_ne_brl_mwh']}/MWh`, final SE EAR `{bt['final_ear_se_pct']}%`.",
+        f"- **Empirical Generation-Mix & EAR/CMO Validation (`ons_balance_hourly` + `ons_ear_daily` + `ons_cmo`):** `{bt.get('empirical_ons_validation', {})}`.",
         f"- **Concrete End-Use Sector Shares (`S2`):** `{bt['sector_shares_pct']}`.",
         f"",
         f"## 3. Headroom Bracket (F2) & Agentic Usability Ladder (F3 — `RG-01`)",
@@ -354,24 +385,214 @@ def _render_markdown_report(data: dict[str, Any], jsonl_path: Path, json_path: P
     return "\n".join(lines) + "\n"
 
 
+def run_rg02_pipeline(
+    *,
+    ons_path: Path,
+    energy_db: Path,
+    agro_db: Path,
+    agro_geo: Path,
+    out_dir: Path,
+    n_days: int = 14,
+    n_train: int = 6,
+    n_val: int = 6,
+    n_ood: int = 8,
+) -> dict[str, Any]:
+    """Run 5-simulator federated Water-Energy-Agro-Resilience Nexus (S1+S2+S3+S4+S6) on RG-02."""
+    t_start = time.perf_counter()
+    stamp = _utc_stamp()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    jsonl_path = out_dir / f"rg02_run_log_{stamp}.jsonl"
+
+    topo = build_canonical_topology(agro_geo)
+    topo_audit = topo.verify_conservation()
+    anchor = EmpiricalDataAnchor(ons_path, agro_db, energy_db_path=energy_db, topology=topo)
+    world_gen = SharedWorldGenerator(topo, anchor)
+    ewh = anchor.energy_warehouse
+    mmgd_override = ewh.aneel_mmgd_mw_by_zone if (ewh and ewh.aneel_mmgd_mw_by_zone) else None
+
+    # All 5 federated simulators coupled on the single CouplingBus!
+    s1 = SINSupplySimulator()
+    s2 = ConcreteEndUseSimulator(mmgd_by_zone_override=mmgd_override)
+    s3 = DistributionMunicipalSimulator()
+    s4 = IsolatedMicrogridsSimulator()
+    s6 = AgroEconClosedLoopSimulator(agro_db, topo)
+    bus = CouplingBus(
+        topology=topo,
+        enduse_sim=s2,
+        dist_sim=s3,
+        sin_sim=s1,
+        isolated_sim=s4,
+        agro_sim=s6,
+    )
+
+    print(
+        f"[RG-02] 5-Simulator Federated Nexus active: S1(SIN) + S2(EndUse) + S3(Dist) + S4(SISOL/Mil) + S6(AgroEconSim) | "
+        f"Exposed slots={len(bus.exposed_slots())} | ONS days={len(anchor.complete_dates)}",
+        flush=True,
+    )
+
+    real_world = world_gen.sample_world(
+        world_seed=202610, n_days=21, regime=RG02_SPEC.real_anchor_regime, split="real_2026"
+    )
+    train_worlds = [
+        world_gen.sample_world(
+            world_seed=3000 + i, n_days=n_days, regime=RG02_SPEC.train_regimes[i % len(RG02_SPEC.train_regimes)], split="train"
+        )
+        for i in range(n_train)
+    ]
+    val_worlds = [
+        world_gen.sample_world(
+            world_seed=4000 + i, n_days=n_days, regime=RG02_SPEC.val_regimes[i % len(RG02_SPEC.val_regimes)], split="val"
+        )
+        for i in range(n_val)
+    ]
+    ood_worlds = [
+        world_gen.sample_world(
+            world_seed=9500 + i, n_days=n_days, regime=RG02_SPEC.ood_test_regimes[i % len(RG02_SPEC.ood_test_regimes)], split="test_ood"
+        )
+        for i in range(n_ood)
+    ]
+
+    agent = AutonomousNexusResearchAgent(
+        topology=topo,
+        bus=bus,
+        train_worlds=train_worlds,
+        val_worlds=val_worlds,
+        ood_worlds=ood_worlds,
+        real_world=real_world,
+    )
+    outcome = agent.run_rg02_program()
+    _append_jsonl(jsonl_path, {"stage": "RG02_complete", "outcome": outcome})
+
+    ob = outcome["oracle_headroom_bracket"]
+    r5 = outcome["r5_goal_closure"]
+    op = r5["ood_pareto"]
+    rp = r5["real_2026_sim2real_pareto"]
+    print(
+        f"[RG-02 ORACLE] SISOL diesel -{ob['sisol_diesel_reduction_pct']['mean']:.1f}% | "
+        f"NE curt -{ob['ne_curtailment_reduction_pct']['mean']:.1f}% | "
+        f"Nexus cost -{ob['nexus_cost_reduction_pct']['mean']:.2f}% | Pareto={ob['passed_all_pareto_gates']}",
+        flush=True,
+    )
+    for rep in outcome["ladder_reports"]:
+        print(f"[RG-02 LADDER] {rep['artifact_id']} ({rep['target_slot']}) -> {rep['highest_rung_passed']} (promoted={rep['promoted']})", flush=True)
+    print(
+        f"[RG-02 R5] Closure passed={r5['passed']} | "
+        f"OOD SISOL diesel -{op['sisol_diesel_reduction_pct']['mean']:.1f}% {op['sisol_diesel_reduction_pct']['ci95']} | "
+        f"OOD NE curt -{op['ne_curtailment_reduction_pct']['mean']:.1f}% {op['ne_curtailment_reduction_pct']['ci95']} | "
+        f"OOD Nexus cost -{op['nexus_cost_reduction_pct']['mean']:.2f}% {op['nexus_cost_reduction_pct']['ci95']} | "
+        f"Real-2026 Sim2Real cost -{rp['nexus_cost_reduction_pct']['mean']:.2f}%, diesel -{rp['sisol_diesel_reduction_pct']['mean']:.1f}%",
+        flush=True,
+    )
+
+    total_wall = time.perf_counter() - t_start
+    payload = {
+        "timestamp_utc": stamp,
+        "total_wall_seconds": round(total_wall, 3),
+        "topology_audit": topo_audit,
+        "data_provenance": anchor.provenance_summary(),
+        "energy_warehouse_summary": ewh.summary() if ewh else None,
+        "rg02_outcome": outcome,
+    }
+    json_path = out_dir / f"rg02_results_{stamp}.json"
+    json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    md_path = out_dir / f"RG02_NEXUS_REPORT_{stamp}.md"
+    md_path.write_text(_render_rg02_markdown(payload, jsonl_path, json_path), encoding="utf-8")
+    print(f"[DONE] RG-02 Wall={total_wall:.2f}s | Report={md_path}", flush=True)
+    return payload
+
+
+def _render_rg02_markdown(data: dict[str, Any], jsonl_path: Path, json_path: Path) -> str:
+    out = data["rg02_outcome"]
+    ob = out["oracle_headroom_bracket"]
+    r5 = out["r5_goal_closure"]
+    op = r5["ood_pareto"]
+    rp = r5["real_2026_sim2real_pareto"]
+    ewh = data.get("energy_warehouse_summary") or {}
+    lines = [
+        f"# BR-SimLab — RG-02 Water–Energy–Agro–Resilience Nexus Report (S1+S2+S3+S4+S6)",
+        f"",
+        f"*Generated (UTC): `{data['timestamp_utc']}` · Wall time: `{data['total_wall_seconds']} s`*",
+        f"*Artifacts:* `{json_path.name}` · `{jsonl_path.name}`",
+        f"",
+        f"## 1. 5-Simulator Federated Architecture & Empirical Anchors",
+        f"- **Active Coupled Modules:** `S1` (SIN Zonal) + `S2` (12 Concrete End-Use Archetypes) + `S3` (Distribution/Municipal) + `S4` (8 Amazon SISOL & Military Microgrids) + `S6` (Closed-Loop `AgroEconSim-BR`: Irrigation + Bagasse + Grain Diesel + NE H2V Green Ammonia).",
+        f"- **ONS Empirical Warehouse (`2024–2026`):** `{ewh.get('table_counts', {})}`; observed NE curtailment in ONS constrained-off sample = `{ewh.get('curtailment_empirical', {}).get('ne_observed_curtailment_pct')}%`.",
+        f"- **Privileged Oracle Headroom Ceiling (`n={ob['n_worlds']}` sealed OOD drought/fuel-shock worlds):**",
+        f"  - SISOL/Military Diesel Reduction: **`-{ob['sisol_diesel_reduction_pct']['mean']}%`** (`{ob['sisol_diesel_reduction_pct']['ci95']}`)",
+        f"  - NE Curtailment Reduction: **`-{ob['ne_curtailment_reduction_pct']['mean']}%`** (`{ob['ne_curtailment_reduction_pct']['ci95']}`)",
+        f"  - Combined Nexus Cost Reduction: **`-{ob['nexus_cost_reduction_pct']['mean']}%`** (`{ob['nexus_cost_reduction_pct']['ci95']}`)",
+        f"  - Net Nexus Emissions Reduction: **`-{ob['nexus_emissions_reduction_pct']['mean']}%`** | Pareto Feasible = **`{ob['passed_all_pareto_gates']}`**",
+        f"",
+        f"## 2. Usability Ladder Progression (`R0` -> `R4`) Across Domains",
+        f"| Artifact | Target Slot | Highest Rung | Promoted |",
+        f"|---|---|---|---|",
+    ]
+    for rep in out["ladder_reports"]:
+        lines.append(f"| `{rep['artifact_id']}` | `{rep['target_slot']}` | **{rep['highest_rung_passed']}** | `{rep['promoted']}` |")
+
+    lines.extend(
+        [
+            f"",
+            f"## 3. R5 Research Goal Closure (`RG-02`) & Leave-One-Slot-Out Attribution",
+            f"- **R5 Nexus Closure Passed:** **`{r5['passed']}`** (all Pareto gates = `{op['passed_all_pareto_gates']}`, all 4 cross-domain sub-tasks verified positive contributors = `{r5['all_subtasks_verified_contributors']}`).",
+            f"- **Sealed OOD Worlds (`n={op['n_worlds']}`):**",
+            f"  - SISOL / Military Diesel Reduction: **`{op['sisol_diesel_reduction_pct']['mean']}%`** (`{op['sisol_diesel_reduction_pct']['ci95']}`, target `>= {RG02_SPEC.min_sisol_diesel_reduction_pct}%`) -> CCC savings **R\\$ {op['sisol_ccc_savings_brl_per_person_yr']}/person/yr**",
+            f"  - NE Curtailment Reduction: **`{op['ne_curtailment_reduction_pct']['mean']}%`** (`{op['ne_curtailment_reduction_pct']['ci95']}`, target `>= {RG02_SPEC.min_ne_curtailment_reduction_pct}%`)",
+            f"  - Combined Nexus Cost Reduction: **`{op['nexus_cost_reduction_pct']['mean']}%`** (`{op['nexus_cost_reduction_pct']['ci95']}`, target `>= {RG02_SPEC.min_nexus_cost_reduction_pct}%`)",
+            f"  - Net Nexus Emissions Reduction: **`{op['nexus_emissions_reduction_pct']['mean']}%`** | Extra H2V Green-Urea Import Savings: **`R$ {op['extra_h2v_fertilizer_savings_m_brl']}M`** / 14d",
+            f"  - Hard Guardrails: Military 72h autonomy breaches = `{op['max_mil_autonomy_breach_hours']} h`, Crop irrigation shortfall = `{op['max_irrigation_shortfall_mwh']} MWh`, Tarifa Social max change = `{op['max_low_income_tariff_change_pct']}%`.",
+            f"- **Real-2026 ONS `sim2real` Holdout:** Nexus Cost **`-{rp['nexus_cost_reduction_pct']['mean']}%`**, SISOL Diesel **`-{rp['sisol_diesel_reduction_pct']['mean']}%`**, NE Curtailment **`-{rp['ne_curtailment_reduction_pct']['mean']}%`**.",
+            f"",
+            f"### Leave-One-Slot-Out Cross-Domain Attribution Audit",
+            f"| Omitted Artifact | Target Slot | Marginal Nexus Cost (pp) | Marginal NE Curtailment (pp) | Marginal SISOL Diesel (pp) | Verified Contributor |",
+            f"|---|---|---:|---:|---:|---|",
+        ]
+    )
+    for aid, ab in r5["leave_one_out_ablation"].items():
+        lines.append(
+            f"| `{aid}` | `{ab['target_slot']}` | `{ab['marginal_nexus_cost_lift_pp']:+.3f}` | `{ab['marginal_ne_curt_lift_pp']:+.3f}` | `{ab['marginal_sisol_diesel_lift_pp']:+.3f}` | `{ab['verified_positive_contributor']}` |"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="brsimlab", description="BR-SimLab Multi-Scale Ecosystem CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_run = sub.add_parser("run-rg01", help="Run F0->F3 real-data pipeline & RG-01 Usability Ladder.")
-    p_run.add_argument("--ons-path", type=Path, default=DEFAULT_ONS_PATH)
-    p_run.add_argument("--agro-db", type=Path, default=DEFAULT_AGRO_DB)
-    p_run.add_argument("--agro-geo", type=Path, default=DEFAULT_AGRO_GEO)
-    p_run.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
-    p_run.add_argument("--days", type=int, default=14)
-    p_run.add_argument("--train-worlds", type=int, default=6)
-    p_run.add_argument("--val-worlds", type=int, default=6)
-    p_run.add_argument("--ood-worlds", type=int, default=8)
+    for cmd_name, help_str in (
+        ("run-rg01", "Run F0->F3 real-data pipeline & RG-01 Usability Ladder (S1+S2+S3)."),
+        ("run-rg02", "Run 5-simulator Water-Energy-Agro-Resilience Nexus & RG-02 Usability Ladder (S1+S2+S3+S4+S6)."),
+    ):
+        p = sub.add_parser(cmd_name, help=help_str)
+        p.add_argument("--ons-path", type=Path, default=DEFAULT_ONS_PATH)
+        p.add_argument("--energy-db", type=Path, default=DEFAULT_ENERGY_DB)
+        p.add_argument("--agro-db", type=Path, default=DEFAULT_AGRO_DB)
+        p.add_argument("--agro-geo", type=Path, default=DEFAULT_AGRO_GEO)
+        p.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+        p.add_argument("--days", type=int, default=14)
+        p.add_argument("--train-worlds", type=int, default=6)
+        p.add_argument("--val-worlds", type=int, default=6)
+        p.add_argument("--ood-worlds", type=int, default=8)
 
     args = parser.parse_args(argv)
     if args.cmd == "run-rg01":
         run_rg01_pipeline(
             ons_path=args.ons_path,
+            energy_db=args.energy_db,
+            agro_db=args.agro_db,
+            agro_geo=args.agro_geo,
+            out_dir=args.out_dir,
+            n_days=args.days,
+            n_train=args.train_worlds,
+            n_val=args.val_worlds,
+            n_ood=args.ood_worlds,
+        )
+        return 0
+    if args.cmd == "run-rg02":
+        run_rg02_pipeline(
+            ons_path=args.ons_path,
+            energy_db=args.energy_db,
             agro_db=args.agro_db,
             agro_geo=args.agro_geo,
             out_dir=args.out_dir,

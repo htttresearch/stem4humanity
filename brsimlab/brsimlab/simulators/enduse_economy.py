@@ -364,9 +364,16 @@ class ConcreteEndUseSimulator:
     version = "0.1.0"
     calibration_status = "partially_calibrated"
 
-    def __init__(self, archetypes: tuple[EndUseArchetype, ...] = MVP_ARCHETYPES):
+    def __init__(
+        self,
+        archetypes: tuple[EndUseArchetype, ...] = MVP_ARCHETYPES,
+        mmgd_by_zone_override: dict[str, float] | None = None,
+    ):
         self.archetypes = archetypes
         self.by_id = {a.archetype_id: a for a in archetypes}
+        self.base_mmgd_mw = dict(mmgd_by_zone_override) if mmgd_by_zone_override else dict(BASELINE_MMGD_MW)
+        if mmgd_by_zone_override:
+            self.calibration_status = "calibrated"
         total_share = sum(a.national_elec_share for a in archetypes)
         if abs(total_share - 1.0) > 1e-6:
             raise ValueError(f"Archetype shares must sum to 1.0, got {total_share}")
@@ -402,7 +409,7 @@ class ConcreteEndUseSimulator:
         zone_dc_mw = {z: [0.0] * n for z in topology.zones}
         zone_mmgd_mw = {z: [0.0] * n for z in topology.zones}
         zone_cogen_mw = {z: [0.0] * n for z in topology.zones}
-        mmgd_installed_mw = {z: BASELINE_MMGD_MW[z] * reg.mmgd_expansion_factor for z in topology.zones}
+        mmgd_installed_mw = {z: self.base_mmgd_mw[z] * reg.mmgd_expansion_factor for z in topology.zones}
 
         # Precompute exact per-zone baseline gross scale so baseline_2026 reproduces real ONS net load tightly
         # Accounts for each zone's actual distribution loss rate, onsite cogen share, and baseline MMGD output
@@ -414,7 +421,7 @@ class ConcreteEndUseSimulator:
         raw_zone_arch_base: dict[str, dict[str, float]] = {z: {} for z in topology.zones}
         for z in topology.zones:
             ons_m = sum(ons_zone_ref[z]) / max(1, n)
-            mmgd_m = sum(BASELINE_MMGD_MW[z] * world.solar_cf[z][t] * 0.79 for t in range(n)) / max(1, n)
+            mmgd_m = sum(self.base_mmgd_mw[z] * world.solar_cf[z][t] * 0.79 for t in range(n)) / max(1, n)
             # Target grid-side gross mean before MMGD subtraction & distribution losses
             target_grid_gross_m = (ons_m + mmgd_m) / (1.0 + approx_zone_loss[z])
             z_raw_grid_sum = 0.0
@@ -460,7 +467,7 @@ class ConcreteEndUseSimulator:
                 cdd = max(0.0, temp - 25.0)
                 # Reconstruct gross historical ONS shape (adding baseline MMGD back so we don't double-dip at noon!)
                 pr = float(hidden["mmgd_effective_pr"][z])
-                mmgd_base_t = BASELINE_MMGD_MW[z] * world.solar_cf[z][t] * 0.79
+                mmgd_base_t = self.base_mmgd_mw[z] * world.solar_cf[z][t] * 0.79
                 gross_ons_implied_t = (ons_zone_ref[z][t] + mmgd_base_t) / (1.0 + approx_zone_loss[z])
                 cal_anchor = gross_ons_implied_t / max(1.0, zone_ref_mean[z])
 
