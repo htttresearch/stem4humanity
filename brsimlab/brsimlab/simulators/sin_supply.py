@@ -142,6 +142,8 @@ class SINSupplySimulator:
 
     @staticmethod
     def initial_ear_pct(world: WorldSample) -> dict[str, float]:
+        if world.split == "real_2026" and "real_initial_ear_pct" in world.data_provenance:
+            return dict(world.data_provenance["real_initial_ear_pct"])
         d = world.regime.drought_severity
         return {
             "SE": round(max(18.0, 68.0 - 36.0 * d), 2),

@@ -84,6 +84,7 @@ class DistributionMunicipalSimulator:
         zone_dc_mw: dict[str, list[float]],
         subsystem_pld_brl_mwh: dict[str, list[float]] | None,
         active_slots: dict[str, Any],
+        zone_tx_delta_mw: dict[str, list[float]] | None = None,
     ) -> dict[str, Any]:
         n = world.n_hours
         nt_drift = float(world.hidden_params.get("non_technical_loss_drift", 1.0))
@@ -123,6 +124,7 @@ class DistributionMunicipalSimulator:
             gross = zone_gross_mw[z]
             mmgd = zone_mmgd_mw[z]
             shift = zone_shifted_mw[z]
+            tx_delta = zone_tx_delta_mw[z] if zone_tx_delta_mw is not None else [0.0] * n
 
             # Derive realistic nominal feeder capacity from ONS baseline peak (before extreme OOD EV/DC growth)
             ons_sub_peak = max(world.ons_reference_load_mw[sub])
@@ -154,8 +156,8 @@ class DistributionMunicipalSimulator:
                 tot_loss = max(0.0, tech_loss + nt_loss)
 
                 zone_dist_losses_mw[z][t] = tot_loss
-                # Exact accounting: net_load = gross + shift - mmgd + dist_losses
-                zone_net_load_mw[z][t] = net_before_loss + tot_loss
+                # Exact accounting: net_load = gross + dist_shift + tx_delta - mmgd + dist_losses
+                zone_net_load_mw[z][t] = net_before_loss + tot_loss + tx_delta[t]
 
                 total_tech_loss_mwh += tech_loss
                 total_nontech_loss_mwh += nt_loss

@@ -28,11 +28,15 @@ class CouplingBus:
         enduse_sim: Any,
         dist_sim: Any,
         sin_sim: Any,
+        isolated_sim: Any | None = None,
+        agro_sim: Any | None = None,
     ):
         self.topology = topology
         self.enduse_sim = enduse_sim
         self.dist_sim = dist_sim
         self.sin_sim = sin_sim
+        self.isolated_sim = isolated_sim
+        self.agro_sim = agro_sim
         self._slots: dict[str, tuple[str, SlotCallable]] = {}
 
     def exposed_slots(self) -> list[SlotSpec]:
@@ -49,6 +53,10 @@ class CouplingBus:
         slots.extend(self.enduse_sim.exposed_slots())
         slots.extend(self.dist_sim.exposed_slots())
         slots.extend(self.sin_sim.exposed_slots())
+        if self.isolated_sim is not None:
+            slots.extend(self.isolated_sim.exposed_slots())
+        if self.agro_sim is not None:
+            slots.extend(self.agro_sim.exposed_slots())
         return slots
 
     def plug_slot(self, slot_id: str, artifact_name: str, fn: SlotCallable) -> None:
@@ -106,6 +114,9 @@ class CouplingBus:
 
         # Closed-loop top-down <-> bottom-up co-simulation feedback
         zone_shifted_mw = {z: [0.0] * world.n_hours for z in self.topology.zones}
+        agro_state: dict[str, Any] | None = None
+        iso_state: dict[str, Any] | None = None
+
         if coupling_mode == CouplingMode.CLOSED_LOOP_COSIM:
             passes = max(1, n_feedback_passes)
             for _ in range(passes):
@@ -116,43 +127,72 @@ class CouplingBus:
                     z: list(base_dist_state["zone_feeder_loading"][z]) for z in self.topology.zones
                 }
 
-                # Determine flexibility shift relative to unshifted base feeder headroom (prevents Pass-2 oscillation)
+                sin_sigs = {
+                    "predicted_curtailment_mw": sin_state["predicted_curtailment_mw"],
+                    "predicted_pld_brl_mwh": sin_state["predicted_pld_brl_mwh"],
+                    "predicted_net_load_mw": sin_state["predicted_net_load_mw"],
+                }
+
+                # Determine S2 flexibility shift relative to unshifted base feeder headroom
                 if "bus.flexibility_coordinator" in self._slots:
                     _, coord_fn = self._slots["bus.flexibility_coordinator"]
                     coord_out = coord_fn(
                         observation=obs,
                         flex_envelope=enduse_state["flex_envelope"],
                         feeder_headroom_mw=base_dist_state["zone_feeder_headroom_mw"],
-                        sin_signals={
-                            "predicted_curtailment_mw": sin_state["predicted_curtailment_mw"],
-                            "predicted_pld_brl_mwh": sin_state["predicted_pld_brl_mwh"],
-                            "predicted_net_load_mw": sin_state["predicted_net_load_mw"],
-                        },
+                        sin_signals=sin_sigs,
                         topology=self.topology,
                     )
-                    zone_shifted_mw = coord_out["zone_shift_mw"]
+                    s2_shift_mw = coord_out["zone_shift_mw"]
                 else:
-                    zone_shifted_mw = self.enduse_sim.default_price_response(
+                    s2_shift_mw = self.enduse_sim.default_price_response(
                         world=world,
                         topology=self.topology,
                         flex_envelope=enduse_state["flex_envelope"],
                         subsystem_pld_brl_mwh=sin_state["subsystem_pld_brl_mwh"],
                     )
 
-                # Re-run S3 (distribution losses, congestion, tariffs) with shifted load + real PLD
+                # Optional S6 (AgroEconSim-BR) bidirectional coupling:
+                # rural irrigation goes through S3 feeders; Rede Basica H2V & bagasse enter S1 directly!
+                if self.agro_sim is not None:
+                    agro_state = self.agro_sim.simulate(
+                        world=world,
+                        observation=obs,
+                        sin_signals=sin_sigs,
+                        realized_pld_brl_mwh=sin_state["subsystem_pld_brl_mwh"],
+                        realized_curtailment_mw=sin_state["zone_curtailment_mw"],
+                        active_slots=self._slots,
+                    )
+                    agro_dist = agro_state["dist_grid_delta_mw"]
+                    agro_tx = agro_state["tx_grid_delta_mw"]
+                    dist_shift_mw = {
+                        z: [s2_shift_mw[z][t] + agro_dist[z][t] for t in range(world.n_hours)]
+                        for z in self.topology.zones
+                    }
+                    zone_shifted_mw = {
+                        z: [dist_shift_mw[z][t] + agro_tx[z][t] for t in range(world.n_hours)]
+                        for z in self.topology.zones
+                    }
+                else:
+                    dist_shift_mw = s2_shift_mw
+                    agro_tx = None
+                    zone_shifted_mw = s2_shift_mw
+
+                # Re-run S3 (distribution losses, congestion, tariffs) with distribution shifts + Rede Basica tx delta
                 dist_state = self.dist_sim.simulate(
                     world=world,
                     topology=self.topology,
                     zone_gross_mw=enduse_state["zone_gross_mw"],
                     zone_mmgd_mw=enduse_state["zone_mmgd_mw"],
-                    zone_shifted_mw=zone_shifted_mw,
+                    zone_shifted_mw=dist_shift_mw,
                     zone_ev_mw=enduse_state["zone_ev_mw"],
                     zone_dc_mw=enduse_state["zone_dc_mw"],
                     subsystem_pld_brl_mwh=sin_state["subsystem_pld_brl_mwh"],
                     active_slots=self._slots,
+                    zone_tx_delta_mw=agro_tx,
                 )
 
-                # Re-run S1 with updated net load and declared D-1 planned demand-response shift
+                # Re-run S1 with updated net load and declared D-1 planned shift
                 sin_state = self.sin_sim.simulate(
                     world=world,
                     topology=self.topology,
@@ -162,6 +202,30 @@ class CouplingBus:
                     observation=obs,
                     active_slots=self._slots,
                 )
+
+            # Final S6 accounting pass against finalized SIN PLD & curtailment
+            if self.agro_sim is not None:
+                agro_state = self.agro_sim.simulate(
+                    world=world,
+                    observation=obs,
+                    sin_signals={
+                        "predicted_curtailment_mw": sin_state["predicted_curtailment_mw"],
+                        "predicted_pld_brl_mwh": sin_state["predicted_pld_brl_mwh"],
+                        "predicted_net_load_mw": sin_state["predicted_net_load_mw"],
+                    },
+                    realized_pld_brl_mwh=sin_state["subsystem_pld_brl_mwh"],
+                    realized_curtailment_mw=sin_state["zone_curtailment_mw"],
+                    active_slots=self._slots,
+                )
+
+        # Optional S4 (Isolated Amazon SISOL + Military resilient microgrids) on the exact same WorldSample
+        if self.isolated_sim is not None:
+            iso_state = self.isolated_sim.simulate(
+                world=world,
+                topology=self.topology,
+                observation=obs,
+                active_slots=self._slots,
+            )
 
         # Final top-down VoLL & tariff attribution across concrete S2 archetypes
         econ_summary = self.enduse_sim.attribute_impacts(
@@ -193,13 +257,31 @@ class CouplingBus:
         kpis = dict(sin_state["kpis"])
         kpis.update(dist_state["kpis"])
         kpis.update(econ_summary["kpis"])
-        # Composite total systemic cost (BRL): thermal/hydro/ESS + VoLL + dist losses + DR friction
+        # Composite total systemic SIN cost (BRL): thermal/hydro/ESS + VoLL + dist losses + DR friction
         kpis["total_system_cost_brl"] = (
             kpis["sin_operating_cost_brl"]
             + kpis["total_voll_brl"]
             + kpis["dist_loss_cost_brl"]
             + kpis["dr_friction_cost_brl"]
         )
+        extra_invariants = 0
+        if iso_state is not None:
+            kpis.update(iso_state["kpis"])
+            extra_invariants += int(iso_state["invariants_checked"])
+        if agro_state is not None:
+            kpis.update(agro_state["kpis"])
+            extra_invariants += int(agro_state["invariants_checked"])
+        if iso_state is not None or agro_state is not None:
+            kpis["nexus_total_cost_brl"] = (
+                kpis["total_system_cost_brl"]
+                + kpis.get("s4_total_cost_brl", 0.0)
+                + kpis.get("s6_net_agro_energy_cost_brl", 0.0)
+            )
+            kpis["nexus_net_emissions_tco2"] = (
+                kpis["total_emissions_tco2"]
+                + kpis.get("s4_emissions_tco2", 0.0)
+                - kpis.get("s6_h2v_avoided_tco2", 0.0)
+            )
 
         res = SimulationResult(
             world_hash=world.world_hash,
@@ -236,7 +318,7 @@ class CouplingBus:
         )
 
         # Mandatory strict runtime physical & accounting audit
-        res.invariants_checked = audit_simulation_result(res, self.topology)
+        res.invariants_checked = audit_simulation_result(res, self.topology) + extra_invariants
         res.invariants_passed = True
         return res
 

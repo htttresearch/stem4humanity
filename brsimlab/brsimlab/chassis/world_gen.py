@@ -12,6 +12,7 @@ from typing import Any
 
 from brsimlab.chassis.contracts import RegimeConfig, WorldSample
 from brsimlab.chassis.topology import BrazilTopology
+from brsimlab.data.empirical_calibrator import EmpiricalEnergyWarehouse
 
 
 def _sha256_file(path: Path) -> str:
@@ -23,11 +24,18 @@ def _sha256_file(path: Path) -> str:
 
 
 class EmpiricalDataAnchor:
-    """Loads real verified local datasets once and exposes provenance hashes."""
+    """Loads real verified local datasets (ONS 2024-2026 SQLite + ONS JSON + AgroEconSim SQLite)."""
 
-    def __init__(self, ons_profiles_path: Path, agroecon_db_path: Path | None = None):
+    def __init__(
+        self,
+        ons_profiles_path: Path,
+        agroecon_db_path: Path | None = None,
+        energy_db_path: Path | None = None,
+        topology: BrazilTopology | None = None,
+    ):
         self.ons_profiles_path = ons_profiles_path
         self.agroecon_db_path = agroecon_db_path
+        self.energy_db_path = energy_db_path
 
         raw = json.loads(ons_profiles_path.read_text(encoding="utf-8"))
         self.ons_sha256 = _sha256_file(ons_profiles_path)
@@ -43,6 +51,30 @@ class EmpiricalDataAnchor:
                 "peak_mw": float(p["peak_mw"]),
                 "mw": [float(p["peak_mw"]) * float(s) for s in p["shape"]],
             }
+
+        # Upgrade with full 2024-2026 ONS + ANEEL warehouse when present
+        self.energy_warehouse: EmpiricalEnergyWarehouse | None = None
+        self.energy_sha256: str | None = None
+        if energy_db_path is not None and energy_db_path.exists() and topology is not None:
+            wh = EmpiricalEnergyWarehouse(energy_db_path, topology)
+            if wh.available and wh.balance_by_date:
+                self.energy_warehouse = wh
+                self.energy_sha256 = _sha256_file(energy_db_path)
+                from datetime import date as _date
+                for dt, smap in wh.balance_by_date.items():
+                    try:
+                        wkd = _date.fromisoformat(dt).weekday()
+                    except ValueError:
+                        wkd = 0
+                    for sub, fields in smap.items():
+                        ld = fields["load"]
+                        if max(ld) > 100.0:
+                            by_date.setdefault(dt, {})[sub] = {
+                                "weekday": wkd,
+                                "peak_mw": max(ld),
+                                "mw": list(ld),
+                            }
+
         # Keep only complete 4-subsystem dates in chronological order
         self.complete_dates: list[str] = sorted(
             d for d, smap in by_date.items() if all(s in smap for s in ("SE", "S", "NE", "N"))
@@ -127,6 +159,9 @@ class EmpiricalDataAnchor:
             "ons_sha256": self.ons_sha256,
             "ons_complete_days": len(self.complete_dates),
             "ons_date_range": [self.complete_dates[0], self.complete_dates[-1]],
+            "energy_warehouse_path": str(self.energy_db_path) if self.energy_warehouse else None,
+            "energy_warehouse_sha256": self.energy_sha256,
+            "energy_warehouse_tables": self.energy_warehouse.table_counts if self.energy_warehouse else {},
             "agroecon_db_path": str(self.agroecon_db_path) if self.agroecon_db_path else None,
             "agroecon_sha256": self.agro_sha256,
             "climate_locations_loaded": len(self.climate_by_loc_week),
@@ -248,13 +283,18 @@ class SharedWorldGenerator:
                         s_val = 0.0
                     solar_cf[z].append(round(s_val, 4))
 
-        # 4. Subsystem hydro natural inflows (ENA in MWavg) coupled to season + drought + ENSO
+        # 4. Subsystem hydro natural inflows (ENA in MWavg) — uses REAL ONS ENA when available!
         hydro_inflow_mw: dict[str, list[float]] = {s: [] for s in self.topology.subsystems}
-        # Approximate 2026 baseline seasonal mean ENA by subsystem (MWavg)
         base_ena = {"SE": 34500.0, "S": 10200.0, "NE": 7800.0, "N": 12500.0}
+        ewh = self.anchor.energy_warehouse
+        real_ear0: dict[str, float] | None = None
+        if ewh is not None and dates[0] in ewh.ear_by_date:
+            e0 = ewh.ear_by_date[dates[0]]
+            if all(s in e0 for s in self.topology.subsystems):
+                real_ear0 = {s: round(e0[s], 2) for s in self.topology.subsystems}
+
         for d_idx, d_str in enumerate(dates):
             month = int(d_str[5:7])
-            # Wet season Jan-Apr, Dry season Jun-Oct in SE/NE/N; S more uniform/opposite in El Nino
             se_seas = 1.0 + 0.42 * math.cos(2.0 * math.pi * (month - 2.0) / 12.0)
             s_seas = 1.0 + 0.15 * math.cos(2.0 * math.pi * (month - 9.0) / 12.0) + 0.08 * regime.enso_oni
             ne_seas = 1.0 + 0.48 * math.cos(2.0 * math.pi * (month - 3.0) / 12.0) - 0.06 * max(0.0, regime.enso_oni)
@@ -266,9 +306,35 @@ class SharedWorldGenerator:
                 "NE": ne_seas * max(0.48, 1.0 - 0.40 * regime.drought_severity),
                 "N": n_seas * max(0.50, 1.0 - 0.35 * regime.drought_severity),
             }
+            real_ena_d = ewh.ena_by_date.get(d_str) if ewh is not None else None
             for s in self.topology.subsystems:
-                day_ena = max(500.0, base_ena[s] * seas_map[s] * (1.0 + rng.gauss(0.0, 0.04)))
+                if real_ena_d and s in real_ena_d:
+                    # Anchor directly on REAL ONS daily ENA (apply OOD drought scaling only outside real_2026 replay)
+                    ood_scale = 1.0 if split == "real_2026" else max(0.45, 1.0 - 0.42 * max(0.0, regime.drought_severity - 0.35))
+                    day_ena = max(500.0, real_ena_d[s] * ood_scale)
+                else:
+                    day_ena = max(500.0, base_ena[s] * seas_map[s] * (1.0 + rng.gauss(0.0, 0.04)))
                 hydro_inflow_mw[s].extend([round(day_ena, 2)] * 24)
+
+        # On real_2026 historical replay, also blend empirical ONS wind/solar realization shapes when available
+        if split == "real_2026" and ewh is not None:
+            sub_wind_cap = {"SE": 600.0, "S": 2650.0, "NE": 32800.0, "N": 550.0}
+            sub_solar_cap = {"SE": 8200.0, "S": 600.0, "NE": 16500.0, "N": 650.0}
+            for d_idx, d_str in enumerate(dates):
+                bal_d = ewh.balance_by_date.get(d_str)
+                if not bal_d:
+                    continue
+                for h in range(24):
+                    t = d_idx * 24 + h
+                    for z in self.topology.zones:
+                        sub = self.topology.zone_to_subsystem[z]
+                        # Scale real ONS wind+solar generation by subsystem capacity (inflating NE slightly for uncurtailed potential)
+                        obs_w_cf = min(0.95, max(0.03, (bal_d[sub]["wind"][h] * (1.20 if sub == "NE" else 1.0)) / max(100.0, sub_wind_cap[sub])))
+                        obs_s_cf = min(0.95, max(0.0, (bal_d[sub]["solar"][h] * (1.18 if sub == "NE" else 1.0)) / max(100.0, sub_solar_cap[sub])))
+                        if sub == "NE" or sub == "S":
+                            wind_cf[z][t] = round(obs_w_cf, 4)
+                        if sub in ("NE", "SE"):
+                            solar_cf[z][t] = round(obs_s_cf, 4)
 
         # 5. Macro & international fuel trajectories anchored on BCB SGS + World Bank Pink Sheet
         base_ptax = self.anchor.macro_snapshot["ptax_brl_usd"]
@@ -290,6 +356,9 @@ class SharedWorldGenerator:
         }
         world_hash = hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
+        prov = self.anchor.provenance_summary()
+        if real_ear0 is not None:
+            prov["real_initial_ear_pct"] = real_ear0
         return WorldSample(
             world_seed=world_seed,
             world_hash=world_hash,
@@ -309,7 +378,7 @@ class SharedWorldGenerator:
             brent_usd_bbl=brent,
             ng_usd_mmbtu=ng,
             hidden_params=hidden_params,
-            data_provenance=self.anchor.provenance_summary(),
+            data_provenance=prov,
         )
 
     def _zone_era5_clim(self, zone: str, iso_week: int) -> tuple[float, float, float]:
