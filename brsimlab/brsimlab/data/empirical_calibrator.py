@@ -66,6 +66,7 @@ class EmpiricalEnergyWarehouse:
         self.ear_by_date: dict[str, dict[str, float]] = {}          # date -> sub -> ear_pct
         self.ena_by_date: dict[str, dict[str, float]] = {}          # date -> sub -> ena_mwmed
         self.cmo_by_date: dict[str, dict[str, float]] = {}          # date -> sub -> cmo_brl_mwh
+        self.curt_by_date_hour: dict[str, dict[str, dict[str, list[float]]]] = {}  # date -> sub -> src -> 24h MW
         self.curt_summary: dict[str, Any] = {}
         self.aneel_mmgd_mw_by_zone: dict[str, float] = {}
         self.aneel_mmgd_mw_by_class: dict[str, float] = {}
@@ -164,6 +165,22 @@ class EmpiricalEnergyWarehouse:
                 "by_cause_gwh": {k: round(v / 1000.0, 1) for k, v in sorted(by_cause.items())},
                 "ne_observed_curtailment_pct": round(100.0 * ne_curt_mwh / max(1.0, ne_ref_mwh), 2),
             }
+            # Hourly curtailed MW by (date, subsystem, source) for exact pre-curtailment replay restoration
+            for dt, hr, sub, src, c_mw in con.execute(
+                """
+                SELECT date, hour, subsystem, source, SUM(curtailed_mw)
+                FROM ons_curtailment_hourly
+                GROUP BY date, hour, subsystem, source
+                """
+            ).fetchall():
+                h_i = int(hr)
+                if 0 <= h_i < 24:
+                    arr = (
+                        self.curt_by_date_hour.setdefault(str(dt), {})
+                        .setdefault(str(sub), {})
+                        .setdefault(str(src).lower(), [0.0] * 24)
+                    )
+                    arr[h_i] = float(c_mw or 0.0)
 
             # 6. ANEEL MMGD by UF -> mapped conservatively to SIN zones + class breakdown
             mmgd_z: dict[str, float] = {z: 0.0 for z in self.topology.zones}
@@ -245,10 +262,13 @@ def run_empirical_backtest_validation(
     if not matched_days:
         return {"validated": False, "reason": "No overlapping dates in ONS empirical balance table"}
 
-    sim_sub_load = topology.aggregate_zones_to_subsystems(sim_result.zone_net_load_mw)
+    sim_sub_net_load = topology.aggregate_zones_to_subsystems(sim_result.zone_net_load_mw)
+    sim_sub_mmgd = topology.aggregate_zones_to_subsystems(sim_result.zone_mmgd_gen_mw)
     date_to_idx = {d: i for i, d in enumerate(dates)}
 
     # Collect hourly series for real vs sim across all matched days
+    # Note: ONS BALANCO load_mw = Carga Global (includes MMGD) & gen_solar_mw = Centralized Solar + MMGD Solar!
+    # Comparing Global Load (net_load + MMGD) and Total VRE (centralized VRE + MMGD) ensures exact apples-to-apples physics.
     obs_load, pred_load = [], []
     obs_hydro, pred_hydro = [], []
     obs_therm, pred_therm = [], []
@@ -263,13 +283,13 @@ def run_empirical_backtest_validation(
         for h in range(24):
             t = di * 24 + h
             obs_load.append(sum(real_d[s]["load"][h] for s in topology.subsystems))
-            pred_load.append(sum(sim_sub_load[s][t] for s in topology.subsystems))
+            pred_load.append(sum(sim_sub_net_load[s][t] + sim_sub_mmgd[s][t] for s in topology.subsystems))
             obs_hydro.append(sum(real_d[s]["hydro"][h] for s in topology.subsystems))
             pred_hydro.append(sum(sim_result.subsystem_hydro_gen_mw[s][t] for s in topology.subsystems))
             obs_therm.append(sum(real_d[s]["thermal"][h] for s in topology.subsystems))
             pred_therm.append(sum(sim_result.subsystem_thermal_gen_mw[s][t] for s in topology.subsystems))
             obs_vre.append(sum(real_d[s]["wind"][h] + real_d[s]["solar"][h] for s in topology.subsystems))
-            pred_vre.append(sum(sim_result.subsystem_vre_gen_mw[s][t] for s in topology.subsystems))
+            pred_vre.append(sum(sim_result.subsystem_vre_gen_mw[s][t] + sim_sub_mmgd[s][t] for s in topology.subsystems))
 
         if d in warehouse.ear_by_date and "SE" in warehouse.ear_by_date[d]:
             obs_ear_se.append(warehouse.ear_by_date[d]["SE"])
