@@ -321,6 +321,14 @@ class AutonomousResearchAgent:
             for esid, efn in art3.extra_slots.items():
                 promoted_slots[esid] = (f"{art3.artifact_id}:{esid}", efn)
 
+        # Re-evaluate upstream surrogate T2 NOW that its downstream consumer T3 is active (strict anti-free-pass graduation!)
+        if rep2.promoted and rep2.highest_rung_passed == "R2" and rep3.promoted:
+            slots_for_t2_coupled = {k: v for k, v in promoted_slots.items() if k != "sin.curtailment_surrogate"}
+            rep2_coupled = self.ladder.evaluate_artifact(art2, promoted_slots=slots_for_t2_coupled)
+            if rep2_coupled.highest_rung_passed in ("R3", "R4"):
+                self.registry.promote_artifact(art2.artifact_id, rep2_coupled.highest_rung_passed)
+                ladder_reports = [rep2_coupled if r.artifact_id == art2.artifact_id else r for r in ladder_reports]
+
         # Step 3: R5 Composed Goal Closure + Leave-One-Slot-Out Ablation
         r5_report = self.ladder.evaluate_r5_goal_closure(promoted_artifacts=promoted_bundles)
 

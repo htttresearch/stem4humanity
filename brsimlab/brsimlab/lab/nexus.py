@@ -449,6 +449,22 @@ class AutonomousNexusResearchAgent:
         rep_n4 = self._eval_nexus_artifact(art_n4, promoted_slots, base_val, base_ood, base_real, primary_metric="nexus_total_cost_brl")
         self._record_and_promote_dict(art_n4, rep_n4, promoted_bundles, promoted_slots, ladder_reports)
 
+        # Re-evaluate N2 (upstream surrogate) NOW that its downstream consumer N4 is active so N2 earns verified R3/R4 lift!
+        slots_for_n2_recheck = {k: v for k, v in promoted_slots.items() if k != "sin.curtailment_surrogate"}
+        rep_n2_coupled = ladder.evaluate_artifact(art_n2, promoted_slots=slots_for_n2_recheck)
+        if rep_n2_coupled.highest_rung_passed in ("R3", "R4"):
+            self.registry.promote_artifact(art_n2.artifact_id, rep_n2_coupled.highest_rung_passed)
+            for idx_r, ritem in enumerate(ladder_reports):
+                if ritem["artifact_id"] == art_n2.artifact_id:
+                    ladder_reports[idx_r] = {
+                        "artifact_id": rep_n2_coupled.artifact_id,
+                        "target_slot": rep_n2_coupled.target_slot,
+                        "highest_rung_passed": rep_n2_coupled.highest_rung_passed,
+                        "promoted": rep_n2_coupled.promoted,
+                        "rungs": {k: {"passed": v.passed, "metrics": v.metrics} for k, v in rep_n2_coupled.rungs.items()},
+                    }
+                    break
+
         # 3. R5 RG-02 Composed Goal Closure + Leave-One-Slot-Out Attribution Audit
         self._install_bundles(promoted_bundles)
         full_ood = [self.bus.run(w, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM) for w in self.ood_worlds]

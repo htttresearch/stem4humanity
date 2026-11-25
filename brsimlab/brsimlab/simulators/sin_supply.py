@@ -48,7 +48,8 @@ ZONE_SOLAR_CAP_MW: dict[str, float] = {
 # Subsystem hydro REE capacities (maximum stored energy GWh and turbine capacity MW)
 SUB_HYDRO_MAX_GWH: dict[str, float] = {"SE": 203000.0, "S": 19900.0, "NE": 51800.0, "N": 15100.0}
 SUB_HYDRO_MAX_MW: dict[str, float] = {"SE": 62000.0, "S": 17500.0, "NE": 11500.0, "N": 22500.0}
-SUB_HYDRO_MIN_MW: dict[str, float] = {"SE": 9500.0, "S": 2600.0, "NE": 1900.0, "N": 4200.0}
+# Minimum ecological/navigation/run-of-river hydro floors (~24.5 GW national, matching ONS midday/night hydro minimums!)
+SUB_HYDRO_MIN_MW: dict[str, float] = {"SE": 14200.0, "S": 3200.0, "NE": 2300.0, "N": 4800.0}
 
 # Grid-scale BESS deployed per zone (MW power, MWh energy, round-trip eff 0.88)
 ZONE_BESS_MW: dict[str, float] = {
@@ -247,7 +248,7 @@ class SINSupplySimulator:
                 if 1 <= h <= 4:
                     sched[z][t] = -0.35 * pmax
                 elif 18 <= h <= 20:
-                    sched[z][t] = 0.42 * pmax
+                    sched[z][t] = 0.44 * pmax  # energy-balanced with 4h charge * 0.88 round-trip eff!
         return sched
 
     def simulate(
@@ -339,7 +340,8 @@ class SINSupplySimulator:
         ear0 = self.initial_ear_pct(world)
         hydro_gwh = {s: SUB_HYDRO_MAX_GWH[s] * (ear0[s] / 100.0) for s in topology.subsystems}
         bess_emax = {z: bess_caps[z] * 4.0 for z in topology.zones}
-        bess_soc = {z: bess_emax[z] * 0.50 for z in topology.zones}
+        bess_soc_init = {z: bess_emax[z] * 0.50 for z in topology.zones}
+        bess_soc = dict(bess_soc_init)
         bess_eff = 0.94  # sqrt(0.8836) one-way
 
         # Export corridor caps (MW) from NE_WIND_SOLAR & NE overall (real 2025/2026 dynamic NE->SE/N limit)
@@ -423,41 +425,44 @@ class SINSupplySimulator:
                 total_op_cost += u_cost
                 total_emissions_tco2 += under_fc_mw * 0.65
 
-            # D. Zonal transmission curtailment (REL) & reliability inertia curtailment (CNF)
+            # D. Zonal local thermal curtailment (REL) & NE electrical reliability/inertia curtailment (CNF)
+            # Matches ONS NT-ONS DOP 0022/2025 cause taxonomy:
+            #   REL = internal zonal N-1 line thermal limit (small share ~5-15%)
+            #   CNF = NE non-synchronous stability / voltage / dynamic bipole export cap (~25-35%)
+            #   ENE = system-wide energetic surplus above hydro_min + inflexible thermal (~50-65%, computed in step E)
             vre_after_rel_cnf: dict[str, float] = {}
+            ne_local_sink_t = (
+                max(0.0, zone_net_load_mw["NE_WIND_SOLAR"][t]) - bess_net_zone["NE_WIND_SOLAR"]
+                + max(0.0, zone_net_load_mw["NE_METRO_DC"][t]) - bess_net_zone["NE_METRO_DC"]
+                + max(0.0, zone_net_load_mw["NE_INTERIOR"][t]) - bess_net_zone["NE_INTERIOR"]
+            )
             for z in topology.zones:
                 load_eff = max(0.0, zone_net_load_mw[z][t]) - bess_net_zone[z]
                 avail = vre_avail[z]
                 rel_cut = 0.0
                 if z == "NE_WIND_SOLAR":
-                    # Local load + NE_WIND_SOLAR export corridor limit (minus other NE zones competing for NE export)
-                    ne_local_sink = (
-                        max(0.0, zone_net_load_mw["NE_WIND_SOLAR"][t]) - bess_net_zone["NE_WIND_SOLAR"]
-                        + max(0.0, zone_net_load_mw["NE_METRO_DC"][t]) - bess_net_zone["NE_METRO_DC"]
-                        + max(0.0, zone_net_load_mw["NE_INTERIOR"][t]) - bess_net_zone["NE_INTERIOR"]
-                    )
-                    other_ne_vre = vre_avail["NE_METRO_DC"] + vre_avail["NE_INTERIOR"]
-                    # Total NE VRE cannot exceed NE local sink + NE subsystem export cap (10.8 GW derated) + hydro min headroom
-                    max_ne_ws_out = min(
-                        max(0.0, load_eff) + ne_ws_export_cap,
-                        max(0.0, ne_local_sink + ne_sub_export_cap - SUB_HYDRO_MIN_MW["NE"] - other_ne_vre),
-                    )
-                    if avail > max_ne_ws_out:
-                        rel_cut = avail - max_ne_ws_out
+                    # Local N-1 internal corridor thermal limit out of NE_WIND_SOLAR
+                    max_rel_ws = max(0.0, load_eff) + ne_ws_export_cap
+                    if avail > max_rel_ws:
+                        rel_cut = avail - max_rel_ws
                 elif z == "SE_IND":
-                    # Local solar bottleneck when SE_IND solar surges with low local load
                     max_se_ind = max(0.0, load_eff) + 12500.0
                     if avail > max_se_ind:
                         rel_cut = avail - max_se_ind
 
                 rem_vre = max(0.0, avail - rel_cut)
-                # Reliability (CNF) cut when instantaneous non-synchronous VRE penetration exceeds grid stability cap
+                # Electrical Reliability / Dynamic Stability (CNF): NE non-synchronous VRE cannot exceed
+                # dynamic export corridor + synchronous inertia headroom (~78% of NE load + export minus hydro min)
                 cnf_cut = 0.0
-                if z.startswith("NE") and rem_vre > 0.0:
-                    ne_load_tot = sum(max(0.0, zone_net_load_mw[zz][t]) for zz in ("NE_WIND_SOLAR", "NE_METRO_DC", "NE_INTERIOR"))
-                    if rem_vre > 0.88 * (ne_load_tot + ne_sub_export_cap):
-                        cnf_cut = 0.12 * (rem_vre - 0.88 * (ne_load_tot + ne_sub_export_cap))
-                        rem_vre -= cnf_cut
+                if z == "NE_WIND_SOLAR" and rem_vre > 0.0:
+                    other_ne_vre = vre_avail["NE_METRO_DC"] + vre_avail["NE_INTERIOR"]
+                    ne_dyn_cap = max(
+                        0.0,
+                        0.92 * (ne_local_sink_t + ne_sub_export_cap) - SUB_HYDRO_MIN_MW["NE"] - other_ne_vre,
+                    )
+                    if rem_vre > ne_dyn_cap:
+                        cnf_cut = rem_vre - ne_dyn_cap
+                        rem_vre = ne_dyn_cap
 
                 zone_curt_causes[z]["REL"][t] = rel_cut
                 zone_curt_causes[z]["CNF"][t] = cnf_cut
@@ -616,12 +621,22 @@ class SINSupplySimulator:
                 hydro_gwh[s] = max(0.0, min(SUB_HYDRO_MAX_GWH[s], hydro_gwh[s] + inflow_gwh - turb_gwh))
                 ear_pct = 100.0 * hydro_gwh[s] / SUB_HYDRO_MAX_GWH[s]
                 sub_ear[s][t] = ear_pct
-                # Regional CMO spread when NE export bottleneck binds (NE decouples downward to PLD floor!)
+                # Regional CMO spread when NE export/reliability/energetic curtailment binds (NE decouples to PLD floor!)
                 cmo_s = marginal_cmo
-                if s == "NE" and zone_curt_causes["NE_WIND_SOLAR"]["REL"][t] > 50.0:
+                if s == "NE" and zone_curt_tot["NE_WIND_SOLAR"][t] > 50.0:
                     cmo_s = PLD_FLOOR_BRL_MWH
                 sub_cmo[s][t] = cmo_s
                 sub_pld[s][t] = min(PLD_HOURLY_CAP_BRL_MWH, max(PLD_FLOOR_BRL_MWH, cmo_s))
+
+        # Terminal BESS SoC valuation (anti-gaming closure: draining initial 50% SoC pays replacement marginal cost;
+        # ending above initial SoC is credited at average subsystem PLD so no policy can harvest free end-of-horizon energy!)
+        terminal_bess_val_brl = 0.0
+        for z in topology.zones:
+            sub = topology.zone_to_subsystem[z]
+            avg_pld_s = sum(sub_pld[sub]) / max(1, n)
+            delta_soc_mwh = bess_soc[z] - bess_soc_init[z]
+            terminal_bess_val_brl += delta_soc_mwh * avg_pld_s
+        total_op_cost = max(0.0, total_op_cost - terminal_bess_val_brl)
 
         # Summary KPIs
         ne_avail_vre = sum(

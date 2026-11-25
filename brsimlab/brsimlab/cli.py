@@ -564,6 +564,9 @@ def main(argv: list[str] | None = None) -> int:
     for cmd_name, help_str in (
         ("run-rg01", "Run F0->F3 real-data pipeline & RG-01 Usability Ladder (S1+S2+S3)."),
         ("run-rg02", "Run 5-simulator Water-Energy-Agro-Resilience Nexus & RG-02 Usability Ladder (S1+S2+S3+S4+S6)."),
+        ("inspect", "Inspect active simulators, 8 exposed ML slot contracts, and empirical data warehouses."),
+        ("backtest", "Run 4-season empirical ONS validation (Wet/Autumn/Dry/Spring) with duck-curve & cause mix."),
+        ("stress-test", "Run 5-simulator counterfactual shock suite (BASE, DROUGHT, FUEL, VRE, EXTREME_ALL)."),
     ):
         p = sub.add_parser(cmd_name, help=help_str)
         p.add_argument("--ons-path", type=Path, default=DEFAULT_ONS_PATH)
@@ -577,6 +580,30 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--ood-worlds", type=int, default=8)
 
     args = parser.parse_args(argv)
+    if args.cmd == "inspect":
+        from brsimlab.lab.env import LabEnvironment
+
+        env = LabEnvironment.create(
+            "RG-02", ons_path=args.ons_path, energy_db=args.energy_db, agro_db=args.agro_db, agro_geo=args.agro_geo
+        )
+        print(json.dumps(env.describe(), indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "backtest":
+        from brsimlab.lab.env import LabEnvironment
+
+        env = LabEnvironment.create(
+            "RG-01", ons_path=args.ons_path, energy_db=args.energy_db, agro_db=args.agro_db, agro_geo=args.agro_geo
+        )
+        print(json.dumps(env.run_four_season_backtest(), indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "stress-test":
+        from brsimlab.lab.env import LabEnvironment
+
+        env = LabEnvironment.create(
+            "RG-02", ons_path=args.ons_path, energy_db=args.energy_db, agro_db=args.agro_db, agro_geo=args.agro_geo
+        )
+        print(json.dumps(env.run_counterfactuals(), indent=2, ensure_ascii=False))
+        return 0
     if args.cmd == "run-rg01":
         run_rg01_pipeline(
             ons_path=args.ons_path,
