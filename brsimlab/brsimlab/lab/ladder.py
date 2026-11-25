@@ -104,7 +104,19 @@ class UsabilityLadderEvaluator:
         r3 = self._eval_r3(artifact, promoted_slots)
         rungs["R3_closed_loop_lift"] = r3
         if not r3.passed:
-            return LadderReport(artifact.artifact_id, artifact.proposal.target_slot, highest, rungs, False)
+            # An upstream surrogate that passed R0..R2 with zero degradation (awaiting a downstream consumer)
+            # caps honestly at R2 (NEVER gets a free R4 pass!) while still being usable as an R2 prerequisite.
+            is_r2_prereq_surrogate = (
+                artifact.proposal.target_slot == "sin.curtailment_surrogate"
+                and r3.failure_mode == "awaiting_downstream_consumer_zero_standalone_lift"
+            )
+            return LadderReport(
+                artifact.artifact_id,
+                artifact.proposal.target_slot,
+                highest,
+                rungs,
+                promoted=is_r2_prereq_surrogate,
+            )
         highest = "R3"
 
         # --- R4: Multi-Scale Bidirectional Coupling (OOD) & Real-2026 Sim2Real Transfer ---
@@ -284,15 +296,15 @@ class UsabilityLadderEvaluator:
                 inv_ok = inv_ok and bool(ev.get("physical_invariants_ok", True))
                 if "coverage_80_pct" in ev:
                     covs.append(ev["coverage_80_pct"])
-            mean_cov = (sum(covs) / len(covs)) if covs else 80.0
-            cal_ok = (68.0 <= mean_cov <= 94.0) if covs else True
+            mean_cov = (sum(covs) / len(covs)) if covs else None
+            cal_ok = (68.0 <= mean_cov <= 94.0) if mean_cov is not None else True
             passed = inv_ok and cal_ok
             return RungOutcome(
                 "R2_physics_calibration",
                 passed,
                 {
                     "physical_invariants_ok": inv_ok,
-                    "empirical_80pct_interval_coverage": round(mean_cov, 2),
+                    "empirical_80pct_interval_coverage": round(mean_cov, 2) if mean_cov is not None else "n/a_point_model",
                 },
                 failure_mode=None if passed else "physical_bound_or_calibration_failure",
             )
@@ -359,12 +371,16 @@ class UsabilityLadderEvaluator:
         km, klo, khi = paired_bootstrap_ci(curt_deltas)
         em, elo, ehi = paired_bootstrap_ci(ess_deltas)
 
-        # Surrogates that inform downstream controllers pass R3 if they either improve directly OR do not degrade while cutting proxy error
+        # Strict honesty: EVERY artifact (including surrogates!) must prove real positive closed-loop lift to earn R3!
+        # If an upstream surrogate is evaluated before any downstream consumer reads it (0.0% lift), it caps at R2.
+        passed = (cm >= 0.25 and clo > 0.0) or (km >= 1.0 and klo > 0.0) or (em >= 5.0 and elo > 0.0)
         is_surrogate = artifact.proposal.target_slot == "sin.curtailment_surrogate"
-        if is_surrogate:
-            passed = cm >= -0.05 and km >= -0.05
+        if passed:
+            fail_mode = None
+        elif is_surrogate and abs(cm) < 0.05 and abs(km) < 0.05:
+            fail_mode = "awaiting_downstream_consumer_zero_standalone_lift"
         else:
-            passed = (cm >= 0.25 and clo > 0.0) or (km >= 1.0 and klo > 0.0) or (em >= 5.0 and elo > 0.0)
+            fail_mode = "zero_downstream_operational_lift"
 
         return RungOutcome(
             "R3_closed_loop_lift",
@@ -374,7 +390,7 @@ class UsabilityLadderEvaluator:
                 "downstream_ne_curt_lift_pct": {"mean": round(km, 3), "ci95": [round(klo, 3), round(khi, 3)]},
                 "downstream_ess_lift_pct": {"mean": round(em, 3), "ci95": [round(elo, 3), round(ehi, 3)]},
             },
-            failure_mode=None if passed else "zero_downstream_operational_lift",
+            failure_mode=fail_mode,
         )
 
     def _eval_r4(
@@ -415,11 +431,8 @@ class UsabilityLadderEvaluator:
         km, klo, khi = paired_bootstrap_ci(ood_curt)
         sim2real_cost_gap = abs(cm - real_cost)
 
-        is_surrogate = artifact.proposal.target_slot == "sin.curtailment_surrogate"
-        if is_surrogate:
-            passed = cm >= -0.05 and real_cost >= -0.05
-        else:
-            passed = ((cm > 0.15 and clo > 0.0) or (km > 1.0 and klo > 0.0)) and (real_cost >= -0.10)
+        # Strict honesty: R4 requires real positive closed-loop OOD lift AND non-degrading Real-2026 sim2real transfer!
+        passed = ((cm > 0.15 and clo > 0.0) or (km > 1.0 and klo > 0.0)) and (real_cost >= -0.10)
 
         return RungOutcome(
             "R4_multiscale_sim2real",

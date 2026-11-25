@@ -114,11 +114,11 @@ class AgroEconClosedLoopSimulator:
                 # Cap irrigation per zone to realistic pumping fleet MW * 18h
                 irrig_daily_mwh[z].append(min(18000.0, mwh_d))
 
-        # Electrolytic green-ammonia (H2V -> nitrogen fertilizer) hub co-located in NE_WIND_SOLAR & NE_METRO_DC
-        # Scales with VRE expansion (2026-2030 Brazil H2V hubs in Pecem/CE & Bahia)
+        # Electrolytic green-ammonia (H2V -> nitrogen fertilizer) Phase-1 NE hubs (Pecem/CE, Suape/PE, Bahia)
+        # 1.5 GW baseline -> ~2.2-2.3 GW under 1.5x VRE OOD (~1.0-1.6 Mt/yr green urea = ~15-20% of Brazil imports)
         h2v_cap_mw = {z: 0.0 for z in self.topology.zones}
-        h2v_cap_mw["NE_WIND_SOLAR"] = 1800.0 * world.regime.vre_expansion_factor
-        h2v_cap_mw["NE_METRO_DC"] = 700.0 * world.regime.vre_expansion_factor
+        h2v_cap_mw["NE_WIND_SOLAR"] = 1100.0 * world.regime.vre_expansion_factor
+        h2v_cap_mw["NE_METRO_DC"] = 400.0 * world.regime.vre_expansion_factor
 
         return {
             "irrigation_daily_mwh": irrig_daily_mwh,
@@ -262,13 +262,13 @@ class AgroEconClosedLoopSimulator:
         crop_yield_loss_brl = total_irrig_shortfall_mwh * 1800.0
 
         # Green Ammonia / Urea substitution economics:
-        # ~9.5 MWh electricity -> 1 ton NH3 -> ~1.72 tons urea equivalent (priced at real WB urea * PTAX * 1.22 import parity!)
+        # ~11.5 MWh electricity (electrolysis + ASU + Haber-Bosch + CO2 capture/granulation) -> 1 t NH3 -> 1.72 t urea eq.
         mean_ptax = sum(world.ptax_brl_usd) / max(1, len(world.ptax_brl_usd))
         urea_import_brl_t = self.urea_usd_ton * mean_ptax * 1.22 * world.regime.fuel_shock_factor
-        green_urea_equiv_tons = (total_h2v_mwh / 9.5) * 1.72
+        green_urea_equiv_tons = (total_h2v_mwh / 11.5) * 1.72
         fertilizer_import_savings_brl = green_urea_equiv_tons * urea_import_brl_t
         # Avoided fossil-NG ammonia CO2 (~2.1 tCO2 per ton NH3) when powered by curtailed renewables
-        h2v_avoided_tco2 = (total_h2v_curt_absorbed_mwh / 9.5) * 2.1
+        h2v_avoided_tco2 = (total_h2v_curt_absorbed_mwh / 11.5) * 2.1
 
         # Rural grain freight diesel cost (real PAM tonnage * period fraction * Brent/PTAX)
         total_grain_mt = sum(float(v) for v in envelopes["grain_mt_by_zone"].values()) or 200.0
@@ -278,8 +278,8 @@ class AgroEconClosedLoopSimulator:
         grain_freight_liters = (total_grain_mt * 1e6) * 18.0 * (world.n_days / 365.0)
         grain_freight_diesel_brl = grain_freight_liters * diesel_brl_l
 
-        # Electrolyzer non-electricity O&M + stack wear (~38 BRL/MWh of H2V operation)
-        h2v_non_elec_opex_brl = total_h2v_mwh * 38.0
+        # Electrolyzer + Haber-Bosch + biogenic CO2 non-electricity CapEx/O&M (~175 BRL/MWh ≈ R$ 1,170/t urea)
+        h2v_non_elec_opex_brl = total_h2v_mwh * 175.0
 
         # 1) National physical resource cost (NO electricity tariff/PLD transfers — avoids double-counting with S1!)
         s6_resource_cost_brl = (

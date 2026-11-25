@@ -348,7 +348,8 @@ class IsolatedMicrogridsSimulator:
         cluster_summaries: dict[str, dict[str, float]] = {}
 
         for c in self.clusters:
-            soc = c.bess_energy_mwh * 0.50
+            soc_init = c.bess_energy_mwh * 0.50
+            soc = soc_init
             tank_l = c.tank_capacity_liters * c.initial_tank_frac
             diurnal = _DIURNAL_MIL if c.kind == "military" else _DIURNAL_SISOL
             solar_z = world.solar_cf[c.parent_zone]
@@ -484,6 +485,15 @@ class IsolatedMicrogridsSimulator:
                 total_pv_used_mwh += pv_used
                 if c.kind == "sisol":
                     sisol_cost_brl += fuel_cost
+
+            # Terminal BESS SoC adjustment (prevents end-of-horizon battery-draining exploits!)
+            avg_price_l = (sum(base_diesel_brl_l) / max(1, len(base_diesel_brl_l))) + freight_surcharge
+            term_bess_l = (soc - soc_init) * (c.diesel_opt_l_per_mwh / 1000.0) * 1000.0
+            # Note: soc & soc_init are in MWh, diesel_opt_l_per_mwh is L/MWh -> delta_liters = (soc - soc_init)*opt_l_mwh
+            term_bess_cost = (soc - soc_init) * c.diesel_opt_l_per_mwh * avg_price_l
+            total_fuel_cost_brl = max(0.0, total_fuel_cost_brl - term_bess_cost)
+            if c.kind == "sisol":
+                sisol_cost_brl = max(0.0, sisol_cost_brl - term_bess_cost)
 
             invariants_checked += 3  # energy balance, tank non-negativity, BESS SoC bounds
             cluster_summaries[c.cluster_id] = {
