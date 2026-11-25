@@ -118,12 +118,13 @@ def run_rg01_pipeline(
         if ewh is not None
         else {"validated": False}
     )
-    # Compute subsystem load tracking vs real ONS 2026 curves
-    sim_sub = topo.aggregate_zones_to_subsystems(backtest_res.zone_net_load_mw)
+    # Compute subsystem Carga Global tracking vs real ONS 2026 curves (net_load + behind-the-meter MMGD)
+    sim_sub_net = topo.aggregate_zones_to_subsystems(backtest_res.zone_net_load_mw)
+    sim_sub_mmgd = topo.aggregate_zones_to_subsystems(backtest_res.zone_mmgd_gen_mw)
     ons_abs_err, ons_ref_tot = 0.0, 0.0
     for s in topo.subsystems:
-        for sim_v, ref_v in zip(sim_sub[s], real_world.ons_reference_load_mw[s]):
-            ons_abs_err += abs(sim_v - ref_v)
+        for net_v, mmgd_v, ref_v in zip(sim_sub_net[s], sim_sub_mmgd[s], real_world.ons_reference_load_mw[s]):
+            ons_abs_err += abs((net_v + mmgd_v) - ref_v)
             ons_ref_tot += ref_v
     backtest_wape_vs_ons = 100.0 * ons_abs_err / max(1.0, ons_ref_tot)
 

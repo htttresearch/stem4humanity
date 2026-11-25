@@ -113,6 +113,7 @@ class CouplingBus:
         )
 
         # Closed-loop top-down <-> bottom-up co-simulation feedback
+        s2_shift_mw = {z: [0.0] * world.n_hours for z in self.topology.zones}
         zone_shifted_mw = {z: [0.0] * world.n_hours for z in self.topology.zones}
         agro_state: dict[str, Any] | None = None
         iso_state: dict[str, Any] | None = None
@@ -178,6 +179,10 @@ class CouplingBus:
                     agro_tx = None
                     zone_shifted_mw = s2_shift_mw
 
+                # Compute average systemic ESS surcharge (BRL/MWh) passed to regulated captive tariffs (ANEEL PRORET)
+                tot_sin_mwh = max(1.0, sum(sum(v) for v in dist_state["zone_net_load_mw"].values()))
+                ess_brl_mwh = sin_state["kpis"].get("sin_ess_cost_brl", 0.0) / tot_sin_mwh
+
                 # Re-run S3 (distribution losses, congestion, tariffs) with distribution shifts + Rede Basica tx delta
                 dist_state = self.dist_sim.simulate(
                     world=world,
@@ -190,6 +195,7 @@ class CouplingBus:
                     subsystem_pld_brl_mwh=sin_state["subsystem_pld_brl_mwh"],
                     active_slots=self._slots,
                     zone_tx_delta_mw=agro_tx,
+                    sin_ess_brl_mwh=ess_brl_mwh,
                 )
 
                 # Re-run S1 with updated net load and declared D-1 planned shift
@@ -228,13 +234,14 @@ class CouplingBus:
             )
 
         # Final top-down VoLL & tariff attribution across concrete S2 archetypes
+        # Pass strictly S2's own end-use shift (NOT S6 bagasse/H2V!) so DR friction never double-counts agro export!
         econ_summary = self.enduse_sim.attribute_impacts(
             world=world,
             topology=self.topology,
             enduse_state=enduse_state,
             dist_state=dist_state,
             sin_state=sin_state,
-            zone_shifted_mw=zone_shifted_mw,
+            zone_shifted_mw=s2_shift_mw,
         )
 
         # Populate final public observation snapshot
@@ -272,10 +279,12 @@ class CouplingBus:
             kpis.update(agro_state["kpis"])
             extra_invariants += int(agro_state["invariants_checked"])
         if iso_state is not None or agro_state is not None:
+            # National physical resource welfare cost: excludes internal electricity bill/PLD transfers
+            # (already accounted for in S1 generation cost) so bagasse sales & rural bills are NEVER double-counted!
             kpis["nexus_total_cost_brl"] = (
                 kpis["total_system_cost_brl"]
                 + kpis.get("s4_total_cost_brl", 0.0)
-                + kpis.get("s6_net_agro_energy_cost_brl", 0.0)
+                + kpis.get("s6_resource_cost_brl", 0.0)
             )
             kpis["nexus_net_emissions_tco2"] = (
                 kpis["total_emissions_tco2"]

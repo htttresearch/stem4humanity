@@ -329,7 +329,9 @@ class AutonomousResearchAgent:
         # the agent formulates T2-v2 (sparse hurdle curtailment surrogate) and re-verifies R0->R5.
         repair_trace: dict[str, Any] | None = None
         t2_ab = r5_report["leave_one_out_ablation"].get("T2-zonal-curtailment-pld-surrogate")
-        if t2_ab is not None and not t2_ab["verified_positive_contributor"]:
+        if t2_ab is not None and (
+            not t2_ab["verified_positive_contributor"] or t2_ab["marginal_curt_contribution_pp"] < -0.5
+        ):
             p2_v2 = TaskProposalContract(
                 proposal_id="T2v2-hurdle-curtailment-pld-surrogate",
                 parent_goal_id="RG-01",

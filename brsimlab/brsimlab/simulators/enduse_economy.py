@@ -296,7 +296,7 @@ MVP_ARCHETYPES: tuple[EndUseArchetype, ...] = (
     EndUseArchetype(
         archetype_id="inf_water_sanitation",
         sector="critical_infra",
-        display_name="Municipal Water & Sanitation Pumping + Agro Irrigation Interface",
+        display_name="Municipal Water & Sanitation Pumping (SABESP / Regional Utilities)",
         calibration_status="partially_calibrated",
         national_elec_share=0.090,
         vintage_efficiency=0.88,  # aging municipal pumps
@@ -344,7 +344,7 @@ MVP_ARCHETYPES: tuple[EndUseArchetype, ...] = (
     ),
 )
 
-# Baseline installed MMGD PV (MWp) per electrical zone (2026 ANEEL ~54.4 GW total distributed across zones)
+# Baseline installed MMGD PV (MWp) per electrical zone (late-2026 ANEEL ~55.8 GW total distributed across zones)
 BASELINE_MMGD_MW: dict[str, float] = {
     "SE_METRO": 13200.0,
     "SE_IND": 9800.0,
@@ -353,7 +353,7 @@ BASELINE_MMGD_MW: dict[str, float] = {
     "NE_WIND_SOLAR": 4600.0,
     "NE_METRO_DC": 4200.0,
     "NE_INTERIOR": 2600.0,
-    "N_HYDRO": 2000.0,
+    "N_HYDRO": 3400.0,
 }
 
 
@@ -421,9 +421,9 @@ class ConcreteEndUseSimulator:
         raw_zone_arch_base: dict[str, dict[str, float]] = {z: {} for z in topology.zones}
         for z in topology.zones:
             ons_m = sum(ons_zone_ref[z]) / max(1, n)
-            mmgd_m = sum(self.base_mmgd_mw[z] * world.solar_cf[z][t] * 0.79 for t in range(n)) / max(1, n)
-            # Target grid-side gross mean before MMGD subtraction & distribution losses
-            target_grid_gross_m = (ons_m + mmgd_m) / (1.0 + approx_zone_loss[z])
+            # ONS BALANCO/CURVA_CARGA (2024-2026) reports Carga Global (ALREADY includes MMGD behind the meter!):
+            # Carga Global ≈ gross_enduse + dist_losses -> target_grid_gross_m = ons_m / (1 + approx_loss)
+            target_grid_gross_m = ons_m / (1.0 + approx_zone_loss[z])
             z_raw_grid_sum = 0.0
             for a in self.archetypes:
                 w = a.national_elec_share * a.zone_affinity[z] / a.vintage_efficiency
@@ -465,10 +465,10 @@ class ConcreteEndUseSimulator:
             for z in topology.zones:
                 temp = world.temp_c[z][t]
                 cdd = max(0.0, temp - 25.0)
-                # Reconstruct gross historical ONS shape (adding baseline MMGD back so we don't double-dip at noon!)
+                # ONS Carga Global already includes behind-the-meter MMGD -> gross shape = ons_global / (1 + loss)
+                # S3 then subtracts MMGD cleanly to yield true Carga Liquida (Brazil's real midday solar duck curve!)
                 pr = float(hidden["mmgd_effective_pr"][z])
-                mmgd_base_t = self.base_mmgd_mw[z] * world.solar_cf[z][t] * 0.79
-                gross_ons_implied_t = (ons_zone_ref[z][t] + mmgd_base_t) / (1.0 + approx_zone_loss[z])
+                gross_ons_implied_t = ons_zone_ref[z][t] / (1.0 + approx_zone_loss[z])
                 cal_anchor = gross_ons_implied_t / max(1.0, zone_ref_mean[z])
 
                 # Behind-the-meter MMGD output (hidden exact performance ratio!)

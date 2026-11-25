@@ -84,6 +84,10 @@ class AgroEconClosedLoopSimulator:
         grain_mt = self.nexus_snapshot.get("grain_production_mt_by_zone", {})
         bagasse_gwh = self.nexus_snapshot.get("bagasse_cogen_potential_gwh_by_zone", {})
 
+        # Sugarcane Center-South harvest seasonality (Apr-Nov dry harvest ~100%; Dec-Mar wet inter-harvest ~25%)
+        mid_month = int(world.dates[len(world.dates) // 2][5:7])
+        harvest_season_fac = 1.0 if (4 <= mid_month <= 11) else 0.28
+
         # Daily irrigation pumping energy requirement per zone (grows sharply with drought water deficit!)
         irrig_daily_mwh: dict[str, list[float]] = {z: [] for z in self.topology.zones}
         # Dispatchable sugarcane bagasse surplus cogeneration capacity (MW) per zone
@@ -91,7 +95,9 @@ class AgroEconClosedLoopSimulator:
         for z in self.topology.zones:
             # Bagasse potential annualized over ~210 harvest days (~5,040 h) -> dispatchable MW
             bg_gwh = float(bagasse_gwh.get(z, 0.0))
-            bagasse_cap_mw[z] = min(3800.0, (bg_gwh * 1000.0) / 5040.0 * 0.45)
+            # NE harvest runs Sep-Mar (counter-seasonal to Center-South!)
+            z_seas = (0.95 if (mid_month >= 9 or mid_month <= 3) else 0.35) if z.startswith("NE") else harvest_season_fac
+            bagasse_cap_mw[z] = min(3800.0, (bg_gwh * 1000.0) / 5040.0 * 0.45 * z_seas)
 
             g_mt = float(grain_mt.get(z, 2.0))
             poles = self.topology.zone_to_climate_poles.get(z, ())
@@ -272,11 +278,24 @@ class AgroEconClosedLoopSimulator:
         grain_freight_liters = (total_grain_mt * 1e6) * 18.0 * (world.n_days / 365.0)
         grain_freight_diesel_brl = grain_freight_liters * diesel_brl_l
 
-        # Net agro-energy operating cost (BRL): irrigation elec + crop loss + H2V elec + bagasse O&M + freight - bagasse rev - fertilizer savings
+        # Electrolyzer non-electricity O&M + stack wear (~38 BRL/MWh of H2V operation)
+        h2v_non_elec_opex_brl = total_h2v_mwh * 38.0
+
+        # 1) National physical resource cost (NO electricity tariff/PLD transfers — avoids double-counting with S1!)
+        s6_resource_cost_brl = (
+            crop_yield_loss_brl
+            + total_bagasse_fuel_cost_brl
+            + h2v_non_elec_opex_brl
+            + grain_freight_diesel_brl
+            - fertilizer_import_savings_brl
+        )
+
+        # 2) Agro-sector financial P&L (includes rural electricity bills, H2V power purchases & bagasse PLD sales)
         net_agro_energy_cost_brl = (
             total_irrig_elec_cost_brl
             + crop_yield_loss_brl
             + total_h2v_elec_cost_brl
+            + h2v_non_elec_opex_brl
             + total_bagasse_fuel_cost_brl
             + grain_freight_diesel_brl
             - total_bagasse_revenue_brl
@@ -301,6 +320,7 @@ class AgroEconClosedLoopSimulator:
                 "s6_fertilizer_import_savings_brl": fertilizer_import_savings_brl,
                 "s6_h2v_avoided_tco2": h2v_avoided_tco2,
                 "s6_grain_freight_diesel_brl": grain_freight_diesel_brl,
+                "s6_resource_cost_brl": s6_resource_cost_brl,
                 "s6_net_agro_energy_cost_brl": net_agro_energy_cost_brl,
             },
         }

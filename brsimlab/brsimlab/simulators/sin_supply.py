@@ -163,27 +163,43 @@ class SINSupplySimulator:
             return blk.fixed_cvu_brl_mwh + 0.65 * brent * ptax * 0.45
         return blk.fixed_cvu_brl_mwh
 
-    def _water_value_brl_mwh(self, ear_pct: float, cvar_aversion: float) -> float:
-        """Convex SDDP-like marginal water value (FCF derivative) as a function of EAR%."""
-        x = max(0.05, min(1.0, ear_pct / 100.0))
-        # High EAR (~75%) -> ~70 BRL/MWh; Low EAR (~25% drought) -> ~500-900 BRL/MWh
-        val = 58.0 + 34.0 * cvar_aversion * ((1.0 / x) ** 1.65 - 1.0)
-        return min(1450.0, max(57.31, val))
+    def _water_value_brl_mwh(
+        self,
+        ear_pct: float,
+        cvar_aversion: float,
+        *,
+        fuel_cvu_ref: float = 270.0,
+        ena_ratio: float = 1.0,
+    ) -> float:
+        """NEWAVE-inspired marginal water value (FCF derivative) linked to EAR%, ENA drought & replacement thermal CVU."""
+        x = max(0.08, min(1.0, ear_pct / 100.0))
+        fuel_scale = max(0.70, min(2.25, fuel_cvu_ref / 270.0))
+        dry_inflow_pressure = max(0.0, 1.05 - ena_ratio)
+        # Wet season high EAR (~75%, ENA>1.1) -> ~85-110 BRL/MWh; Dry season (~55%, ENA~0.5) -> ~235-290 BRL/MWh;
+        # Severe drought (~25%) or fuel shock -> ~550-1100 BRL/MWh (scales directly with gas/oil replacement CVU!)
+        core = 62.0 * max(0.0, (1.0 / x) ** 1.55 - 0.72) + 150.0 * dry_inflow_pressure
+        val = PLD_FLOOR_BRL_MWH + core * cvar_aversion * fuel_scale
+        return min(1450.0, max(PLD_FLOOR_BRL_MWH, val))
 
     def _default_net_load_forecast(
         self, world: WorldSample, topology: BrazilTopology, zone_net_load_mw: dict[str, list[float]]
     ) -> dict[str, list[float]]:
-        """ONS-like imperfect D-1 forecaster (smart persistence + biased MMGD error -> 4-7% RMSE)."""
+        """ONS-like imperfect D-1 forecaster (strictly causal persistence + biased MMGD error -> 4-7% RMSE)."""
         rng = random.Random(world.world_seed + 909)
         n = world.n_hours
+        # Typical Brazilian net-load diurnal multiplier relative to hour 0 (used causally on day 0)
+        day0_diurnal = (
+            1.00, 0.94, 0.90, 0.88, 0.89, 0.94, 1.02, 1.10, 1.16, 1.20, 1.22, 1.24,
+            1.24, 1.25, 1.26, 1.25, 1.23, 1.24, 1.32, 1.35, 1.30, 1.22, 1.12, 1.04,
+        )
         out: dict[str, list[float]] = {}
         for z in topology.zones:
             actual = zone_net_load_mw[z]
             fc = [0.0] * n
             for t in range(n):
                 h = t % 24
-                # Persistence from 24h earlier when available, else noisy scaled baseline
-                base = actual[t - 24] if t >= 24 else actual[t] * (1.0 + rng.gauss(0.0, 0.045))
+                # Strictly causal: lag-24 persistence when available, else hour-0 causal diurnal anchor
+                base = actual[t - 24] if t >= 24 else actual[0] * day0_diurnal[h]
                 # Systematic sunset/noon MMGD + heatwave forecast miss (matches ONS self-diagnosis!)
                 mmgd_bias = 0.038 * math.sin(math.pi * (h - 6.0) / 14.0) if 6 <= h <= 20 else 0.0
                 err_std = 0.042 + 0.025 * world.regime.heatwave_intensity + (0.028 if z.startswith("NE") else 0.0)
@@ -326,9 +342,13 @@ class SINSupplySimulator:
         bess_soc = {z: bess_emax[z] * 0.50 for z in topology.zones}
         bess_eff = 0.94  # sqrt(0.8836) one-way
 
-        # Export corridor caps (MW) from NE_WIND_SOLAR & NE overall (real 2025/2026 ~10.8 GW NE->SE/N limit)
-        ne_ws_export_cap = (8500.0 + 4200.0 + 7400.0) * ne_derate
-        ne_sub_export_cap = 10800.0 * ne_derate
+        # Export corridor caps (MW) from NE_WIND_SOLAR & NE overall (real 2025/2026 dynamic NE->SE/N limit)
+        ne_ws_export_cap = (8200.0 + 4000.0 + 7000.0) * ne_derate
+        base_ne_sub_export_cap = 11200.0 * ne_derate
+        # Subsystem historical MLT ENA reference (MWavg) for dry-inflow water-value pressure & run-of-river limits
+        sub_mlt_ena = {"SE": 34500.0, "S": 10200.0, "NE": 7800.0, "N": 12500.0}
+        # Inter-subsystem firm export headroom (prevents unrealistic copper-plate drainage of N/S reservoirs into SE)
+        sub_hydro_export_cap = {"SE": 15000.0, "S": 9500.0, "NE": 10800.0, "N": 10200.0}
 
         total_op_cost = 0.0
         total_ess_cost = 0.0
@@ -342,9 +362,22 @@ class SINSupplySimulator:
         # Hourly rolling hydrothermal + zonal dispatch
         for t in range(n):
             day_idx = t // 24
+            h = t % 24
+            month = int(world.dates[day_idx][5:7])
+            # Center-South sugarcane harvest biomass availability (Apr-Nov dry harvest = 1.0, Dec-Mar wet = 0.25)
+            biomass_season = 1.0 if (4 <= month <= 11) else 0.25
             ptax = world.ptax_brl_usd[day_idx]
             brent = world.brent_usd_bbl[day_idx]
             ng = world.ng_usd_mmbtu[day_idx]
+            # Reference replacement gas/LNG CVU for NEWAVE-style fuel-linked water value
+            fuel_cvu_ref = 115.0 + 7.6 * (ng * 1.65) * ptax
+
+            # Dynamic midday NE export backpressure (now paired with real SE/S MMGD net-load duck curve!)
+            se_s_mmgd_t = sum(
+                observation.aneel_mmgd_installed_mw[zz] * world.solar_cf[zz][t] * 0.78
+                for zz in ("SE_METRO", "SE_IND", "SE_INTERIOR", "S_LOAD")
+            )
+            ne_sub_export_cap = max(7200.0 * ne_derate, base_ne_sub_export_cap - 0.10 * se_s_mmgd_t)
 
             # A. Enforce BESS physical bounds & SoC conservation
             bess_net_zone: dict[str, float] = {}
@@ -442,10 +475,16 @@ class SINSupplySimulator:
             # 1) Must-run minimum hydro + nuclear/inflexible thermal committed
             hydro_min_t = {s: min(SUB_HYDRO_MIN_MW[s], hydro_gwh[s] * 1000.0 * 0.25) for s in topology.subsystems}
             base_inflex_therm_t = {s: 0.0 for s in topology.subsystems}
+            blk_avail_map: list[tuple[ThermalBlock, float, float, float]] = []
             for blk in THERMAL_FLEET:
-                p_avail = blk.p_max_mw * therm_avail
-                must_run = p_avail * (blk.inflexible_frac * 0.45)
+                seas_m = biomass_season if blk.fuel_type == "biomass" else 1.0
+                p_avail = blk.p_max_mw * therm_avail * seas_m
+                # Nuclear runs baseload; fossil gas/coal contractual inflexibility ~32% (matches real ONS wet-season floor ~6.5 GW)
+                inflex_scale = 0.85 if blk.fuel_type == "nuclear" else 0.30
+                must_run = p_avail * (blk.inflexible_frac * inflex_scale)
+                cvu = self._block_cvu(blk, ptax, brent, ng)
                 base_inflex_therm_t[blk.subsystem] += must_run
+                blk_avail_map.append((blk, p_avail, must_run, cvu))
 
             # Add excess thermal commitment from D-1 over-forecasting (creates ESS + ENE surplus cuts!)
             inflex_total = sum(base_inflex_therm_t.values()) + excess_commit_mw
@@ -481,10 +520,7 @@ class SINSupplySimulator:
                 sub_thermal[s][t] = base_inflex_therm_t[s]
 
             # Record cost of inflexible thermal & nuclear
-            for blk in THERMAL_FLEET:
-                p_avail = blk.p_max_mw * therm_avail
-                mr = p_avail * (blk.inflexible_frac * 0.45)
-                cvu = self._block_cvu(blk, ptax, brent, ng)
+            for blk, p_avail, mr, cvu in blk_avail_map:
                 total_op_cost += mr * cvu
                 total_emissions_tco2 += mr * blk.emissions_tco2_mwh
             if excess_commit_mw > 0.0:
@@ -493,13 +529,13 @@ class SINSupplySimulator:
                 total_ess_cost += excess_commit_mw * ess_cvu
                 total_emissions_tco2 += excess_commit_mw * 0.42
 
-            # 3) Merit-order stack of flexible hydro (priced at water value) + flexible thermal blocks
+            # 3) Merit-order stack of flexible hydro (priced at fuel-linked water value + evening ramp tranche) + flexible thermal
             supplied_so_far = (
                 sum(sub_hydro[s][t] + sub_thermal[s][t] + sub_vre[s][t] + sub_bess[s][t] for s in topology.subsystems)
             )
             rem_demand = total_load_t - supplied_so_far
 
-            # If BESS discharge + min hydro + inflex thermal slightly overshot total_load_t, reduce hydro_min/inflex cleanly
+            # If BESS discharge + min hydro + inflex thermal slightly overshot total_load_t, trim cleanly & refund marginal cost
             if rem_demand < 0.0:
                 overshoot = -rem_demand
                 for s in topology.subsystems:
@@ -510,22 +546,40 @@ class SINSupplySimulator:
                     for s in topology.subsystems:
                         take = min(overshoot, sub_thermal[s][t])
                         sub_thermal[s][t] -= take
+                        total_op_cost = max(0.0, total_op_cost - take * 140.0)
                         overshoot -= take
                 rem_demand = 0.0
+
+            # Evening solar-drop ramp factor (18h-21h DESSEM peaking pressure)
+            is_evening_ramp = 18 <= h <= 21
+            ramp_adder = 55.0 * (fuel_cvu_ref / 270.0) if is_evening_ramp else 0.0
 
             # Build merit stack: (marginal_cost, kind, subsystem, cap_mw, emissions_rate)
             stack: list[tuple[float, str, str, float, float]] = []
             for s in topology.subsystems:
                 ear_s = 100.0 * hydro_gwh[s] / SUB_HYDRO_MAX_GWH[s]
-                wv = self._water_value_brl_mwh(ear_s, cvar_av)
-                h_avail = max(0.0, min(SUB_HYDRO_MAX_MW[s] - sub_hydro[s][t], hydro_gwh[s] * 1000.0 * 0.45))
+                ena_ratio_s = world.hydro_inflow_mw[s][t] / max(1000.0, sub_mlt_ena[s])
+                wv = self._water_value_brl_mwh(ear_s, cvar_av, fuel_cvu_ref=fuel_cvu_ref, ena_ratio=ena_ratio_s)
+                # Physical run-of-river & regional export cap: prevents dry-season N (Belo Monte) / S over-turbination!
+                if s == "N":
+                    phys_hydro_cap = min(SUB_HYDRO_MAX_MW[s], 1.25 * world.hydro_inflow_mw[s][t] + 3200.0)
+                elif s == "S":
+                    phys_hydro_cap = min(SUB_HYDRO_MAX_MW[s], 1.40 * world.hydro_inflow_mw[s][t] + 4800.0)
+                else:
+                    phys_hydro_cap = SUB_HYDRO_MAX_MW[s]
+                # Subsystem cannot export hydro beyond its own load + inter-subsystem transfer headroom
+                tx_hydro_cap = max(sub_hydro[s][t], sub_load_target[s] + sub_hydro_export_cap[s] - sub_vre[s][t])
+                eff_cap = min(phys_hydro_cap, tx_hydro_cap)
+                h_avail = max(0.0, min(eff_cap - sub_hydro[s][t], hydro_gwh[s] * 1000.0 * 0.45))
                 if h_avail > 0.0:
-                    stack.append((wv, "hydro", s, h_avail, 0.0))
-            for blk in THERMAL_FLEET:
-                p_avail = blk.p_max_mw * therm_avail
-                flex_cap = max(0.0, p_avail * (1.0 - blk.inflexible_frac * 0.45))
+                    # Split hydro into base tranche (82%) and peaking/ramp-constrained tranche (18% at higher shadow cost)
+                    h_base = h_avail * 0.82
+                    h_peak = h_avail - h_base
+                    stack.append((wv, "hydro", s, h_base, 0.0))
+                    stack.append((wv + 65.0 + ramp_adder, "hydro", s, h_peak, 0.0))
+            for blk, p_avail, mr, cvu in blk_avail_map:
+                flex_cap = max(0.0, p_avail - mr)
                 if flex_cap > 0.0:
-                    cvu = self._block_cvu(blk, ptax, brent, ng)
                     stack.append((cvu, "thermal", blk.subsystem, flex_cap, blk.emissions_tco2_mwh))
 
             stack.sort(key=lambda item: item[0])

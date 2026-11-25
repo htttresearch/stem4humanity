@@ -85,6 +85,7 @@ class DistributionMunicipalSimulator:
         subsystem_pld_brl_mwh: dict[str, list[float]] | None,
         active_slots: dict[str, Any],
         zone_tx_delta_mw: dict[str, list[float]] | None = None,
+        sin_ess_brl_mwh: float = 0.0,
     ) -> dict[str, Any]:
         n = world.n_hours
         nt_drift = float(world.hidden_params.get("non_technical_loss_drift", 1.0))
@@ -102,10 +103,12 @@ class DistributionMunicipalSimulator:
         total_nontech_loss_mwh = 0.0
         dist_loss_cost_brl = 0.0
 
-        # National SIN-wide ANEEL tariff flag (ANEEL PRORET 6.8: flags are national, not per-submarket)
+        # National SIN-wide ANEEL tariff flag & ACR energy cost (load-weighted across SE/S/NE/N + real ESS charge!)
         if subsystem_pld_brl_mwh is not None:
-            sin_avg_pld = sum(sum(v) for v in subsystem_pld_brl_mwh.values()) / max(
-                1, sum(len(v) for v in subsystem_pld_brl_mwh.values())
+            sub_load_w = {"SE": 0.58, "S": 0.17, "NE": 0.17, "N": 0.08}
+            sin_avg_pld = sum(
+                sub_load_w.get(s, 0.25) * (sum(v) / max(1, len(v)))
+                for s, v in subsystem_pld_brl_mwh.items()
             )
         else:
             sin_avg_pld = 180.0
@@ -169,13 +172,13 @@ class DistributionMunicipalSimulator:
                 heat_mult = 1.0 + 0.08 * max(0.0, world.temp_c[z][t] - 32.0)
                 zone_outage_frac[z][t] = min(0.08, base_p_out * stress_mult * heat_mult)
 
-            # Class-specific retail tariff (BRL/MWh): regulated TE + TUSD + losses + national flag vs ACL market
+            # Class-specific retail tariff (BRL/MWh): regulated ACR TE + ESS + TUSD + losses + national flag vs ACL market
             loss_surcharge = 1.0 + 0.45 * fa.non_tech_loss_frac * nt_drift
-            te_captive = (240.0 + 0.25 * sin_avg_pld + flag_add) * loss_surcharge
+            te_captive = (240.0 + 0.22 * sin_avg_pld + sin_ess_brl_mwh + flag_add) * loss_surcharge
             cong_surcharge = 12.0 * (overload_hours_z / max(1, n)) * 10.0
             zone_class_tariff[z] = {
-                # Tarifa Social (Lei 12.212/2010): shielded from flag volatility; tracks systemic cost & congestion
-                "res_low_income": (0.48 * (240.0 + 0.18 * sin_avg_pld) * loss_surcharge + 0.45 * fa.tusd_base_brl_mwh)
+                # Tarifa Social (Lei 12.212/2010): shielded from flag volatility; tracks ACR systemic energy + ESS + congestion
+                "res_low_income": (0.48 * (240.0 + 0.14 * sin_avg_pld + 0.85 * sin_ess_brl_mwh) * loss_surcharge + 0.45 * fa.tusd_base_brl_mwh)
                 + 0.35 * cong_surcharge,
                 "res_mid_urban": te_captive + fa.tusd_base_brl_mwh + cong_surcharge,
                 "res_high_prosumer": (te_captive + fa.tusd_base_brl_mwh) * 0.88 + cong_surcharge,
