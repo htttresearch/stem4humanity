@@ -247,20 +247,126 @@ def competent_rule(obs: dict) -> EpisodeAction:
     pump = obs.get("pump")
     request = None
     if pump:
-        zone = pump["zone"]
         capacity = pump["capacity_m3"]
         conversion = pump["yield_m3_mwh"]
         level = pump["level_m3"]
-        if previous:
+        if previous and "water" in previous:
             water = previous["water"]
-            level = min(capacity, level * (1 - pump["hourly_loss_fraction"])
-                        + water["realized_mw"] * conversion - water["delivered_m3"])
-        target = (0.72 if (ne_base_cut > 600.0 and h < 16) else 0.38) * capacity
-        if obs["hours_left"] <= 5:
-            target = 0.48 * capacity
-        required = pump["demand_forecast_m3"] + target - level * (1 - pump["hourly_loss_fraction"])
+            level = min(capacity, max(0.0, level * (1 - pump["hourly_loss_fraction"])
+                        + water["realized_mw"] * conversion - water["delivered_m3"]))
+        # Shift pumping into NE curtailment / solar midday and coast through evening thermal peak
+        demand_fc = pump["demand_forecast_m3"]
+        if obs["hours_left"] <= 6:
+            # Land cleanly above 1.10M m3 terminal floor (~36% buffer against stochastic demand & 2h lag)
+            target = 0.37 * capacity
+            required = demand_fc + target - level * (1 - pump["hourly_loss_fraction"])
+        elif ne_base_cut > 400.0 and h < 17:
+            # Fill reservoir aggressively with free curtailed NE VRE
+            target = 0.86 * capacity
+            required = demand_fc + target - level * (1 - pump["hourly_loss_fraction"])
+        elif 9 <= h <= 15 and prev_pld_ne < 140.0:
+            target = 0.80 * capacity
+            required = demand_fc + target - level * (1 - pump["hourly_loss_fraction"])
+        elif 17 <= h <= 22 and level > 0.28 * capacity:
+            # Coast through high-PLD evening peak (zero pumping while tank has safe cushion!)
+            required = 0.0
+        elif level < 0.32 * capacity:
+            required = demand_fc + (0.38 * capacity - level * (1 - pump["hourly_loss_fraction"]))
+        else:
+            # Off-peak idle/maintenance only when tank drifts below 42%
+            required = max(0.0, demand_fc + 0.42 * capacity - level * (1 - pump["hourly_loss_fraction"])) if level < 0.42 * capacity else 0.0
+        max_safe_pump = max(0.0, (0.93 * capacity - level * (1 - pump["hourly_loss_fraction"]) + 0.75 * demand_fc))
+        required = min(required, max_safe_pump)
         request = min(pump["power_mw"], max(0.0, required / conversion))
-    return EpisodeAction(action, request)
+
+    agro_action: dict[str, dict[str, float]] = {}
+    if "agro" in obs:
+        ne_fc = obs["forecast"]["zones"]["NE_WIND_SOLAR"]
+        w_cf, s_cf = ne_fc["wind_cf"], ne_fc["solar_cf"]
+        rem_day_hours = 24 - h
+        for z, ag in obs["agro"].items():
+            need_mwh = ag["daily_irrigation_need_mwh"]
+            rem_ir_mwh = ag["irrigation_remaining_m3"] / max(1.0, ag["irrigation_yield_m3_mwh"])
+            ir_cap = need_mwh * 0.22
+            # Keep hourly rural irrigation smooth (<= 8.5% of daily need outside NE curtailment)
+            # to avoid overloading S3 rural distribution feeders and raising Tarifa Social bills!
+            smooth_cap = need_mwh * (0.14 if (z.startswith("NE") and ne_base_cut > 500.0) else 0.085)
+            if rem_ir_mwh <= 1e-6:
+                ir_req = 0.0
+            elif 17 <= h <= 21 and rem_ir_mwh <= ir_cap * 1.8:
+                # Zero irrigation during evening peak when night hours (22-23h) can easily finish
+                ir_req = 0.0
+            elif z.startswith("NE") and ne_base_cut > 500.0 and 9 <= h <= 15:
+                ir_req = min(smooth_cap, rem_ir_mwh)
+            elif h <= 6 or h >= 22 or (10 <= h <= 14):
+                # Smooth off-peak rural night (ANEEL REN 1000) & solar-valley pumping
+                ir_req = min(smooth_cap, max(need_mwh * 0.068, rem_ir_mwh / max(1.0, rem_day_hours - (5.0 if h < 17 else 0.0))))
+            else:
+                ir_req = min(need_mwh * 0.040, rem_ir_mwh)
+            if h >= 22:
+                ir_req = min(ir_cap, rem_ir_mwh / max(1.0, 24 - h) * 1.05)
+
+            bg_cap = ag["bagasse_power_mw"]
+            bg_rem = ag.get("bagasse_remaining_mwh", bg_cap * 12.0)
+            if bg_cap <= 1e-6 or bg_rem <= 1e-6:
+                bg_req = 0.0
+            elif 17 <= h <= 22:
+                bg_req = min(bg_cap * 0.90, bg_rem)
+            elif 9 <= h <= 15 and z.startswith("NE") and ne_base_cut > 300.0:
+                bg_req = 0.0
+            elif 9 <= h <= 15:
+                bg_req = min(bg_cap * 0.20, bg_rem)
+            else:
+                bg_req = min(bg_cap * 0.45, bg_rem)
+
+            h2_cap = ag["h2v_power_mw"]
+            if h2_cap <= 1e-6:
+                h2_req = 0.0
+            elif z.startswith("NE") and ne_base_cut > 500.0 and h not in range(18, 22):
+                # Absorb real NE curtailment without pushing up wholesale PLD / low-income bills!
+                h2_req = min(0.85 * h2_cap, 0.75 * ne_base_cut)
+            elif z.startswith("NE") and 9 <= h <= 15 and prev_pld_ne <= 85.0:
+                h2_req = 0.65 * h2_cap
+            elif 17 <= h <= 22 or prev_pld_ne > 140.0:
+                h2_req = 0.0
+            else:
+                h2_req = 0.12 * h2_cap
+            agro_action[z] = {"irrigation": float(ir_req), "bagasse": float(bg_req), "h2v": float(h2_req)}
+
+    mg_action: dict[str, dict[str, float | bool]] = {}
+    if "microgrids" in obs:
+        fc_zones = obs["forecast"]["zones"]
+        for cid, mg in obs["microgrids"].items():
+            p_bess = mg["battery_mw"]
+            cap_bess = mg.get("capacity_mwh", 6.0 * p_bess)
+            soc = mg["soc_mwh"]
+            avg_load = mg.get("avg_load_mw", p_bess)
+            p_zone = mg.get("parent_zone", "N_HYDRO")
+            sol_cf = fc_zones.get(p_zone, {}).get("solar_cf", 0.0)
+            has_gf_soc = soc >= 0.15 * cap_bess
+            # Conservative grid-forming rule (8% spin floor vs legacy 45%; leaves headroom for optimal S4 MPC)
+            spin_frac = 0.08 if has_gf_soc else 0.25
+            if 8 <= h <= 15 and sol_cf > 0.20:
+                mg_action[cid] = {
+                    "battery_mw": float(-0.85 * p_bess),
+                    "min_spin_frac": float(spin_frac),
+                    "auto_pv_charge": True,
+                }
+            elif 17 <= h <= 22 and soc > 0.18 * cap_bess:
+                dis_mw = min(p_bess, 0.60 * avg_load, (soc - 0.15 * cap_bess) * 0.94)
+                mg_action[cid] = {
+                    "battery_mw": float(max(0.0, dis_mw)),
+                    "min_spin_frac": float(spin_frac),
+                    "auto_pv_charge": False,
+                }
+            else:
+                mg_action[cid] = {
+                    "battery_mw": 0.0,
+                    "min_spin_frac": float(spin_frac),
+                    "auto_pv_charge": False,
+                }
+
+    return EpisodeAction(battery_mw=action, pump_mw=request, agro_mw=agro_action, microgrid_battery_mw=mg_action)
 
 
 def _run(session, split, start, regime, seed, act, on_trajectory=None):

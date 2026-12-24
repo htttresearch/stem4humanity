@@ -16,7 +16,7 @@ from brsimlab.simulators.municipal_water import MunicipalPump
 
 # Date-ordered, disjoint and separate from the four simulator tuning windows.
 WATER_INITIAL_FRACTIONS = (0.35, 0.55, 0.78)
-WATER_DEMAND_M3_H = (18_000.0, 20_000.0, 23_000.0)
+WATER_DEMAND_M3_H = (270_000.0, 300_000.0, 340_000.0)
 
 CALENDAR = {"train": ("2024-02-01", "2024-12-31"), "val": ("2025-06-01", "2025-08-14"),
             "final": ("2026-02-01", "2026-08-31")}
@@ -79,19 +79,21 @@ class ResearchSession:
                 "battery_mw": {"unit": "MW", "sign": "+ discharge, − charge",
                                "effect": "requested zonal power entering S1 residual load",
                                "zones": self.mission.battery_zones},
-                **({"pump_mw": {"unit": "MW", "effect": "electrical load in S3 and pumped volume in S2",
-                                "parameters": asdict(pump), "provenance": "illustrative synthetic parameters",
+                **({"pump_mw": {"unit": "MW", "effect": "regional adutora & municipal pumping load in S3 and pumped volume in S2 (600 MW fleet)",
+                                "parameters": asdict(pump), "provenance": "illustrative NE regional adutora / PISF scale parameters",
+                                "demand_noise": "AR(1) stochastic water demand multiplier (rho=0.72, sigma=0.095) + heat sensitivity; 24h causal forecast exposed in obs['pump']['demand_forecast_horizon_m3']",
                                 **({"episode_variation": {"initial_fraction": WATER_INITIAL_FRACTIONS,
                                                            "base_demand_m3_h": WATER_DEMAND_M3_H,
                                                            "sampling": "independently by training date and seed",
                                                            "diurnal_multiplier": "1.20 at hours 06–10 and 17–21, 0.88 otherwise"}}
                                    if self.mission.mission_id == "NE-WATER" else {})}}
                    if pump else {}),
-                **({"agro_mw": {"unit": "MW", "effect": "irrigation in S3; bagasse and H2V in S1",
+                **({"agro_mw": {"unit": "MW", "effect": "irrigation in S3; bagasse (daily fuel cap exposed via bagasse_used_today_mwh / bagasse_remaining_mwh) and H2V in S1",
                                 "keys": ["irrigation", "bagasse", "h2v"]}}
                    if self._bus.agro_sim else {}),
-                **({"microgrid_battery_mw": {"unit": "MW", "sign": "+ discharge, − charge",
-                                             "effect": "local SISOL BESS dispatch"}}
+                **({"microgrid_battery_mw": {"unit": "MW or object", "sign": "+ discharge, − charge",
+                                             "effect": "local SISOL BESS dispatch + optional grid-forming control",
+                                             "schema": "scalar MW (enables grid-forming when SoC >= 5%) OR {battery_mw: float, min_spin_frac: 0..0.5, auto_pv_charge: bool}"}}
                    if self._bus.isolated_sim else {}),
             },
             "data": {"load_sha256": self._generator.anchor.ons_sha256,

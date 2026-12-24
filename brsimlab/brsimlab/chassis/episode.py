@@ -38,6 +38,11 @@ class CausalEpisode:
         self.records: list[dict[str, Any]] = []
         self.flex_debt = dict.fromkeys(self.topo.zones, 0.0)
         self.volume = pump.initial_volume() if pump else None
+        self.water_demand_mult: list[float] | None = None
+        self.water_forecast_mult: list[float] | None = None
+        if pump is not None:
+            self.water_demand_mult = self._build_water_demand_mult(world, pump.zone)
+            self.water_forecast_mult = self._build_water_forecast_mult(world, self.water_demand_mult)
         from brsimlab.chassis.sectors import AgroEpisode, IslandEpisode
 
         self.agro = AgroEpisode(bus.agro_sim) if bus.agro_sim else None
@@ -90,6 +95,46 @@ class CausalEpisode:
             out[z] = {"wind_cf": w_series, "solar_cf": s_series, "net_load_mw": l_series}
         return out
 
+    @staticmethod
+    def _build_water_demand_mult(world: WorldSample, zone: str) -> list[float]:
+        """AR(1) stochastic municipal water demand multiplier + heatwave profile (daily-centered mean)."""
+        n = world.n_hours
+        seed_bytes = hashlib.sha256(f"water_demand/{world.world_hash}/{zone}".encode("utf-8")).digest()
+        rng = random.Random(seed_bytes)
+        rho = 0.72
+        sig_in = 0.095 * sqrt(1.0 - rho * rho)
+        noise = 0.0
+        raw: list[float] = []
+        for t in range(n):
+            noise = rho * noise + rng.gauss(0.0, sig_in)
+            heat = max(-0.04, min(0.08, 0.010 * (world.temp_c[zone][t] - 26.5)))
+            raw.append(noise + heat)
+        # Center daily mean to preserve weekly mass balance for open-loop baselines while keeping
+        # full intra-day stochastic surges/dips (~±20%) that test storage buffers & lagged gauges.
+        mults: list[float] = []
+        for d in range(world.n_days):
+            sl = raw[d * 24 : (d + 1) * 24]
+            day_shift = sum(sl) / max(1, len(sl))
+            for v in sl:
+                m = 1.0 + (v - day_shift)
+                mults.append(max(0.76, min(1.28, m)))
+        return mults
+
+    @staticmethod
+    def _build_water_forecast_mult(world: WorldSample, realized_mult: list[float]) -> list[float]:
+        """Causal water demand forecast multiplier with AR(1) forecast error (assimilated from t-1 gauge)."""
+        n = len(realized_mult)
+        seed_bytes = hashlib.sha256(f"water_fc/{world.world_hash}".encode("utf-8")).digest()
+        rng = random.Random(seed_bytes)
+        rho = 0.60
+        sig_in = 0.085 * sqrt(1.0 - rho * rho)
+        err = 0.0
+        out: list[float] = []
+        for t in range(n):
+            err = rho * err + rng.gauss(0.0, sig_in)
+            out.append(max(0.76, min(1.28, realized_mult[t] + err)))
+        return out
+
     def fork(self, world: WorldSample | None = None) -> CausalEpisode:
         branch = object.__new__(CausalEpisode)
         branch.__dict__ = self.__dict__.copy()
@@ -97,9 +142,13 @@ class CausalEpisode:
         if world is not None:
             branch.world = world
             branch.base = branch._enduse(world)
-            # Keep parent's forecast_series intact so fork(future_seed=...) never leaks
-            # resampled future realizations into pre-step observations; post-step assimilation
-            # causally updates forecasts from realized last_measurement.
+            # Keep parent's forecast_series & water_forecast_mult intact so fork(future_seed=...)
+            # never leaks resampled future realizations into pre-step observations; resample future
+            # realized water demand only for t >= self.state.hour.
+            if self.pump is not None and self.water_demand_mult is not None:
+                fut = self._build_water_demand_mult(world, self.pump.zone)
+                t0 = self.state.hour
+                branch.water_demand_mult = self.water_demand_mult[:t0] + fut[t0:]
         return branch
 
     def instant(self, hour: int | None = None) -> datetime:
@@ -171,13 +220,27 @@ class CausalEpisode:
         if self.pump:
             # Gauge transmits one extra hour after settlement. No live volume channel.
             level = self.pump.initial_volume() if t < 2 else self.records[t - 2]["_water"]["final_m3"]
+            w_bias = 0.0
+            if prior is not None and t > 0 and self.water_forecast_mult is not None:
+                prev_base = self.pump.demand_at((h - 1) % 24, 1.0)
+                obs_mult = prior["water"]["demand_m3"] / max(1.0, prev_base)
+                w_bias = obs_mult - self.water_forecast_mult[t - 1]
+            water_horizon: list[float] = []
+            if horizon_len > 0 and self.water_forecast_mult is not None:
+                for k in range(horizon_len):
+                    dm = max(0.78, min(1.26, self.water_forecast_mult[t + k] + exp(-(k + 1) / 3.0) * w_bias))
+                    water_horizon.append(round(self.pump.demand_at((h + k) % 24, dm), 1))
+                fc0 = water_horizon[0]
+            else:
+                fc0 = round(self.pump.demand_at(h, 1.0), 1)
             out["pump"] = {"zone": self.pump.zone, "level_m3": level,
                            "level_measured_at": self.instant(max(0, t - 1)).isoformat(),
                            "available_at": instant.isoformat(), "capacity_m3": self.pump.capacity_m3,
                            "power_mw": self.pump.power_mw,
                            "yield_m3_mwh": self.pump.yield_m3_mwh,
                            "hourly_loss_fraction": self.pump.hourly_loss_fraction,
-                           "demand_forecast_m3": self.pump.demand_at(h)}
+                           "demand_forecast_m3": fc0,
+                           "demand_forecast_horizon_m3": water_horizon}
         if self.island:
             out["microgrids"] = self.island.observe(instant.date().isoformat(), h)
         if self.agro:
@@ -190,11 +253,16 @@ class CausalEpisode:
             for z in self.topo.zones:
                 need = plan["irrigation_daily_mwh"][z][0]
                 applied = self.agro.state[z][0] if today else 0.0
+                bagasse_used = self.agro.state[z][1] if today else 0.0
+                bagasse_cap = plan["bagasse_cap_mw"][z] * 24.0 * 0.55
                 out["agro"][z] = {
                     "daily_irrigation_need_mwh": need,
                     "irrigation_remaining_m3": max(0.0, need - applied) * IRRIGATION_YIELD_M3_MWH,
                     "irrigation_yield_m3_mwh": IRRIGATION_YIELD_M3_MWH,
                     "bagasse_power_mw": plan["bagasse_cap_mw"][z],
+                    "bagasse_used_today_mwh": bagasse_used,
+                    "bagasse_daily_cap_mwh": bagasse_cap,
+                    "bagasse_remaining_mwh": max(0.0, bagasse_cap - bagasse_used),
                     "h2v_power_mw": plan["h2v_cap_mw"][z],
                 }
         return out
@@ -232,7 +300,7 @@ class CausalEpisode:
         t, h = obs["hour"], obs["hour_of_day"]
         requested = self.default_actions(h) | control
         pump_req = self._finite_power(action.pump_mw) if action.pump_mw is not None else (
-            self.pump.demand_m3_h * 1.015 / self.pump.yield_m3_mwh if self.pump else 0.0)
+            self.pump.demand_m3_h * 1.025 / self.pump.yield_m3_mwh if self.pump else 0.0)
         pump_scheduled = min(self.pump.power_mw, max(0.0, pump_req)) if self.pump else 0.0
         gross = {z: [self.base["zone_gross_mw"][z][t]] for z in self.topo.zones}
         if self.pump:
@@ -342,7 +410,8 @@ class CausalEpisode:
         if self.pump:
             z = self.pump.zone
             system_fraction = 1 - min(1.0, hour["zone_unserved_mw"][z] / max(1.0, net[z]))
-            water = self.pump.advance(self.volume, pump_req, system_fraction, h)
+            d_mult = self.water_demand_mult[t] if self.water_demand_mult is not None else 1.0
+            water = self.pump.advance(self.volume, pump_req, system_fraction, h, demand_multiplier=d_mult)
             balance = water["initial_m3"] + water["pumped_m3"] - water["lost_m3"] - water["delivered_m3"] - water["spilled_m3"]
             if not 0 <= water["final_m3"] <= self.pump.capacity_m3 + 1e-8 or abs(balance - water["final_m3"]) > 1e-8:
                 raise InvariantViolation("hour_water_balance", z)
