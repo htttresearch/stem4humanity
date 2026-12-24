@@ -124,8 +124,12 @@ class LabEnvironment:
         n_ood: int = 8,
         trusted_legacy_artifacts: bool = False,
     ) -> "LabEnvironment":
-        topo = build_canonical_topology(agro_geo)
-        anchor = EmpiricalDataAnchor(ons_path, agro_db, energy_db_path=energy_db, topology=topo)
+        ons = Path(ons_path)
+        energy = Path(energy_db)
+        agro = Path(agro_db)
+        geo = Path(agro_geo)
+        topo = build_canonical_topology(geo)
+        anchor = EmpiricalDataAnchor(ons, agro, energy_db_path=energy, topology=topo)
         wg = SharedWorldGenerator(topo, anchor)
         ewh = anchor.energy_warehouse
         mmgd_ov = ewh.aneel_mmgd_mw_by_zone if (ewh and ewh.aneel_mmgd_mw_by_zone) else None
@@ -136,7 +140,7 @@ class LabEnvironment:
             dist_sim=DistributionMunicipalSimulator(),
             sin_sim=SINSupplySimulator(),
             isolated_sim=IsolatedMicrogridsSimulator() if use_nexus else None,
-            agro_sim=AgroEconClosedLoopSimulator(agro_db, topo) if use_nexus else None,
+            agro_sim=AgroEconClosedLoopSimulator(agro, topo) if use_nexus else None,
         )
         return cls(
             goal_id=goal_id,

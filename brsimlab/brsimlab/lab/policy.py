@@ -162,7 +162,13 @@ class PolicyWorker:
                     if event == selectors.EVENT_READ:
                         chunk = os.read(read.fileno(), 16_384)
                         if not chunk:
-                            raise RuntimeError("Policy process exited during evaluation")
+                            rc = self.process.poll()
+                            if rc is None:
+                                try:
+                                    rc = self.process.wait(timeout=0.5)
+                                except subprocess.TimeoutExpired:
+                                    rc = None
+                            raise RuntimeError(f"Policy process exited during evaluation (returncode={rc})")
                         self.pending += chunk
                         if len(self.pending) > MAX_MESSAGE:
                             raise ValueError("Policy response exceeds protocol limit")

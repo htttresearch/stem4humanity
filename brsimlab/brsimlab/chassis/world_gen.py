@@ -42,6 +42,9 @@ class EmpiricalDataAnchor:
         energy_db_path: Path | None = None,
         topology: BrazilTopology | None = None,
     ):
+        ons_profiles_path = Path(ons_profiles_path)
+        agroecon_db_path = Path(agroecon_db_path) if agroecon_db_path is not None else None
+        energy_db_path = Path(energy_db_path) if energy_db_path is not None else None
         self.ons_profiles_path = ons_profiles_path
         self.agroecon_db_path = agroecon_db_path
         self.energy_db_path = energy_db_path

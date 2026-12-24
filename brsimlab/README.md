@@ -1,20 +1,55 @@
 # BR-SimLab (`brsimlab/`)
 
-The [open ML lab guide](README-open-lab.md) covers causal episodes, forks, and policy evaluation.
+Federated multi-scale Brazil co-simulation ecosystem and open ML research laboratory inside `stem4humanity`.
 
-Federated multi-scale Brazil co-simulation ecosystem and Agentic Research Lab inside `stem4humanity`.
+For the full Portuguese protocol specification (causal episodes, counterfactual forks, JSONL `session` RPC, sandboxed `PolicyPackage`, and ONS empirical audits), see [README-open-lab.md](README-open-lab.md).
+
+> **Status note:** The archived status PDF (`output/stem4humanity/ecosystem/BR_SIMLAB_STATUS_REPORT_2026_11_25_19_37.pdf`) documents the v0.2 batch milestone (`a51d75d`). The current branch (`agent/brsimlab-chassis`) adds the causal open-lab runtime (`brsimlab.research/1`), Landlock/seccomp policy evaluator, and canonical duration-weighted ONS curtailment ledger (`ons_curtailment_hourly_v2`).
 
 ## Architecture
-- `brsimlab/chassis/`: canonical Brazil multi-map topology (`N0..N5`) with conservative crosswalks, shared exogenous world generator (anchored on real 2026 ONS hourly load curves + `work/agroeconsim/data/warehouse.sqlite`), runtime physical/accounting invariants, and multi-rate `CouplingBus`.
-- `brsimlab/simulators/`:
-  - `sin_supply.py` (`S1`): 4 SIN subsystems / 8 electrical zones, REE hydro storage + water-value FCF, thermal UC fleet with real fuel pass-through, VRE + endogenous ENE/CNF/REL curtailment, grid BESS, CMO/PLD/bandeiras.
-  - `enduse_economy.py` (`S2`): concrete end-use real economy across 6 sectors and 12 MVP anchor archetypes (residential, commercial/data centers, industrial by physical process/CNAE, military/defense microgrid, critical infrastructure, agro interface) with capital vintages, efficiency, flexibility envelopes, and VoLL.
-  - `dist_municipal.py` (`S3`): 6 municipal/distribution feeder archetypes with quadratic technical losses, non-technical losses, MMGD hosting capacity, EV congestion, DEC/FEC reliability, and class tariff pass-through.
-  - `agroecon_bridge.py` (`S6` adapter): read-only plug-in contract connecting `work/agroeconsim/` to the shared Layer 0 topology and Layer 1 world generator.
-- `brsimlab/lab/`: `ResearchGoalSpec` (`RG-01`), `TaskProposalContract` with anti-leakage / false-headroom screening, 6-rung Operational ML Usability Ladder (`R0..R5`), and autonomous research agent driver.
 
-## Quick Run (Real Data Pipeline)
+- **`brsimlab/chassis/`**:
+  - `topology.py`, `contracts.py`, `invariants.py`, `world_gen.py`: canonical Brazil multi-map topology (`N0..N5`, 4 SIN subsystems / 8 zones / 27 UFs / 9 corridors), shared exogenous world generator anchored on real 2024–2026 ONS hourly load & warehouse data (`work/brsimlab_data/energy_warehouse.sqlite`) + `work/agroeconsim/data/warehouse.sqlite`, causal 28-day-with-7-day-buffer load scaling, and `as_of` lagged macro series.
+  - `bus.py`, `episode.py`, `sectors.py`: batch `CouplingBus` plus step-by-step hourly `CausalEpisode` (`observe` → `step`, `snapshot` → `fork(future_seed=...)`, BRT `UTC-03`, 1h settlement lag, 2h water-gauge lag) and hourly `AgroEpisode` / `IslandEpisode` state machines.
+- **`brsimlab/simulators/`**:
+  - `sin_supply.py` (`S1`): 4 SIN subsystems / 8 electrical zones, hydro storage + water-value FCF, thermal fleet with fuel pass-through, centralized VRE + `ENE`/`CNF`/`REL` curtailment, zonal BESS, CMO/PLD/ESS.
+  - `enduse_economy.py` (`S2`): 6 sectors / 12 concrete end-use archetypes (residential/Tarifa Social, commercial/data centers, industrial by CNAE process, military, critical infrastructure, agro interface) with behind-the-meter MMGD, efficiency, flexibility debt, and VoLL.
+  - `dist_municipal.py` (`S3`): municipal/distribution feeder archetypes with technical/non-technical losses, hosting capacity, congestion, and class tariffs.
+  - `isolated_microgrids.py` (`S4`): 8 Amazon SISOL and military microgrids with PV/BESS/diesel part-load curves, river-barge drought logistics, and autonomy reserves.
+  - `municipal_water.py`: stateful municipal water reservoir & pump in `NE_WIND_SOLAR` (used in `NE-WATER` and `NE-NEXUS`).
+  - `agroecon_closed_loop.py` & `agroecon_bridge.py` (`S6`): closed-loop irrigation, sugarcane bagasse cogeneration, and NE green-ammonia (`H2V`) electrolysis linked to `AgroEconSim-BR`.
+- **`brsimlab/lab/`**:
+  - Open research missions (`NE-RENEWABLES`, `NE-WATER`, `NE-NEXUS`) in `goals.py`, stateful `ResearchSession` (`research.py`), out-of-process JSONL RPC (`session_io.py`), and hardened Linux Landlock ABI 4 + `libseccomp` `PolicyPackage` evaluator (`policy.py`, `policy_runtime.py`, `policy_worker.py`) with `RoundCalendar`, component ablations, Pareto frontier, paired bootstrap CI95, and exclusive submission ledgers.
+  - Legacy in-process `RG-01` / `RG-02` usability ladder (`env.py`, `ladder.py`, `nexus.py`, `agents.py`) retained for maintainer reproduction (`trusted_legacy_artifacts=True`).
+- **`brsimlab/data/`**:
+  - `curtailment.py`, `historical.py`, `empirical_calibrator.py`, `fetch_p0.py`: canonical duration-weighted ONS COFF ledger (`ons_curtailment_hourly_v2`), revision-aware `programacao_x_previsao` historical audit, and 4-season empirical backtesting.
+
+## Environment Setup (`model-runtime`)
+
+Pure-stdlib simulator commands run with system Python `>=3.10`. Evaluating `PolicyPackage` submissions that declare ML dependencies (`numpy`, `scipy`, `scikit-learn`, `joblib`) requires `packaging` (`model-runtime` extra) and the target libraries installed in the evaluator Python environment:
+
 ```bash
-PYTHONPATH=/home/vniversvs/Labora/agents/projects/stem4humanity/1/brsimlab \
-  python3 -m brsimlab.cli run-rg01 --out-dir /home/vniversvs/Labora/agents/output/stem4humanity/ecosystem
+python3.11 -m venv .venv
+.venv/bin/pip install packaging numpy scipy scikit-learn setuptools
+.venv/bin/pip install --no-build-isolation --no-deps -e .
+```
+
+## Quick Commands
+
+```bash
+# Open Research Lab (causal hourly RPC & sandboxed evaluation)
+.venv/bin/python -m brsimlab.cli mission --mission NE-RENEWABLES
+.venv/bin/python -m brsimlab.cli session --mission NE-RENEWABLES --round-manifest ROUND.json
+.venv/bin/python -m brsimlab.cli validate-policy --mission NE-RENEWABLES --round-manifest ROUND.json PACKAGE_DIR
+.venv/bin/python -m brsimlab.cli evaluate-policy --mission NE-RENEWABLES --round-manifest ROUND.json \
+  --submission-ledger LEDGER.jsonl --trajectory-dir TRAJ_DIR PACKAGE_DIR
+
+# Empirical backtest & ONS audits
+.venv/bin/python -m brsimlab.cli backtest
+.venv/bin/python -m brsimlab.cli historical-audit --raw-dir RAW_ONS --forecast-dir FORECAST_DIR
+.venv/bin/python -m brsimlab.cli calibrate-cuts --raw-dir RAW_ONS --progress calibration.jsonl
+
+# Legacy maintainer reproduction pipelines (RG-01 / RG-02)
+.venv/bin/python -m brsimlab.cli run-rg01 --out-dir /home/vniversvs/Labora/agents/output/stem4humanity/ecosystem
+.venv/bin/python -m brsimlab.cli run-rg02 --out-dir /home/vniversvs/Labora/agents/output/stem4humanity/ecosystem
 ```
