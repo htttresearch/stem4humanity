@@ -11,7 +11,7 @@ from threading import RLock
 from uuid import uuid4
 
 from brsimlab.chassis.contracts import EpisodeAction, RegimeConfig
-from brsimlab.lab.goals import OPEN_MISSIONS, OpenMission
+from brsimlab.lab.goals import BUDGET_TRACKS, DEFAULT_BUDGET_TRACK, OPEN_MISSIONS, OpenMission, with_budget_track
 from brsimlab.simulators.municipal_water import MunicipalPump
 
 # Date-ordered, disjoint and separate from the four simulator tuning windows.
@@ -39,7 +39,7 @@ class ResearchSession:
 
     @classmethod
     def create(cls, mission_id="NE-RENEWABLES", *, ons_path=None, energy_db=None, agro_db=None, agro_geo=None,
-               round_manifest=None):
+               round_manifest=None, budget_track: str = DEFAULT_BUDGET_TRACK):
         from brsimlab.chassis.bus import CouplingBus
         from brsimlab.chassis.topology import build_canonical_topology
         from brsimlab.chassis.world_gen import EmpiricalDataAnchor, SharedWorldGenerator
@@ -49,7 +49,7 @@ class ResearchSession:
             IsolatedMicrogridsSimulator, SINSupplySimulator,
         )
 
-        mission = OPEN_MISSIONS[mission_id]
+        mission = with_budget_track(OPEN_MISSIONS[mission_id], budget_track)
         ons = Path(ons_path) if ons_path is not None else DEFAULT_ONS_PATH
         energy = Path(energy_db) if energy_db is not None else DEFAULT_ENERGY_DB
         agro = Path(agro_db) if agro_db is not None else DEFAULT_AGRO_DB
@@ -71,6 +71,8 @@ class ResearchSession:
         return {
             "protocol": "brsimlab.research/1",
             "mission": asdict(self.mission),
+            "budget_track": self.mission.budget_track,
+            "available_budget_tracks": {k: asdict(v) for k, v in BUDGET_TRACKS.items()},
             "train_dates": CALENDAR["train"],
             "validation_dates": (CALENDAR["val"] if self.round_calendar is None else "operator-reserved weeks"),
             "actions": {
@@ -94,7 +96,7 @@ class ResearchSession:
             },
             "data": {"load_sha256": self._generator.anchor.ons_sha256,
                      "energy_archive_sha256": self._generator.anchor.provenance_summary()["energy_warehouse_sha256"],
-                     "weather_forecast": "simulated persistence using released measurements",
+                     "weather_forecast": "ONS-calibrated 24h NWP AR(1) error + causal t-1 nowcast assimilation (NE wind MAE ~2.2 GW, solar ~0.8 GW, load WAPE ~2.5%)",
                      "load_scale": "prior 28 complete days with a seven-day buffer; retrospective archive",
                      "macro_prices": "retrospective daily BCB and monthly World Bank series with conservative assumed lags",
                      "settlement_delay_hours": 1, "water_gauge_extra_delay_hours": 1 if pump else None},

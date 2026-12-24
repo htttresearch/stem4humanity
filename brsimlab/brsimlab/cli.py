@@ -579,7 +579,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--val-worlds", type=int, default=6)
         p.add_argument("--ood-worlds", type=int, default=8)
 
-    from brsimlab.lab.goals import OPEN_MISSIONS
+    from brsimlab.lab.goals import BUDGET_TRACKS, DEFAULT_BUDGET_TRACK, OPEN_MISSIONS
 
     for name in ("mission", "session", "validate-policy", "evaluate-policy", "historical-audit", "calibrate-cuts", "rebuild-curtailment"):
         p = sub.add_parser(name)
@@ -591,6 +591,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument(f"--{key}", type=Path, default=value)
         if name in {"mission", "session", "validate-policy", "evaluate-policy"}:
             p.add_argument("--round-manifest", type=Path)
+            p.add_argument("--budget-track", choices=sorted(BUDGET_TRACKS), default=DEFAULT_BUDGET_TRACK,
+                           help="Simulation-hour budget track (research-504h low-budget active vs rl-4032h high-budget RL)")
         if name in {"validate-policy", "evaluate-policy"}:
             p.add_argument("package", type=Path)
         if name == "evaluate-policy":
@@ -615,7 +617,7 @@ def main(argv: list[str] | None = None) -> int:
 
         research = ResearchSession.create(args.mission, ons_path=args.ons_path, energy_db=args.energy_db,
                                           agro_db=args.agro_db, agro_geo=args.agro_geo,
-                                          round_manifest=args.round_manifest)
+                                          round_manifest=args.round_manifest, budget_track=args.budget_track)
         if args.cmd == "session":
             from brsimlab.lab.session_io import serve
 
@@ -642,7 +644,10 @@ def main(argv: list[str] | None = None) -> int:
                 def reserve_submission():
                     nonlocal ledger
                     ledger = resources.enter_context(args.submission_ledger.open("x", encoding="utf-8"))
-                    entry = {"status": "frozen", "mission": args.mission, "package": package.sha256}
+                    entry = {"status": "frozen", "mission": args.mission,
+                             "budget_track": research.mission.budget_track,
+                             "budget_hours": research.mission.hours,
+                             "package": package.sha256}
                     if research.round_calendar:
                         entry["round_manifest_sha256"] = research.round_calendar.sha256
                     write_record(entry)

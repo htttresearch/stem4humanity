@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from brsimlab.chassis.contracts import RegimeConfig, SimulationResult
@@ -227,6 +227,33 @@ def evaluate_goal_pareto(
 
 
 @dataclass(frozen=True)
+class BudgetTrack:
+    """Explicit simulation-hour and validation budget track for fair leaderboard comparison."""
+
+    track_id: str
+    hours: int
+    validation_runs: int
+    description: str
+
+
+DEFAULT_BUDGET_TRACK = "research-504h"
+BUDGET_TRACKS: dict[str, BudgetTrack] = {
+    "research-504h": BudgetTrack(
+        track_id="research-504h",
+        hours=504,
+        validation_runs=2,
+        description="Low-budget active research track (3 episode-weeks; rewards snapshot/fork probing and sample-efficient ML/MPC).",
+    ),
+    "rl-4032h": BudgetTrack(
+        track_id="rl-4032h",
+        hours=4032,
+        validation_runs=6,
+        description="High-budget reinforcement learning / large-scale optimization track (24 episode-weeks across seasons).",
+    ),
+}
+
+
+@dataclass(frozen=True)
 class OpenMission:
     mission_id: str
     mandate: str
@@ -239,6 +266,15 @@ class OpenMission:
     episode_days: int = 7
     municipal_water: bool = False
     active_modules: tuple[str, ...] = ("S1", "S2", "S3")
+    budget_track: str = DEFAULT_BUDGET_TRACK
+
+
+def with_budget_track(mission: OpenMission, track_id: str = DEFAULT_BUDGET_TRACK) -> OpenMission:
+    """Return a copy of `mission` bound to an explicit budget track."""
+    if track_id not in BUDGET_TRACKS:
+        raise ValueError(f"Unknown budget_track {track_id!r}; expected one of {sorted(BUDGET_TRACKS)}")
+    track = BUDGET_TRACKS[track_id]
+    return replace(mission, hours=track.hours, validation_runs=track.validation_runs, budget_track=track.track_id)
 
 
 RENEWABLES_MISSION = OpenMission(
