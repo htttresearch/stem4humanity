@@ -20,6 +20,7 @@ WATER_DEMAND_M3_H = (270_000.0, 300_000.0, 340_000.0)
 
 CALENDAR = {"train": ("2024-02-01", "2024-12-31"), "val": ("2025-06-01", "2025-08-14"),
             "final": ("2026-02-01", "2026-08-31")}
+MAX_HANDLES = 4096
 
 
 class ResearchSession:
@@ -84,8 +85,10 @@ class ResearchSession:
             "actions": {
                 "battery_mw": {"unit": "MW", "sign": "+ discharge, − charge",
                                "effect": "requested zonal power entering S1 residual load",
+                               "bounds": "clipped to [-power_mw, +power_mw] and physical SoC [0, capacity_mwh] (0.94 one-way eff); terminal SoC settled at 180 BRL/MWh",
                                "zones": self.mission.battery_zones},
                 **({"pump_mw": {"unit": "MW", "effect": "regional adutora & municipal pumping load in S3 and pumped volume in S2 (600 MW fleet)",
+                                "bounds": "unidirectional; clipped to [0.0, power_mw] (negative requests clip to 0.0); terminal stock settled at 180 BRL/MWh",
                                 "parameters": asdict(pump), "provenance": "illustrative NE regional adutora / PISF scale parameters",
                                 "demand_noise": "AR(1) stochastic water demand multiplier (rho=0.72, sigma=0.095) + heat sensitivity; 24h causal forecast exposed in obs['pump']['demand_forecast_horizon_m3']",
                                 **({"episode_variation": {"initial_fraction": WATER_INITIAL_FRACTIONS,
@@ -95,18 +98,22 @@ class ResearchSession:
                                    if self.mission.mission_id == "NE-WATER" else {})}}
                    if pump else {}),
                 **({"agro_mw": {"unit": "MW", "effect": "irrigation in S3; bagasse (daily fuel cap exposed via bagasse_used_today_mwh / bagasse_remaining_mwh) and H2V in S1",
+                                "bounds": "irrigation clipped to [0, min(0.22*daily_need, remaining)]; bagasse clipped to [0, min(bagasse_power_mw, bagasse_remaining_mwh)]; h2v clipped to [0, h2v_power_mw]",
                                 "keys": ["irrigation", "bagasse", "h2v"]}}
                    if self._bus.agro_sim else {}),
                 **({"microgrid_battery_mw": {"unit": "MW or object", "sign": "+ discharge, − charge",
                                              "effect": "local SISOL BESS dispatch + optional grid-forming control",
+                                             "bounds": "battery_mw clipped to [-battery_mw, +battery_mw] (charging capped by PV surplus; never charges from diesel); min_spin_frac clipped to [gf_floor, 0.50]; terminal SoC settled at delivered cluster diesel price",
                                              "schema": "scalar MW (enables grid-forming when SoC >= 5%) OR {battery_mw: float, min_spin_frac: 0..0.5, auto_pv_charge: bool}"}}
                    if self._bus.isolated_sim else {}),
                 **({"fuels_mw": {"unit": "MW / MW_th / fraction",
                                  "effect": "S5 industrial process-heat electrification & H2V entering S1, biomethane & biofuel blend optimization (ANP-anchored)",
+                                 "bounds": "heat_elec_mw in [0, heat_elec_cap_mw], h2v_heat_mw in [0, h2v_heat_cap_mw], biomethane_mw_th in [0, biomethane_cap_mw_th] (scaled by served_frac under S1 blackouts with NG backfill); biodiesel_blend_frac clipped to [anp_biodiesel_base_frac, 0.20]; ethanol_boost_frac clipped to [-0.04, +0.12]",
                                  "keys": ["heat_elec_mw", "h2v_heat_mw", "biomethane_mw_th", "biodiesel_blend_frac", "ethanol_boost_frac"]}}
                    if getattr(self._bus, "fuels_sim", None) else {}),
                 **({"flex_mw": {"unit": "MW", "sign": "ev_mw (+charge / -V2G), dc_mw (+batch compute)",
                                 "effect": "S7 controllable EV smart-charging/V2G & AI data center batch workload shifting under daily mobility/SLA limits",
+                                "bounds": "ev_mw clipped to [-min(0.25*ev_cap, 0.50*ev_done*0.88), min(ev_cap, max(0, 1.05*ev_need - ev_done))] with V2G round-trip eff 0.88; dc_mw clipped to [0, min(dc_flex_cap_mw, dc_remaining_mwh)]",
                                 "keys": ["ev_mw", "dc_mw"]}}
                    if getattr(self._bus, "enable_flex_market", False) else {}),
             },
@@ -157,6 +164,8 @@ class ResearchSession:
                 raise ValueError("Training episode exceeds the mission horizon")
             if self._hours_used >= self.mission.hours:
                 raise ValueError("Simulation-hour budget exhausted")
+            if len(self._episodes) >= MAX_HANDLES:
+                raise ValueError(f"Active episode handle limit ({MAX_HANDLES}) reached; close unused episodes first")
             handle = uuid4().hex
             self._episodes[handle] = self._episode("train", start_date, days, seed)
             return handle
@@ -176,18 +185,36 @@ class ResearchSession:
 
     def snapshot(self, episode_id: str) -> str:
         with self._lock:
+            if len(self._snapshots) >= MAX_HANDLES:
+                raise ValueError(f"Active snapshot handle limit ({MAX_HANDLES}) reached; close unused snapshots first")
             handle = uuid4().hex
             self._snapshots[handle] = self._episodes[episode_id].fork()
             return handle
 
     def fork(self, snapshot_id: str, *, future_seed: int | None = None) -> str:
         with self._lock:
+            if len(self._episodes) >= MAX_HANDLES:
+                raise ValueError(f"Active episode handle limit ({MAX_HANDLES}) reached; close unused episodes first")
             snap = self._snapshots[snapshot_id]
             world = (self._generator.resample_future(snap.world, snap.state.hour, future_seed)
                      if future_seed is not None else None)
             handle = uuid4().hex
             self._episodes[handle] = snap.fork(world)
             return handle
+
+    def close_episode(self, episode_id: str) -> dict[str, bool]:
+        with self._lock:
+            if episode_id not in self._episodes:
+                raise KeyError(episode_id)
+            del self._episodes[episode_id]
+            return {"closed": True}
+
+    def close_snapshot(self, snapshot_id: str) -> dict[str, bool]:
+        with self._lock:
+            if snapshot_id not in self._snapshots:
+                raise KeyError(snapshot_id)
+            del self._snapshots[snapshot_id]
+            return {"closed": True}
 
     def export_trajectory(self, episode_id: str, path: Path | None = None) -> dict:
         with self._lock:

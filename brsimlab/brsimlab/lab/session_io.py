@@ -13,6 +13,7 @@ def serve(session, reader=None, writer=None):
         "describe": session.describe, "start_train": session.start_train, "observe": session.observe,
         "snapshot": session.snapshot, "fork": session.fork, "export_trajectory": session.export_trajectory,
         "step": session.step, "validate": session.validate,
+        "close_episode": session.close_episode, "close_snapshot": session.close_snapshot,
     }
     for line in reader:
         try:

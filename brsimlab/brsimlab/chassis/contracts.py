@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from enum import Enum
+import math
 from typing import Any, Callable, Protocol
 
 
@@ -180,3 +182,35 @@ class EpisodeAction:
     microgrid_battery_mw: dict[str, float | dict[str, Any]] = field(default_factory=dict)
     fuels_mw: dict[str, dict[str, float]] = field(default_factory=dict)
     flex_mw: dict[str, dict[str, float]] = field(default_factory=dict)
+
+
+def sugarcane_harvest_weight(iso_date: str, *, northeast: bool = False) -> float:
+    """Smooth [0.0, 1.0] sugarcane milling season weight by day-of-year (eliminates midnight month jumps).
+
+    Center-South (UNICA): smooth cosine ramp-up Mar 15..Apr 15 (DOY 74..105),
+    full harvest plateau Apr 15..Nov 15 (DOY 105..319), ramp-down Nov 15..Dec 15 (DOY 319..349).
+    Northeast (counter-seasonal): ramp-up Aug 15..Sep 15 (DOY 227..258),
+    full harvest Sep 15..Mar 15, ramp-down Mar 15..Apr 15 (DOY 74..105).
+    """
+    doy = float(date.fromisoformat(iso_date).timetuple().tm_yday)
+
+    def _ramp(x: float, x0: float, x1: float) -> float:
+        if x <= x0:
+            return 0.0
+        if x >= x1:
+            return 1.0
+        return 0.5 * (1.0 - math.cos(math.pi * (x - x0) / (x1 - x0)))
+
+    if not northeast:
+        if doy < 105.0:
+            return _ramp(doy, 74.0, 105.0)
+        if doy <= 319.0:
+            return 1.0
+        return 1.0 - _ramp(doy, 319.0, 349.0)
+    if doy <= 105.0:
+        return 1.0 - _ramp(doy, 74.0, 105.0)
+    if doy < 227.0:
+        return 0.0
+    if doy <= 258.0:
+        return _ramp(doy, 227.0, 258.0)
+    return 1.0

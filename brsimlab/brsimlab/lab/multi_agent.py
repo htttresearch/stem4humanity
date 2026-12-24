@@ -60,9 +60,49 @@ _SHARED_OBS_KEYS = ("at", "hour", "hour_of_day", "done", "hours_left", "forecast
 class MultiAgentEpisode:
     """Simultaneous-move multi-agent wrapper enforcing strict role observation & action boundaries."""
 
+    @staticmethod
+    def _active_default_roles(episode: CausalEpisode) -> dict[str, AgentRoleSpec]:
+        """Keep only default roles and actuators/domains that are actually active in `episode`."""
+        active_actions = set()
+        active_domains = {"hydro_ear_pct"}
+        if episode.battery_zones:
+            active_actions.add("battery_mw")
+            active_domains.add("battery")
+        if episode.world.thermal_avail_ts or episode.world.corridor_avail_ts:
+            active_domains.add("grid_events")
+        if episode.pump is not None:
+            active_actions.add("pump_mw")
+            active_domains.add("pump")
+        if episode.agro is not None:
+            active_actions.add("agro_mw")
+            active_domains.add("agro")
+        if episode.fuels is not None:
+            active_actions.add("fuels_mw")
+            active_domains.add("fuels")
+        if episode.flex is not None:
+            active_actions.add("flex_mw")
+            active_domains.add("flex_horizons")
+        if episode.island is not None:
+            active_actions.add("microgrid_battery_mw")
+            active_domains.add("microgrids")
+
+        filtered: dict[str, AgentRoleSpec] = {}
+        for rid, spec in DEFAULT_ROLES.items():
+            acts = tuple(k for k in spec.allowed_action_keys if k in active_actions)
+            if not acts:
+                continue
+            doms = tuple(d for d in spec.obs_domains if d in active_domains)
+            filtered[rid] = AgentRoleSpec(
+                role_id=spec.role_id,
+                allowed_action_keys=acts,
+                obs_domains=doms,
+                description=spec.description,
+            )
+        return filtered
+
     def __init__(self, episode: CausalEpisode, roles: dict[str, AgentRoleSpec] | None = None):
         self.episode = episode
-        self.roles = dict(roles or DEFAULT_ROLES)
+        self.roles = dict(roles) if roles is not None else self._active_default_roles(episode)
         # Per-role cumulative financial/physical scorecard
         self.role_scorecards: dict[str, dict[str, float]] = {
             rid: {"steps": 0.0, "domain_cost_brl": 0.0, "domain_curt_or_diesel_metric": 0.0}

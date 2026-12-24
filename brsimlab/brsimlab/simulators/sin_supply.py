@@ -13,7 +13,7 @@ import random
 from dataclasses import dataclass, replace
 from typing import Any
 
-from brsimlab.chassis.contracts import ObservationPacket, SlotSpec, WorldSample
+from brsimlab.chassis.contracts import ObservationPacket, SlotSpec, WorldSample, sugarcane_harvest_weight
 from brsimlab.chassis.topology import BrazilTopology
 
 
@@ -324,9 +324,8 @@ class SINSupplySimulator:
 
         day_idx = t // 24
         h = t % 24
-        month = int(world.dates[day_idx][5:7])
-        # Center-South sugarcane harvest biomass availability (Apr-Nov dry harvest = 1.0, Dec-Mar wet = 0.25)
-        biomass_season = 1.0 if (4 <= month <= 11) else 0.25
+        # Smooth day-of-year Center-South sugarcane harvest biomass availability (0.25 inter-harvest .. 1.00 peak)
+        biomass_season = 0.25 + 0.75 * sugarcane_harvest_weight(world.dates[day_idx], northeast=False)
         ptax = world.ptax_brl_usd[day_idx]
         brent = world.brent_usd_bbl[day_idx]
         ng = world.ng_usd_mmbtu[day_idx]
@@ -491,20 +490,30 @@ class SINSupplySimulator:
                 ne_curt_mwh += c_tot
 
         # E. System-wide merit-order hydrothermal + thermal dispatch with exact energy conservation
-        # Track hydro & inflexible thermal already dispatched
+        # Track hydro & inflexible thermal already dispatched (+ real subsystem CVU & CO2 for exact overshoot trim)
+        sub_th_cost = dict.fromkeys(topology.subsystems, 0.0)
+        sub_th_em = dict.fromkeys(topology.subsystems, 0.0)
         for s in topology.subsystems:
             sub_hydro[s] = hydro_min_t[s]
             sub_thermal[s] = base_inflex_therm_t[s]
 
         # Record cost of inflexible thermal & nuclear
         for blk, p_avail, mr, cvu in blk_avail_map:
-            total_op_cost += mr * cvu
-            total_emissions_tco2 += mr * blk.emissions_tco2_mwh
+            c_mr = mr * cvu
+            e_mr = mr * blk.emissions_tco2_mwh
+            total_op_cost += c_mr
+            total_emissions_tco2 += e_mr
+            sub_th_cost[blk.subsystem] += c_mr
+            sub_th_em[blk.subsystem] += e_mr
         if excess_commit_mw > 0.0:
             ess_cvu = 285.0 + 20.0 * ng * ptax * 0.3
-            total_op_cost += excess_commit_mw * ess_cvu
-            total_ess_cost += excess_commit_mw * ess_cvu
-            total_emissions_tco2 += excess_commit_mw * 0.42
+            c_ex = excess_commit_mw * ess_cvu
+            e_ex = excess_commit_mw * 0.42
+            total_op_cost += c_ex
+            total_ess_cost += c_ex
+            total_emissions_tco2 += e_ex
+            sub_th_cost["SE"] += c_ex
+            sub_th_em["SE"] += e_ex
 
         # 3) Merit-order stack of flexible hydro (priced at fuel-linked water value + evening ramp tranche) + flexible thermal
         supplied_so_far = (
@@ -512,7 +521,7 @@ class SINSupplySimulator:
         )
         rem_demand = total_load_t - supplied_so_far
 
-        # If BESS discharge + min hydro + inflex thermal slightly overshot total_load_t, trim cleanly & refund marginal cost
+        # If BESS discharge + min hydro + inflex thermal overshot total_load_t, trim with exact CVU/CO2 + VRE/BESS fallback
         if rem_demand < 0.0:
             overshoot = -rem_demand
             for s in topology.subsystems:
@@ -521,10 +530,42 @@ class SINSupplySimulator:
                 overshoot -= take
             if overshoot > 0.0:
                 for s in topology.subsystems:
-                    take = min(overshoot, sub_thermal[s])
+                    th_before = sub_thermal[s]
+                    if th_before <= 1e-9 or overshoot <= 0.0:
+                        continue
+                    take = min(overshoot, th_before)
+                    avg_cvu_s = sub_th_cost[s] / th_before
+                    avg_em_s = sub_th_em[s] / th_before
                     sub_thermal[s] -= take
-                    total_op_cost = max(0.0, total_op_cost - take * 140.0)
+                    total_op_cost = max(0.0, total_op_cost - take * avg_cvu_s)
+                    total_emissions_tco2 = max(0.0, total_emissions_tco2 - take * avg_em_s)
                     overshoot -= take
+            if overshoot > 1e-9:
+                vre_now = sum(sub_vre.values())
+                if vre_now > 1e-9:
+                    cut_tot = min(overshoot, vre_now)
+                    frac_cut = cut_tot / vre_now
+                    for z in topology.zones:
+                        s_z = topology.zone_to_subsystem[z]
+                        z_vre_disp = max(0.0, vre_avail[z] - zone_curt_tot[z])
+                        z_take = z_vre_disp * frac_cut
+                        zone_curt_causes[z]["ENE"] += z_take
+                        zone_curt_tot[z] += z_take
+                        total_curt_mwh += z_take
+                        if z.startswith("NE"):
+                            ne_curt_mwh += z_take
+                        sub_vre[s_z] = max(0.0, sub_vre[s_z] - z_take)
+                    overshoot -= cut_tot
+            if overshoot > 1e-9:
+                for z in topology.zones:
+                    if overshoot <= 1e-9:
+                        break
+                    if bess_net_zone[z] > 0.0:
+                        take = min(overshoot, bess_net_zone[z])
+                        bess_net_zone[z] -= take
+                        sub_bess[topology.zone_to_subsystem[z]] -= take
+                        bess_soc[z] = min(bess_emax[z], bess_soc[z] + take / bess_eff)
+                        overshoot -= take
             rem_demand = 0.0
 
         # Evening solar-drop ramp factor (18h-21h DESSEM peaking pressure)
