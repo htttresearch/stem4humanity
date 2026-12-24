@@ -291,7 +291,7 @@ WATER_MISSION = OpenMission(
     "Preserve o abastecimento durante o estresse elétrico e descubra onde há margem para reduzir custo e corte.",
     ("NE_WIND_SOLAR",), ("total_system_cost_brl", "water_spilled_m3", "ne_curtailment_mwh"),
     RENEWABLES_MISSION.service_limits + (("water_unserved_m3", "max", 0.0),
-                                        ("water_terminal_m3", "min", 55_000.0),
+                                        ("water_terminal_m3", "min", 1_100_000.0),
                                         ("water_spilled_m3", "max", 0.0)),
     municipal_water=True,
 )

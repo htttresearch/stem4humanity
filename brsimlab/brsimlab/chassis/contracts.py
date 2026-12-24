@@ -172,4 +172,4 @@ class EpisodeAction:
     battery_mw: dict[str, float] = field(default_factory=dict)
     pump_mw: float | None = None
     agro_mw: dict[str, dict[str, float]] = field(default_factory=dict)
-    microgrid_battery_mw: dict[str, float] = field(default_factory=dict)
+    microgrid_battery_mw: dict[str, float | dict[str, Any]] = field(default_factory=dict)

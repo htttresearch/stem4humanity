@@ -109,7 +109,9 @@ class IslandEpisode:
             if due == 0 and hour > 0:
                 due = c.delivery_interval_days
             view[c.cluster_id] = {
-                "soc_mwh": stock.soc_mwh, "battery_mw": c.bess_power_mw, "fuel_l": stock.fuel_l,
+                "soc_mwh": stock.soc_mwh, "battery_mw": c.bess_power_mw, "capacity_mwh": c.bess_energy_mwh,
+                "pv_cap_mw": c.pv_cap_mw, "avg_load_mw": c.avg_load_mw, "parent_zone": c.parent_zone,
+                "fuel_l": stock.fuel_l, "min_reserve_autonomy_hours": c.min_reserve_autonomy_hours,
                 "delivery_interval_days": c.delivery_interval_days, "days_to_scheduled_delivery": due,
             }
         return view
@@ -125,8 +127,33 @@ class IslandEpisode:
         for c in self.simulator.clusters:
             cid = c.cluster_id
             fallback = (-0.15 if 11 <= h <= 13 else 0.20 if 19 <= h <= 20 else 0) * c.bess_power_mw
+            cur_stock = self.stocks[cid]
+            # Physical grid-forming floor: BESS needs >= 5% SoC to hold frequency/voltage at 0% diesel spin
+            gf_floor = 0.0 if cur_stock.soc_mwh >= 0.05 * c.bess_energy_mwh else 0.15
+            if cid in requested:
+                spec = requested[cid]
+                if isinstance(spec, dict):
+                    if spec.keys() - {"battery_mw", "min_spin_frac", "auto_pv_charge"}:
+                        raise ValueError("Microgrid control object uses battery_mw, min_spin_frac and auto_pv_charge")
+                    req_mw = finite(spec.get("battery_mw", fallback))
+                    raw_spin = finite(spec.get("min_spin_frac", 0.0))
+                    spin_frac = max(gf_floor, min(0.50, raw_spin))
+                    auto_raw = spec.get("auto_pv_charge", False)
+                    if not isinstance(auto_raw, bool):
+                        raise ValueError("auto_pv_charge must be a boolean")
+                    auto_chg = auto_raw
+                else:
+                    # Backward-compatible scalar MW dispatch unlocks grid-forming mode when BESS has >= 5% SoC
+                    req_mw = finite(spec)
+                    spin_frac = gf_floor
+                    auto_chg = False
+            else:
+                # Uncontrolled legacy diesel-first fallback (45% spinning reserve, no auto PV charge)
+                req_mw = fallback
+                spin_frac = 0.45
+                auto_chg = False
             stock, row = self.simulator.dispatch_hour(
-                world, c, self.stocks[cid], t, finite(requested.get(cid, fallback)), 0.45, False, diesel_price,
+                world, c, cur_stock, t, req_mw, spin_frac, auto_chg, diesel_price,
             )
             stocks[cid] = stock
             if c.kind == "sisol":
