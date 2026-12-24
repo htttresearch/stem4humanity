@@ -1,5 +1,7 @@
 # BR-SimLab (`brsimlab/`)
 
+The [open ML lab guide](README-open-lab.md) covers causal episodes, forks, and policy evaluation.
+
 Federated multi-scale Brazil co-simulation ecosystem and Agentic Research Lab inside `stem4humanity`.
 
 ## Architecture

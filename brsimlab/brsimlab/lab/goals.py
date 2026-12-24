@@ -224,3 +224,49 @@ def evaluate_goal_pareto(
         "gates": gates,
         "passed_all_pareto_gates": all(gates.values()),
     }
+
+
+@dataclass(frozen=True)
+class OpenMission:
+    mission_id: str
+    mandate: str
+    battery_zones: tuple[str, ...]
+    objectives: tuple[str, ...]
+    service_limits: tuple[tuple[str, str, float], ...]
+    hours: int = 504
+    validation_runs: int = 2
+    submissions: int = 1
+    episode_days: int = 7
+    municipal_water: bool = False
+    active_modules: tuple[str, ...] = ("S1", "S2", "S3")
+
+
+RENEWABLES_MISSION = OpenMission(
+    "NE-RENEWABLES",
+    "Encontre uma forma de aproveitar melhor a geração renovável no Nordeste durante períodos "
+    "de estresse. Preserve o atendimento aos consumidores. Quantifique os efeitos sobre o "
+    "custo e sobre quem recebe o benefício ou suporta o ônus. Identifique quando a solução perde utilidade.",
+    ("NE_WIND_SOLAR",), ("ne_curtailment_mwh", "total_system_cost_brl"),
+    (("unserved_mwh", "max_delta", 0.0), ("low_income_unserved_mwh", "max_delta", 0.0),
+     ("low_income_bill_brl", "max_relative_delta", 0.005), ("unsettled_flex_mwh", "max_delta", 0.0)),
+)
+WATER_MISSION = OpenMission(
+    "NE-WATER",
+    "Preserve o abastecimento durante o estresse elétrico e descubra onde há margem para reduzir custo e corte.",
+    ("NE_WIND_SOLAR",), ("total_system_cost_brl", "water_spilled_m3", "ne_curtailment_mwh"),
+    RENEWABLES_MISSION.service_limits + (("water_unserved_m3", "max", 0.0),
+                                        ("water_terminal_m3", "min", 55_000.0),
+                                        ("water_spilled_m3", "max", 0.0)),
+    municipal_water=True,
+)
+NEXUS_MISSION = OpenMission(
+    "NE-NEXUS",
+    "Preserve o abastecimento urbano e rural e a continuidade dos sistemas isolados, "
+    "medindo custo, corte de renováveis e a distribuição dos efeitos entre serviços.",
+    ("NE_WIND_SOLAR",), ("total_system_cost_brl", "ne_curtailment_mwh", "s4_diesel_liters"),
+    WATER_MISSION.service_limits + (("s6_irrigation_shortfall_mwh", "max_delta", 0.0),
+                                    ("s4_unserved_mwh", "max_delta", 0.0),
+                                    ("s4_reserve_breach_hours", "max_delta", 0.0)),
+    municipal_water=True, active_modules=("S1", "S2", "S3", "S4", "S6"),
+)
+OPEN_MISSIONS = {m.mission_id: m for m in (RENEWABLES_MISSION, WATER_MISSION, NEXUS_MISSION)}

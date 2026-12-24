@@ -86,6 +86,7 @@ class DistributionMunicipalSimulator:
         active_slots: dict[str, Any],
         zone_tx_delta_mw: dict[str, list[float]] | None = None,
         sin_ess_brl_mwh: float = 0.0,
+        reference_peak_mw: dict[str, float] | None = None,
     ) -> dict[str, Any]:
         n = world.n_hours
         nt_drift = float(world.hidden_params.get("non_technical_loss_drift", 1.0))
@@ -130,7 +131,8 @@ class DistributionMunicipalSimulator:
             tx_delta = zone_tx_delta_mw[z] if zone_tx_delta_mw is not None else [0.0] * n
 
             # Derive realistic nominal feeder capacity from ONS baseline peak (before extreme OOD EV/DC growth)
-            ons_sub_peak = max(world.ons_reference_load_mw[sub])
+            ons_sub_peak = (reference_peak_mw[sub] if reference_peak_mw is not None
+                            else max(world.ons_reference_load_mw[sub]))
             z_w = topology.subsystem_to_zone_weights[sub][z]
             feeder_cap_mw = max(100.0, ons_sub_peak * z_w * 1.14 * fa.feeder_capacity_margin)
 

@@ -19,7 +19,7 @@ from brsimlab.chassis.world_gen import EmpiricalDataAnchor, SharedWorldGenerator
 from brsimlab.data.empirical_calibrator import run_empirical_backtest_validation
 from brsimlab.lab.goals import RG01_SPEC
 from brsimlab.lab.ladder import ArtifactBundle, LadderReport, UsabilityLadderEvaluator
-from brsimlab.lab.nexus import RG02_SPEC, evaluate_rg02_pareto
+from brsimlab.lab.nexus import RG02_SPEC, evaluate_nexus_closure
 from brsimlab.lab.tasks import TaskProposalContract, TaskRegistry, TaskScreenReport
 from brsimlab.simulators import (
     AgroEconClosedLoopSimulator,
@@ -59,8 +59,10 @@ class LabEnvironment:
         n_train: int = 6,
         n_val: int = 6,
         n_ood: int = 8,
+        trusted_legacy_artifacts: bool = False,
     ):
         self.goal_id = goal_id.upper()
+        self._trusted_legacy_artifacts = trusted_legacy_artifacts
         if self.goal_id not in ("RG-01", "RG-02"):
             raise ValueError(f"Unsupported goal_id '{goal_id}'. Choose 'RG-01' or 'RG-02'.")
         self.topology = topology
@@ -120,6 +122,7 @@ class LabEnvironment:
         n_train: int = 6,
         n_val: int = 6,
         n_ood: int = 8,
+        trusted_legacy_artifacts: bool = False,
     ) -> "LabEnvironment":
         topo = build_canonical_topology(agro_geo)
         anchor = EmpiricalDataAnchor(ons_path, agro_db, energy_db_path=energy_db, topology=topo)
@@ -145,7 +148,15 @@ class LabEnvironment:
             n_train=n_train,
             n_val=n_val,
             n_ood=n_ood,
+            trusted_legacy_artifacts=trusted_legacy_artifacts,
         )
+
+    @staticmethod
+    def open_mission(mission_id: str = "NE-RENEWABLES", **data_paths):
+        """Create a new independent hourly research session."""
+        from brsimlab.lab.research import ResearchSession
+
+        return ResearchSession.create(mission_id, **data_paths)
 
     def describe(self) -> dict[str, Any]:
         """Return public Research Goal brief, active simulators, exposed ML slot contracts, and data provenance."""
@@ -206,7 +217,9 @@ class LabEnvironment:
         return self.registry.submit(proposal, baseline_headroom_probe=baseline_headroom_probe)
 
     def submit_artifact(self, artifact: ArtifactBundle) -> LadderReport:
-        """Grade a submitted ML artifact on sealed val/OOD/real-2026 worlds (R0 -> R4) and promote if passing."""
+        """Grade a maintainer-owned, in-process RG-01/RG-02 reproduction artifact."""
+        if not self._trusted_legacy_artifacts:
+            raise ValueError("Use an open mission and a packaged policy for external submissions")
         rep = self._ladder.evaluate_artifact(artifact, promoted_slots=self._promoted_slots)
         if rep.promoted:
             self.registry.promote_artifact(artifact.artifact_id, rep.highest_rung_passed)
@@ -223,21 +236,10 @@ class LabEnvironment:
         """Run sealed R5 Research Goal closure and leave-one-slot-out attribution across promoted artifacts."""
         if self.goal_id == "RG-01":
             return self._ladder.evaluate_r5_goal_closure(promoted_artifacts=self._promoted_bundles)
-        # RG-02 Nexus closure
-        self.bus.clear_slots()
-        base_ood = [self.bus.run(w, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM) for w in self._ood_worlds]
-        base_real = self.bus.run(self._real_world, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM)
-        for b in self._promoted_bundles:
-            self.bus.plug_slot(b.proposal.target_slot, b.artifact_id, b.slot_callable)
-            for esid, efn in b.extra_slots.items():
-                self.bus.plug_slot(esid, f"{b.artifact_id}:{esid}", efn)
-        cand_ood = [self.bus.run(w, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM) for w in self._ood_worlds]
-        cand_real = self.bus.run(self._real_world, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM)
-        self.bus.clear_slots()
-        return {
-            "goal_id": "RG-02",
-            "ood_pareto": evaluate_rg02_pareto(RG02_SPEC, base_ood, cand_ood),
-            "real_2026_sim2real_pareto": evaluate_rg02_pareto(RG02_SPEC, [base_real], [cand_real]),
+        return evaluate_nexus_closure(
+            self.bus, self._ood_worlds, self._real_world, self._promoted_bundles,
+        ) | {
+            "goal_id": self.goal_id,
             "promoted_artifacts": [b.artifact_id for b in self._promoted_bundles],
         }
 

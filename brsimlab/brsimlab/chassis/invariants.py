@@ -178,3 +178,30 @@ def assert_no_temporal_leakage(
         if not any(obs.startswith(pref) for pref in allowed_prefixes):
             errors.append(f"Unregistered observable namespace: '{obs}'")
     return errors
+
+
+def audit_dispatch_hour(hour: dict, next_state, previous_state, net_load: dict, caps: dict) -> None:
+    """Check the bus boundary before committing the causal transition."""
+    from brsimlab.simulators.sin_supply import SUB_HYDRO_MAX_GWH
+
+    need = sum(max(0.0, v) for v in net_load.values())
+    served = sum(sum(hour[key].values()) for key in (
+        "subsystem_hydro_gen_mw", "subsystem_thermal_gen_mw",
+        "subsystem_vre_gen_mw", "subsystem_bess_net_mw", "zone_unserved_mw",
+    ))
+    if abs(need - served) > 1e-5:
+        raise InvariantViolation("hour_supply_balance", f"{need=} {served=}")
+    for zone, cap in caps.items():
+        soc = next_state.bess_soc_mwh[zone]
+        power = hour["zone_bess_realized_mw"][zone]
+        expected = previous_state.bess_soc_mwh[zone] - (power * 0.94 if power < 0 else power / 0.94)
+        if abs(power) > cap + 1e-8 or not 0 <= soc <= 4 * cap or abs(soc - expected) > 1e-8:
+            raise InvariantViolation("hour_bess_balance", zone)
+        cuts = hour["zone_curtailment_by_cause"][zone].values()
+        if min(cuts) < 0 or sum(cuts) > hour["zone_vre_available_mw"][zone] + 1e-8:
+            raise InvariantViolation("hour_vre_balance", zone)
+    for sub, gwh in next_state.hydro_gwh.items():
+        expected = (previous_state.hydro_gwh[sub] + hour["hydro_inflow_gwh"][sub]
+                    - hour["subsystem_hydro_gen_mw"][sub] / 1000.0 - hour["hydro_spill_gwh"][sub])
+        if not 0 <= gwh <= SUB_HYDRO_MAX_GWH[sub] or abs(gwh - expected) > 1e-8:
+            raise InvariantViolation("hour_hydro_balance", sub)

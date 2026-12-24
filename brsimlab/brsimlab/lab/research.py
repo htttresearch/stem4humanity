@@ -1,0 +1,190 @@
+"""Research sessions with opaque, in-memory training handles and a common budget."""
+
+from __future__ import annotations
+
+import json
+from copy import deepcopy
+from dataclasses import asdict, replace
+from datetime import date, timedelta
+from pathlib import Path
+from threading import RLock
+from uuid import uuid4
+
+from brsimlab.chassis.contracts import EpisodeAction, RegimeConfig
+from brsimlab.lab.goals import OPEN_MISSIONS, OpenMission
+from brsimlab.simulators.municipal_water import MunicipalPump
+
+# Date-ordered, disjoint and separate from the four simulator tuning windows.
+WATER_INITIAL_FRACTIONS = (0.35, 0.55, 0.78)
+WATER_DEMAND_M3_H = (18_000.0, 20_000.0, 23_000.0)
+
+CALENDAR = {"train": ("2024-02-01", "2024-12-31"), "val": ("2025-06-01", "2025-08-14"),
+            "final": ("2026-02-01", "2026-08-31")}
+
+
+class ResearchSession:
+    def __init__(self, mission, bus, generator, round_manifest=None):
+        self.mission: OpenMission = mission
+        self._bus, self._generator = bus, generator
+        self._episodes, self._snapshots = {}, {}
+        self._hours_used, self._validations_used = 0, 0
+        self._lock = RLock()
+        self.round_calendar = None
+        if round_manifest is not None:
+            from brsimlab.lab.policy import RoundCalendar
+
+            self.round_calendar = RoundCalendar.load(
+                round_manifest, mission, generator.anchor.complete_dates, CALENDAR["train"][1],
+            )
+
+    @classmethod
+    def create(cls, mission_id="NE-RENEWABLES", *, ons_path=None, energy_db=None, agro_db=None, agro_geo=None,
+               round_manifest=None):
+        from brsimlab.chassis.bus import CouplingBus
+        from brsimlab.chassis.topology import build_canonical_topology
+        from brsimlab.chassis.world_gen import EmpiricalDataAnchor, SharedWorldGenerator
+        from brsimlab.lab.env import DEFAULT_ONS_PATH, DEFAULT_ENERGY_DB, DEFAULT_AGRO_DB, DEFAULT_AGRO_GEO
+        from brsimlab.simulators import (
+            AgroEconClosedLoopSimulator, ConcreteEndUseSimulator, DistributionMunicipalSimulator,
+            IsolatedMicrogridsSimulator, SINSupplySimulator,
+        )
+
+        mission = OPEN_MISSIONS[mission_id]
+        topo = build_canonical_topology(agro_geo or DEFAULT_AGRO_GEO)
+        anchor = EmpiricalDataAnchor(ons_path or DEFAULT_ONS_PATH, agro_db or DEFAULT_AGRO_DB,
+                                     energy_db_path=energy_db or DEFAULT_ENERGY_DB, topology=topo)
+        bus = CouplingBus(topology=topo, enduse_sim=ConcreteEndUseSimulator(),
+                          dist_sim=DistributionMunicipalSimulator(), sin_sim=SINSupplySimulator(),
+                          isolated_sim=IsolatedMicrogridsSimulator() if "S4" in mission.active_modules else None,
+                          agro_sim=AgroEconClosedLoopSimulator(agro_db or DEFAULT_AGRO_DB, topo)
+                          if "S6" in mission.active_modules else None)
+        return cls(mission, bus, SharedWorldGenerator(topo, anchor), round_manifest)
+
+    def describe(self) -> dict:
+        pump = MunicipalPump() if self.mission.municipal_water else None
+        return {
+            "protocol": "brsimlab.research/1",
+            "mission": asdict(self.mission),
+            "train_dates": CALENDAR["train"],
+            "validation_dates": (CALENDAR["val"] if self.round_calendar is None else "operator-reserved weeks"),
+            "actions": {
+                "battery_mw": {"unit": "MW", "sign": "+ discharge, − charge",
+                               "effect": "requested zonal power entering S1 residual load",
+                               "zones": self.mission.battery_zones},
+                **({"pump_mw": {"unit": "MW", "effect": "electrical load in S3 and pumped volume in S2",
+                                "parameters": asdict(pump), "provenance": "illustrative synthetic parameters",
+                                **({"episode_variation": {"initial_fraction": WATER_INITIAL_FRACTIONS,
+                                                           "base_demand_m3_h": WATER_DEMAND_M3_H,
+                                                           "sampling": "independently by training date and seed",
+                                                           "diurnal_multiplier": "1.20 at hours 06–10 and 17–21, 0.88 otherwise"}}
+                                   if self.mission.mission_id == "NE-WATER" else {})}}
+                   if pump else {}),
+                **({"agro_mw": {"unit": "MW", "effect": "irrigation in S3; bagasse and H2V in S1",
+                                "keys": ["irrigation", "bagasse", "h2v"]}}
+                   if self._bus.agro_sim else {}),
+                **({"microgrid_battery_mw": {"unit": "MW", "sign": "+ discharge, − charge",
+                                             "effect": "local SISOL BESS dispatch"}}
+                   if self._bus.isolated_sim else {}),
+            },
+            "data": {"load_sha256": self._generator.anchor.ons_sha256,
+                     "energy_archive_sha256": self._generator.anchor.provenance_summary()["energy_warehouse_sha256"],
+                     "weather_forecast": "simulated persistence using released measurements",
+                     "load_scale": "prior 28 complete days with a seven-day buffer; retrospective archive",
+                     "macro_prices": "retrospective daily BCB and monthly World Bank series with conservative assumed lags",
+                     "settlement_delay_hours": 1, "water_gauge_extra_delay_hours": 1 if pump else None},
+            "hours_used": self._hours_used, "validations_used": self._validations_used,
+        }
+
+    def _episode(self, split: str, start_date: str, days: int, seed: int, regime=None, pump=None):
+        first, last = CALENDAR[split]
+        start = date.fromisoformat(start_date)
+        calendar = [(start + timedelta(d)).isoformat() for d in range(days)]
+        if self.round_calendar is not None and split != "train":
+            if days != self.mission.episode_days or (start_date, regime.name, seed) not in self.round_calendar.weeks(split):
+                raise ValueError(f"Episode falls outside the reserved {split} weeks")
+        elif not calendar or not first <= calendar[0] <= calendar[-1] <= last:
+            raise ValueError(f"Episode falls outside the {split} calendar")
+        archive = self._generator.anchor.complete_dates
+        idx = archive.index(start_date)
+        if archive[idx:idx + days] != calendar:
+            raise ValueError("ONS load has a gap in this episode")
+        regime = regime or RegimeConfig(name="NE stress", drought_severity=0.55, heatwave_intensity=0.40,
+                                        vre_expansion_factor=1.12)
+        world = self._generator.sample_world(world_seed=seed, n_days=days, regime=regime,
+                                             split=split, start_day_idx=idx)
+        if not self.mission.municipal_water:
+            pump = None
+        elif pump is None:
+            pump = MunicipalPump()
+            if self.mission.mission_id == "NE-WATER":
+                demand_draw = self._generator.episode_rng(seed, start_date, "municipal_demand")
+                volume_draw = self._generator.episode_rng(seed, start_date, "municipal_initial_stock")
+                pump = replace(pump, demand_m3_h=demand_draw.choice(WATER_DEMAND_M3_H),
+                               initial_fraction=volume_draw.choice(WATER_INITIAL_FRACTIONS))
+        return self._bus.start_episode(
+            world, self._generator.causal_load_reference(start_date),
+            battery_zones=self.mission.battery_zones, pump=pump,
+        )
+
+    def start_train(self, start_date: str = "2024-08-15", *, days: int | None = None, seed: int = 0) -> str:
+        with self._lock:
+            days = self.mission.episode_days if days is None else days
+            if not 1 <= days <= self.mission.episode_days:
+                raise ValueError("Training episode exceeds the mission horizon")
+            if self._hours_used >= self.mission.hours:
+                raise ValueError("Simulation-hour budget exhausted")
+            handle = uuid4().hex
+            self._episodes[handle] = self._episode("train", start_date, days, seed)
+            return handle
+
+    def observe(self, episode_id: str) -> dict:
+        with self._lock:
+            return deepcopy(self._episodes[episode_id].observe())
+
+    def step(self, episode_id: str, action: EpisodeAction | None = None) -> dict:
+        with self._lock:
+            if self._hours_used >= self.mission.hours:
+                raise ValueError("Simulation-hour budget exhausted")
+            episode = self._episodes[episode_id]
+            episode.step(action or EpisodeAction())
+            self._hours_used += 1
+            return deepcopy(episode.observe())
+
+    def snapshot(self, episode_id: str) -> str:
+        with self._lock:
+            handle = uuid4().hex
+            self._snapshots[handle] = self._episodes[episode_id].fork()
+            return handle
+
+    def fork(self, snapshot_id: str, *, future_seed: int | None = None) -> str:
+        with self._lock:
+            snap = self._snapshots[snapshot_id]
+            world = (self._generator.resample_future(snap.world, snap.state.hour, future_seed)
+                     if future_seed is not None else None)
+            handle = uuid4().hex
+            self._episodes[handle] = snap.fork(world)
+            return handle
+
+    def export_trajectory(self, episode_id: str, path: Path | None = None) -> dict:
+        with self._lock:
+            output = deepcopy(self._episodes[episode_id].trajectory())
+            if path is not None:
+                Path(path).write_text(json.dumps(output, ensure_ascii=False, allow_nan=False) + "\n",
+                                      encoding="utf-8")
+            return output
+
+    def validate(self, package_dir: Path) -> dict:
+        from brsimlab.lab.policy import PolicyPackage, evaluate_package
+
+        with self._lock:
+            if self._validations_used >= self.mission.validation_runs:
+                raise ValueError("Validation budget exhausted")
+        package = PolicyPackage.load(package_dir)
+
+        def reserve_validation():
+            with self._lock:
+                if self._validations_used >= self.mission.validation_runs:
+                    raise ValueError("Validation budget exhausted")
+                self._validations_used += 1
+
+        return evaluate_package(self, package, "val", on_ready=reserve_validation)

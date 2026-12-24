@@ -7,12 +7,16 @@ import json
 import math
 import random
 import sqlite3
+from bisect import bisect_right
+from dataclasses import replace
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from brsimlab.chassis.contracts import RegimeConfig, WorldSample
 from brsimlab.chassis.topology import BrazilTopology
 from brsimlab.data.empirical_calibrator import EmpiricalEnergyWarehouse
+from brsimlab.data.curtailment import METHOD as COFF_METHOD, CurtailmentLedger
 
 
 def _sha256_file(path: Path) -> str:
@@ -21,6 +25,11 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: fh.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+MACRO_NOMINAL = {
+    "ptax_brl_usd": 5.0, "selic_annual_pct": 10.0, "brent_usd_bbl": 78.0, "ng_usd_mmbtu": 3.4,
+}
 
 
 class EmpiricalDataAnchor:
@@ -92,9 +101,7 @@ class EmpiricalDataAnchor:
         }
         # climate_stats[location_id][iso_week] = (tmean_c, tmax_c, precip_mm)
         self.climate_by_loc_week: dict[str, dict[int, tuple[float, float, float]]] = {}
-        self.brent_history: list[float] = []
-        self.ng_history: list[float] = []
-        self.ptax_history: list[float] = []
+        self.macro_periods: dict[str, list[tuple[str, str, float]]] = {}
 
         if agroecon_db_path is not None and agroecon_db_path.exists():
             self.agro_sha256 = _sha256_file(agroecon_db_path)
@@ -103,31 +110,33 @@ class EmpiricalDataAnchor:
     def _load_agroecon_warehouse(self, db_path: Path) -> None:
         con = sqlite3.connect(str(db_path))
         try:
-            # Macro latest + recent history (2023-2026)
-            for slug, key in (
-                ("ptax_usd_brl_sell", "ptax_brl_usd"),
-                ("selic_target", "selic_annual_pct"),
-            ):
+            for slug, key in (("ptax_usd_brl_sell", "ptax_brl_usd"), ("selic_target", "selic_annual_pct")):
                 rows = con.execute(
-                    "SELECT value FROM bcb_sgs WHERE series_slug = ? AND date >= '2023-01-01' ORDER BY date",
+                    "SELECT date, value FROM bcb_sgs WHERE series_slug = ? AND value IS NOT NULL ORDER BY date",
                     (slug,),
                 ).fetchall()
+                self.macro_periods[key] = [
+                    ((date.fromisoformat(d) + timedelta(days=1)).isoformat(), d, float(value))
+                    for d, value in rows
+                ]
                 if rows:
-                    self.macro_snapshot[key] = float(rows[-1][0])
-                    if slug == "ptax_usd_brl_sell":
-                        self.ptax_history = [float(r[0]) for r in rows]
+                    self.macro_snapshot[key] = float(rows[-1][1])
 
-            for comm, key, target_list in (
-                ("crude_brent", "brent_usd_bbl", self.brent_history),
-                ("natural_gas_us", "ng_usd_mmbtu", self.ng_history),
-            ):
+            for commodity, key in (("crude_brent", "brent_usd_bbl"), ("natural_gas_us", "ng_usd_mmbtu")):
                 rows = con.execute(
-                    "SELECT price_usd FROM worldbank_monthly WHERE commodity = ? AND ym >= '2020-01' ORDER BY ym",
-                    (comm,),
+                    "SELECT ym, price_usd FROM worldbank_monthly WHERE commodity = ? AND price_usd IS NOT NULL ORDER BY ym",
+                    (commodity,),
                 ).fetchall()
+                periods = []
+                for ym, value in rows:
+                    month = date.fromisoformat(f"{ym}-01")
+                    following_month = (month.replace(day=28) + timedelta(days=4)).replace(day=1)
+                    # Original release time is absent. Use a full calendar month after the month closes.
+                    allowed = (following_month.replace(day=28) + timedelta(days=4)).replace(day=1)
+                    periods.append((allowed.isoformat(), ym, float(value)))
+                self.macro_periods[key] = periods
                 if rows:
-                    self.macro_snapshot[key] = float(rows[-1][0])
-                    target_list.extend(float(r[0]) for r in rows)
+                    self.macro_snapshot[key] = float(rows[-1][1])
 
             oni_row = con.execute(
                 "SELECT anom_oni FROM noaa_oni ORDER BY year DESC, rowid DESC LIMIT 1"
@@ -135,12 +144,12 @@ class EmpiricalDataAnchor:
             if oni_row:
                 self.macro_snapshot["oni_latest"] = float(oni_row[0])
 
-            # ERA5 weekly climatology per pole/port (2015-2025 averages)
+            # Freeze the climate normal before the earliest episode calendar.
             rows = con.execute(
                 """
                 SELECT location_id, iso_week, AVG(tmean_c), AVG(tmax_c), AVG(precip_mm)
                 FROM climate_weekly
-                WHERE iso_year >= 2015
+                WHERE iso_year BETWEEN 2015 AND 2023
                 GROUP BY location_id, iso_week
                 """
             ).fetchall()
@@ -152,6 +161,19 @@ class EmpiricalDataAnchor:
                 )
         finally:
             con.close()
+
+    def macro_as_of(self, day: str) -> dict[str, dict]:
+        result = {}
+        for key, fallback in MACRO_NOMINAL.items():
+            periods = self.macro_periods.get(key, ())
+            index = bisect_right(periods, day, key=lambda entry: entry[0]) - 1
+            if index < 0:
+                result[key] = {"value": fallback, "period": None, "eligible_from": None, "source": "synthetic_nominal"}
+            else:
+                allowed, period, value = periods[index]
+                result[key] = {"value": value, "period": period, "eligible_from": allowed,
+                               "source": "retrospective_BCB" if len(period) == 10 else "retrospective_World_Bank"}
+        return result
 
     def provenance_summary(self) -> dict[str, Any]:
         return {
@@ -184,6 +206,7 @@ class SharedWorldGenerator:
         regime: RegimeConfig,
         split: str = "train",
         start_day_idx: int | None = None,
+        curtailment_ledger: CurtailmentLedger | None = None,
     ) -> WorldSample:
         rng = random.Random(world_seed)
         n_tot = len(self.anchor.complete_dates)
@@ -332,6 +355,7 @@ class SharedWorldGenerator:
         # IMPORTANT: ONS BALANCO val_gersolar INCLUDES BOTH centralized solar AND MMGD solar!
         # Dividing val_gersolar by (centralized_cap + MMGD_eff_cap) yields the exact coherent solar CF driving S1 + S2!
         if split == "real_2026" and ewh is not None:
+            ledger = curtailment_ledger if curtailment_ledger is not None else ewh.curtailment_ledger
             sub_wind_cap = {"SE": 600.0, "S": 2650.0, "NE": 32800.0, "N": 550.0}
             # Effective solar denominator = centralized solar cap + 0.79 * MMGD installed cap (matches S1 + S2 exact sum!)
             sub_solar_eff_cap = {
@@ -344,7 +368,6 @@ class SharedWorldGenerator:
                 bal_d = ewh.balance_by_date.get(d_str)
                 if not bal_d:
                     continue
-                curt_d = ewh.curt_by_date_hour.get(d_str, {})
                 m_i = int(d_str[5:7])
                 # If exact ONS hourly curtailment is logged for this date, add it directly to verified generation;
                 # otherwise apply mild seasonal NE restoration (dry wind season Jun-Nov vs wet Dec-May).
@@ -356,27 +379,31 @@ class SharedWorldGenerator:
                         sub = self.topology.zone_to_subsystem[z]
                         w_obs = bal_d[sub]["wind"][h]
                         s_obs = bal_d[sub]["solar"][h]
-                        c_sub = curt_d.get(sub)
-                        if c_sub:
-                            w_pot = w_obs + c_sub.get("wind", [0.0] * 24)[h]
-                            s_pot = s_obs + c_sub.get("solar", [0.0] * 24)[h]
-                        else:
-                            w_pot = w_obs * (ne_w_fallback if sub == "NE" else 1.01)
-                            s_pot = s_obs * (ne_s_fallback if sub == "NE" else 1.01)
+                        wind_cut = ledger.cut(d_str, h, sub, "wind")
+                        solar_cut = ledger.cut(d_str, h, sub, "solar")
+                        w_pot = (w_obs + wind_cut if wind_cut is not None
+                                 else w_obs * (ne_w_fallback if sub == "NE" else 1.01))
+                        s_pot = (s_obs + solar_cut if solar_cut is not None
+                                 else s_obs * (ne_s_fallback if sub == "NE" else 1.01))
                         obs_w_cf = min(0.95, max(0.02, w_pot / max(100.0, sub_wind_cap[sub])))
                         obs_s_cf = min(0.96, max(0.0, s_pot / max(100.0, sub_solar_eff_cap[sub])))
                         wind_cf[z][t] = round(obs_w_cf, 4)
                         solar_cf[z][t] = round(obs_s_cf, 4)
 
-        # 5. Macro & international fuel trajectories anchored on BCB SGS + World Bank Pink Sheet
-        base_ptax = self.anchor.macro_snapshot["ptax_brl_usd"]
-        base_selic = self.anchor.macro_snapshot["selic_annual_pct"]
-        base_brent = self.anchor.macro_snapshot["brent_usd_bbl"] * regime.fuel_shock_factor
-        base_ng = self.anchor.macro_snapshot["ng_usd_mmbtu"] * regime.fuel_shock_factor
-        ptax = [round(base_ptax * (1.0 + 0.008 * math.sin(d / 7.0) + rng.gauss(0.0, 0.005)), 4) for d in range(n_days)]
-        selic = [round(base_selic, 2) for _ in range(n_days)]
-        brent = [round(max(35.0, base_brent * (1.0 + rng.gauss(0.0, 0.015))), 2) for _ in range(n_days)]
-        ng = [round(max(1.8, base_ng * (1.0 + rng.gauss(0.0, 0.02))), 3) for _ in range(n_days)]
+        # Each date uses only preceding periods and gets an independently seeded perturbation.
+        macro_references = {d: self.anchor.macro_as_of(d) for d in dates}
+        ptax, selic, brent, ng = [], [], [], []
+        for i, d in enumerate(dates):
+            values = macro_references[d]
+            macro_noise = self.episode_rng(world_seed, d, "macro_prices")
+            fx = values["ptax_brl_usd"]["value"]
+            shock = regime.fuel_shock_factor
+            ptax.append(round(fx * (1 + 0.008 * math.sin(i / 7) + macro_noise.gauss(0, 0.005)), 4))
+            selic.append(round(values["selic_annual_pct"]["value"], 2))
+            brent.append(round(max(35.0, values["brent_usd_bbl"]["value"] * shock *
+                                   (1 + macro_noise.gauss(0, 0.015))), 2))
+            ng.append(round(max(1.8, values["ng_usd_mmbtu"]["value"] * shock *
+                                (1 + macro_noise.gauss(0, 0.02))), 3))
 
         payload = {
             "seed": world_seed,
@@ -385,10 +412,14 @@ class SharedWorldGenerator:
             "dates": [dates[0], dates[-1]],
             "ons_sha256": self.anchor.ons_sha256,
             "agro_sha256": self.anchor.agro_sha256,
+            "energy_sha256": self.anchor.energy_sha256,
+            "generator_revision": 2,
+            "coff_method": COFF_METHOD,
         }
         world_hash = hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
         prov = self.anchor.provenance_summary()
+        prov["macro_as_of_by_day"] = macro_references
         if real_ear0 is not None:
             prov["real_initial_ear_pct"] = real_ear0
         return WorldSample(
@@ -412,6 +443,48 @@ class SharedWorldGenerator:
             hidden_params=hidden_params,
             data_provenance=prov,
         )
+
+    def causal_load_reference(
+        self, start_date: str, days: int = 28,
+    ) -> tuple[dict[str, list[float]], dict[str, float], dict[str, float]]:
+        """Prior ONS load from a retrospective archive with a seven-day lag assumption."""
+        cutoff = (date.fromisoformat(start_date) - timedelta(days=7)).isoformat()
+        prior = [d for d in self.anchor.complete_dates if d < cutoff][-days:]
+        if not prior:
+            raise ValueError("Episode needs ONS load coverage before its start")
+        profiles, means, peaks = {}, {}, {}
+        for sub in self.topology.subsystems:
+            profiles[sub] = [sum(self.anchor.ons_by_date[d][sub]["mw"][h] for d in prior) / len(prior)
+                             for h in range(24)]
+            means[sub] = sum(profiles[sub]) / 24
+            peaks[sub] = max(max(self.anchor.ons_by_date[d][sub]["mw"]) for d in prior)
+        return profiles, means, peaks
+
+    @staticmethod
+    def episode_rng(seed: int, instant: str, process: str) -> random.Random:
+        key = hashlib.sha256(f"{seed}/{instant}/{process}".encode()).digest()
+        return random.Random(key)
+
+    def resample_future(self, world: WorldSample, hour: int, seed: int) -> WorldSample:
+        """Sample conditional weather/ENA/load perturbations from the branch point."""
+        fields = {}
+        for field, sigma, additive, bounds in (
+            ("temp_c", 1.5, True, (-20, 55)), ("wind_cf", 0.08, True, (0.02, 0.98)),
+            ("solar_cf", 0.15, False, (0, 0.98)), ("hydro_inflow_mw", 0.12, False, (0, math.inf)),
+            ("ons_reference_load_mw", 0.035, False, (0, math.inf)),
+        ):
+            fields[field] = {}
+            for key, values in getattr(world, field).items():
+                series = list(values[:hour])
+                anomaly = 0.0
+                for t in range(hour, world.n_hours):
+                    timestamp = f"{world.dates[t // 24]}T{t % 24:02d}"
+                    rng = self.episode_rng(seed, timestamp, f"{field}/{key}")
+                    anomaly = 0.84 * anomaly + rng.gauss(0, sigma * 0.54)
+                    value = values[t] + anomaly if additive else values[t] * (1 + anomaly)
+                    series.append(min(bounds[1], max(bounds[0], value)))
+                fields[field][key] = series
+        return replace(world, **fields)
 
     def _zone_era5_clim(self, zone: str, iso_week: int) -> tuple[float, float, float]:
         poles = self.topology.zone_to_climate_poles.get(zone, ())

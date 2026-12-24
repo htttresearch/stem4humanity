@@ -11,6 +11,7 @@ dependencies = []
 
 [project.optional-dependencies]
 accel = ["numpy", "scipy", "highspy", "duckdb", "pandas"]
+model-runtime = ["packaging"]
 
 [tool.setuptools.packages.find]
 where = ["."]
