@@ -33,6 +33,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -492,6 +493,195 @@ def ingest_ons_curtailment(con: sqlite3.Connection, csv_paths: list[Path], sourc
         return ledger.store(con, source)
 
 
+def ingest_aneel_mmgd_zip(con: sqlite3.Connection, zip_path: Path) -> int:
+    """Stream official ANEEL MMGD ZIP archive and aggregate installed kW by UF & consumer class."""
+    agg: dict[tuple[str, str], list[float]] = {}
+    with zipfile.ZipFile(zip_path) as zf:
+        csv_name = next(i.filename for i in zf.infolist() if i.filename.lower().endswith(".csv"))
+        with zf.open(csv_name) as fh:
+            reader = csv.reader(io.TextIOWrapper(fh, encoding="utf-8-sig", errors="replace"), delimiter=";")
+            hdr = next(reader)
+            i_uf = hdr.index("SigUF")
+            i_cls = hdr.index("DscClasseConsumo")
+            i_kw = hdr.index("MdaPotenciaInstaladaKW")
+            for row in reader:
+                if len(row) <= i_kw:
+                    continue
+                uf = row[i_uf].strip().upper()
+                if not uf:
+                    continue
+                cls = row[i_cls].strip() or "Outros"
+                raw_kw = row[i_kw].strip().replace(",", ".")
+                try:
+                    kw = float(raw_kw) if raw_kw else 0.0
+                except ValueError:
+                    kw = 0.0
+                acc = agg.get((uf, cls))
+                if acc is None:
+                    agg[(uf, cls)] = [1.0, kw]
+                else:
+                    acc[0] += 1.0
+                    acc[1] += kw
+    batch = [(uf, cls, int(v[0]), round(v[1], 3)) for (uf, cls), v in sorted(agg.items())]
+    with con:
+        con.execute("DELETE FROM aneel_mmgd_uf_class")
+        con.executemany("INSERT OR REPLACE INTO aneel_mmgd_uf_class VALUES (?,?,?,?)", batch)
+    return len(batch)
+
+
+def ingest_aneel_siga_csv(con: sqlite3.Connection, csv_path: Path) -> int:
+    """Stream official ANEEL SIGA CSV (operating plants) and aggregate granted kW by UF & source."""
+    agg: dict[tuple[str, str], list[float]] = {}
+    with csv_path.open("r", encoding="utf-8-sig", errors="replace", newline="") as fh:
+        reader = csv.reader(fh, delimiter=";")
+        hdr = next(reader)
+        i_uf = hdr.index("SigUFPrincipal")
+        i_src = hdr.index("SigTipoGeracao")
+        i_phase = hdr.index("DscFaseUsina")
+        i_kw = hdr.index("MdaPotenciaOutorgadaKw")
+        for row in reader:
+            if len(row) <= i_kw:
+                continue
+            phase = row[i_phase].strip().lower()
+            if not phase.startswith("opera"):
+                continue
+            uf = row[i_uf].strip().upper()
+            src = row[i_src].strip().upper()
+            if not uf or not src:
+                continue
+            raw_kw = row[i_kw].strip().replace(",", ".")
+            try:
+                kw = float(raw_kw) if raw_kw else 0.0
+            except ValueError:
+                kw = 0.0
+            acc = agg.get((uf, src))
+            if acc is None:
+                agg[(uf, src)] = [1.0, kw]
+            else:
+                acc[0] += 1.0
+                acc[1] += kw
+    batch = [(uf, src, int(v[0]), round(v[1], 3)) for (uf, src), v in sorted(agg.items())]
+    with con:
+        con.execute("DELETE FROM aneel_siga_uf_source")
+        con.executemany("INSERT OR REPLACE INTO aneel_siga_uf_source VALUES (?,?,?,?)", batch)
+    return len(batch)
+
+
+def ingest_aneel_dec_fec_zip(con: sqlite3.Connection, zip_path: Path, years: tuple[str, ...] = ("2024", "2025")) -> int:
+    """Stream ANEEL DEC/FEC 2020-2029 ZIP, sum 12 monthly periods per conjunto, average by distributor."""
+    target_years = set(years)
+    conj_sums: dict[tuple[int, str, str, str], list[float]] = {}
+    with zipfile.ZipFile(zip_path) as zf:
+        csv_name = next(i.filename for i in zf.infolist() if i.filename.lower().endswith(".csv"))
+        with zf.open(csv_name) as fh:
+            reader = csv.reader(io.TextIOWrapper(fh, encoding="utf-8-sig", errors="replace"), delimiter=";")
+            hdr = next(reader)
+            i_conj = hdr.index("IdeConjUndConsumidoras")
+            i_ag = hdr.index("SigAgente")
+            i_ind = hdr.index("SigIndicador")
+            i_yr = hdr.index("AnoIndice")
+            i_val = hdr.index("VlrIndiceEnviado")
+            for row in reader:
+                if len(row) <= i_val:
+                    continue
+                ind = row[i_ind].strip().upper()
+                if ind not in ("DEC", "FEC"):
+                    continue
+                yr_s = row[i_yr].strip()
+                if yr_s not in target_years:
+                    continue
+                dist = row[i_ag].strip()
+                conj = row[i_conj].strip()
+                if not dist or not conj:
+                    continue
+                raw_v = row[i_val].strip().replace(",", ".")
+                try:
+                    val = float(raw_v) if raw_v else 0.0
+                except ValueError:
+                    continue
+                key = (int(yr_s), dist, conj, ind)
+                acc = conj_sums.get(key)
+                if acc is None:
+                    conj_sums[key] = [val, 1.0]
+                else:
+                    acc[0] += val
+                    acc[1] += 1.0
+
+    dist_agg: dict[tuple[int, str], dict[str, list[float]]] = {}
+    for (yr, dist, _conj, ind), (tot, cnt) in conj_sums.items():
+        if cnt < 6:
+            continue
+        annual_val = tot * (12.0 / cnt)
+        ent = dist_agg.setdefault((yr, dist), {"DEC": [], "FEC": []})
+        ent[ind].append(annual_val)
+
+    batch = []
+    for (yr, dist), vals in sorted(dist_agg.items()):
+        dec_list, fec_list = vals["DEC"], vals["FEC"]
+        dec_avg = round(sum(dec_list) / len(dec_list), 3) if dec_list else None
+        fec_avg = round(sum(fec_list) / len(fec_list), 3) if fec_list else None
+        n_conj = max(len(dec_list), len(fec_list))
+        if n_conj > 0:
+            batch.append((yr, dist, dec_avg, fec_avg, n_conj))
+    with con:
+        con.execute("DELETE FROM aneel_dec_fec_dist")
+        con.executemany("INSERT OR REPLACE INTO aneel_dec_fec_dist VALUES (?,?,?,?,?)", batch)
+    return len(batch)
+
+
+ANEEL_DIRECT_FILES: dict[str, tuple[str, str]] = {
+    "ANEEL_MMGD": (
+        "https://dadosabertos.aneel.gov.br/dataset/5e0fafd2-21b9-4d5b-b622-40438d40aba2/resource/b1bd71e7-d0ad-4214-9053-cbd58e9564a7/download/empreendimento-geracao-distribuida.zip",
+        "raw/aneel/empreendimento-geracao-distribuida.zip",
+    ),
+    "ANEEL_SIGA": (
+        "https://dadosabertos.aneel.gov.br/dataset/6d90b77c-c5f5-4d81-bdec-7bc619494bb9/resource/11ec447d-698d-4ab8-977f-b424d5deee6a/download/siga-empreendimentos-geracao.csv",
+        "raw/aneel/siga-empreendimentos-geracao.csv",
+    ),
+    "ANEEL_DEC_FEC": (
+        "https://dadosabertos.aneel.gov.br/dataset/d5f0712e-62f6-4736-8dff-9991f10758a7/resource/4493985c-baea-429c-9df5-3030422c71d7/download/indicadores-continuidade-coletivos-2020-2029.zip",
+        "raw/aneel/indicadores-continuidade-coletivos-2020-2029.zip",
+    ),
+}
+
+
+def run_ingest_aneel(root: Path, *, download_missing: bool = True) -> dict[str, Any]:
+    """Ingest official ANEEL MMGD, SIGA, and DEC/FEC raw archives into energy_warehouse.sqlite."""
+    t0 = time.perf_counter()
+    logger = FetchLogger(root)
+    db_path = root / "energy_warehouse.sqlite"
+    con = init_sqlite(db_path)
+    out: dict[str, Any] = {"tables": {}}
+    try:
+        paths: dict[str, Path | None] = {}
+        for sid, (url, rel) in ANEEL_DIRECT_FILES.items():
+            dest = root / rel
+            if dest.exists() and dest.stat().st_size > 1024:
+                logger.record(
+                    source_id=sid, url=url, rel_path=rel, license_str="ANEEL Open Data (CC-BY)",
+                    status="cached", n_bytes=dest.stat().st_size, sha256=sha256_file(dest),
+                )
+                paths[sid] = dest
+            elif download_missing:
+                paths[sid] = download_cached(
+                    url, dest, source_id=sid, license_str="ANEEL Open Data (CC-BY)",
+                    logger=logger, root=root, timeout=180,
+                )
+            else:
+                paths[sid] = None
+
+        if paths["ANEEL_MMGD"] is not None:
+            out["tables"]["aneel_mmgd_uf_class"] = ingest_aneel_mmgd_zip(con, paths["ANEEL_MMGD"])
+        if paths["ANEEL_SIGA"] is not None:
+            out["tables"]["aneel_siga_uf_source"] = ingest_aneel_siga_csv(con, paths["ANEEL_SIGA"])
+        if paths["ANEEL_DEC_FEC"] is not None:
+            out["tables"]["aneel_dec_fec_dist"] = ingest_aneel_dec_fec_zip(con, paths["ANEEL_DEC_FEC"])
+        out["wall_seconds"] = round(time.perf_counter() - t0, 2)
+    finally:
+        con.close()
+    return out
+
+
 def fetch_aneel_ckan_sql(
     *,
     package_id: str,
@@ -612,92 +802,9 @@ def run_fetch_p0(root: Path, years: tuple[str, ...] = ("2024", "2025", "2026")) 
     summary["tables"]["ons_curtailment_hourly_v2"] = w_rows + s_rows
     print(f"[INGEST] ONS SQLite rows: {summary['tables']}", flush=True)
 
-    # --- 2. ANEEL Datasets via server-side CKAN Datastore SQL ---
-    # 2a. MMGD aggregated by UF & Consumer Class
-    mmgd_recs = fetch_aneel_ckan_sql(
-        package_id="relacao-de-empreendimentos-de-geracao-distribuida",
-        sql_template=(
-            'SELECT "SigUF" AS uf, "DscClasseConsumo" AS consumer_class, '
-            'COUNT(*) AS units, SUM(CAST(REPLACE("MdaPotenciaInstaladaKW", \',\', \'.\') AS DOUBLE PRECISION)) AS installed_kw '
-            'FROM "{resource_id}" GROUP BY "SigUF", "DscClasseConsumo"'
-        ),
-        source_id="ANEEL_MMGD",
-        out_json=raw_dir / "aneel" / "mmgd_uf_class.json",
-        logger=logger,
-        root=root,
-    )
-    if mmgd_recs:
-        batch = [
-            (str(r.get("uf", "")).strip().upper(), str(r.get("consumer_class", "")).strip(), int(r.get("units") or 0), _safe_float(r.get("installed_kw")) or 0.0)
-            for r in mmgd_recs if r.get("uf")
-        ]
-        con.executemany("INSERT OR REPLACE INTO aneel_mmgd_uf_class VALUES (?,?,?,?)", batch)
-        con.commit()
-        summary["tables"]["aneel_mmgd_uf_class"] = len(batch)
-    else:
-        summary["tables"]["aneel_mmgd_uf_class"] = 0
-
-    # 2b. SIGA centralized generation by UF & Source Type
-    siga_recs = fetch_aneel_ckan_sql(
-        package_id="siga-sistema-de-informacoes-de-geracao-da-aneel",
-        sql_template=(
-            'SELECT "SigUFPrincipal" AS uf, "SigTipoGeracao" AS source_type, '
-            'COUNT(*) AS plants, SUM(CAST(REPLACE("MdaPotenciaOutorgadaKw", \',\', \'.\') AS DOUBLE PRECISION)) AS granted_kw '
-            'FROM "{resource_id}" WHERE "DscFaseUsina" = \'Operação\' '
-            'GROUP BY "SigUFPrincipal", "SigTipoGeracao"'
-        ),
-        source_id="ANEEL_SIGA",
-        out_json=raw_dir / "aneel" / "siga_uf_source.json",
-        logger=logger,
-        root=root,
-    )
-    if siga_recs:
-        batch = [
-            (str(r.get("uf", "")).strip().upper(), str(r.get("source_type", "")).strip().upper(), int(r.get("plants") or 0), _safe_float(r.get("granted_kw")) or 0.0)
-            for r in siga_recs if r.get("uf")
-        ]
-        con.executemany("INSERT OR REPLACE INTO aneel_siga_uf_source VALUES (?,?,?,?)", batch)
-        con.commit()
-        summary["tables"]["aneel_siga_uf_source"] = len(batch)
-    else:
-        summary["tables"]["aneel_siga_uf_source"] = 0
-
-    # 2c. DEC/FEC continuity by distributor (2024-2025)
-    dec_recs = fetch_aneel_ckan_sql(
-        package_id="indicadores-coletivos-de-continuidade-dec-e-fec",
-        sql_template=(
-            'SELECT "AnoIndice" AS year, "SigAgente" AS distributor, '
-            'AVG(CAST(REPLACE("VlrIndiceEnviado", \',\', \'.\') AS DOUBLE PRECISION)) AS val, '
-            '"SigIndicador" AS ind, COUNT(*) AS n '
-            'FROM "{resource_id}" WHERE "AnoIndice" IN (\'2024\', \'2025\') AND "SigIndicador" IN (\'DEC\', \'FEC\') '
-            'GROUP BY "AnoIndice", "SigAgente", "SigIndicador"'
-        ),
-        source_id="ANEEL_DEC_FEC",
-        out_json=raw_dir / "aneel" / "dec_fec_2024_2025.json",
-        logger=logger,
-        root=root,
-    )
-    if dec_recs:
-        piv: dict[tuple[int, str], dict[str, Any]] = {}
-        for r in dec_recs:
-            try:
-                yr = int(r.get("year"))
-            except Exception:
-                continue
-            dist = str(r.get("distributor", "")).strip()
-            ind = str(r.get("ind", "")).strip().upper()
-            val = _safe_float(r.get("val"))
-            if not dist or val is None:
-                continue
-            ent = piv.setdefault((yr, dist), {"DEC": None, "FEC": None, "n": 0})
-            ent[ind] = val
-            ent["n"] = max(ent["n"], int(r.get("n") or 0))
-        batch = [(yr, dist, v["DEC"], v["FEC"], v["n"]) for (yr, dist), v in piv.items()]
-        con.executemany("INSERT OR REPLACE INTO aneel_dec_fec_dist VALUES (?,?,?,?,?)", batch)
-        con.commit()
-        summary["tables"]["aneel_dec_fec_dist"] = len(batch)
-    else:
-        summary["tables"]["aneel_dec_fec_dist"] = 0
+    # --- 2. ANEEL Datasets via direct official ZIP/CSV streaming archives ---
+    aneel_res = run_ingest_aneel(root, download_missing=True)
+    summary["tables"].update(aneel_res["tables"])
 
     # Final table row counts
     counts = {}
@@ -755,12 +862,67 @@ def fetch_ons_forecast_week(root: Path, start: str) -> list[Path]:
     return files
 
 
+def write_data_manifest(root: Path, agro_db: Path | None = None) -> dict[str, Any]:
+    """Write a complete SHA-256 + byte-size + SQLite table-count manifest for work/brsimlab_data/."""
+    entries = []
+    total_bytes = 0
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or path.name == "data_manifest_sha256.json":
+            continue
+        size = path.stat().st_size
+        total_bytes += size
+        entries.append({
+            "rel_path": path.relative_to(root).as_posix(),
+            "bytes": size,
+            "sha256": sha256_file(path),
+        })
+    db_path = root / "energy_warehouse.sqlite"
+    table_counts = {}
+    if db_path.exists():
+        con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            for (tbl,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall():
+                table_counts[tbl] = con.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
+        finally:
+            con.close()
+    agro_entry = None
+    if agro_db is not None and agro_db.exists():
+        agro_entry = {
+            "path": str(agro_db),
+            "bytes": agro_db.stat().st_size,
+            "sha256": sha256_file(agro_db),
+        }
+    manifest = {
+        "schema": 1,
+        "generated_utc": utc_now(),
+        "root": str(root),
+        "file_count": len(entries),
+        "total_bytes": total_bytes,
+        "sqlite_table_counts": table_counts,
+        "agro_warehouse": agro_entry,
+        "files": entries,
+    }
+    out_path = root / "data_manifest_sha256.json"
+    out_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Fetch official ONS & ANEEL P0/P1 data into energy_warehouse.sqlite")
     ap.add_argument("--root", type=Path, default=DEFAULT_DATA_ROOT)
     ap.add_argument("--years", nargs="+", default=["2024", "2025", "2026"])
     ap.add_argument("--forecast-start", help="Fetch only seven daily ONS forecast/schedule files starting YYYY-MM-DD")
+    ap.add_argument("--ingest-aneel", action="store_true", help="Ingest cached/downloaded ANEEL MMGD, SIGA, and DEC/FEC tables")
+    ap.add_argument("--write-manifest", action="store_true", help="Write SHA-256 integrity manifest for all local data files")
     args = ap.parse_args(argv)
+    if args.ingest_aneel:
+        print(json.dumps(run_ingest_aneel(args.root, download_missing=False), indent=2))
+        return 0
+    if args.write_manifest:
+        agro = args.root.parent / "agroeconsim" / "data" / "warehouse.sqlite"
+        m = write_data_manifest(args.root, agro_db=agro)
+        print(json.dumps({k: v for k, v in m.items() if k != "files"}, indent=2))
+        return 0
     if args.forecast_start:
         files = fetch_ons_forecast_week(args.root, args.forecast_start)
         print(json.dumps({"downloaded": len(files), "files": [str(p) for p in files]}, indent=2))

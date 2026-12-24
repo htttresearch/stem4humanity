@@ -305,27 +305,40 @@ def run_empirical_backtest_validation(
     }
 
 
-def calibrate_curtailment_mechanisms(session, raw_dir, *, on_candidate=None):
-    """Fit physical headroom parameters on older ONS COFF, then evaluate on a later block."""
+def calibrate_curtailment_mechanisms(session, raw_dir=None, *, on_candidate=None):
+    """Fit physical ENE/CNF headroom parameters on 2025 ONS COFF weeks, then assess on 2026 weeks."""
     from dataclasses import replace
-    from datetime import date, timedelta
     from itertools import product
-    from brsimlab.chassis.contracts import RegimeConfig
-    from brsimlab.data.curtailment import CAUSES, local_ledger
+    from brsimlab.chassis.contracts import EpisodeAction, RegimeConfig
+    from brsimlab.data.curtailment import CAUSES, TABLE, local_ledger
     from brsimlab.lab.policy import competent_rule
 
-    setup = (("2025-10-01", "2025-10"), ("2026-09-01", "2026-09"))
+    fit_weeks = ("2025-10-01", "2025-11-05", "2025-12-03")
+    assess_weeks = ("2026-09-01", "2026-10-07", "2026-11-04")
     cause_keys = CAUSES[:3]
-    inputs = []
-    ledger = local_ledger(raw_dir)
-    for start, month in setup:
+
+    # Prefer canonical SQLite ons_curtailment_hourly_v2 over re-parsing 364 MB of raw COFF CSVs.
+    ewh = session._generator.anchor.energy_warehouse
+    if ewh is not None and ewh.table_counts.get(TABLE, 0) > 0:
+        ledger = ewh.curtailment_ledger
+        ledger_source = f"sqlite:{TABLE}"
+    elif raw_dir is not None:
+        ledger = local_ledger(raw_dir)
+        ledger_source = f"raw_csv:{raw_dir}"
+    else:
+        raise ValueError(f"Neither SQLite table {TABLE} nor --raw-dir is available for curtailment calibration")
+
+    def build_block(start):
         idx = session._generator.anchor.complete_dates.index(start)
         world = session._generator.sample_world(
             world_seed=9701, n_days=7, regime=RegimeConfig(hidden_param_noise=0),
             split="real_2026", start_day_idx=idx, curtailment_ledger=ledger,
         )
         linked = [ledger.hourly_ne(day, h) for day in world.dates for h in range(24)]
-        inputs.append((world, linked))
+        return start, world, linked
+
+    fit_inputs = [build_block(w) for w in fit_weeks]
+    assess_inputs = [build_block(w) for w in assess_weeks]
 
     def scores(actual, predicted):
         def describe(rows):
@@ -345,13 +358,11 @@ def calibrate_curtailment_mechanisms(session, raw_dir, *, on_candidate=None):
                  + 0.1 * sum(abs(a - b) for a, b in zip(obs["hourly_share"], sim["hourly_share"])))
         return {"loss": score, "observed": obs, "simulated": sim}
 
-    def simulate(block, params, action=False):
-        world, observations = inputs[block]
+    def simulate_block(block_tuple, params, action=False):
+        start, world, observations = block_tuple
         model = replace(world, hidden_params=world.hidden_params | params)
         reference = session._generator.causal_load_reference(world.dates[0])
         episode = session._bus.start_episode(model, reference, battery_zones=session.mission.battery_zones)
-        from brsimlab.chassis.contracts import EpisodeAction
-
         while not episode.done:
             episode.step(competent_rule(episode.observe()) if action else EpisodeAction())
         actual = [row | {"available": row["generation_mwh"] + sum(row[c] for c in CAUSES)} for row in observations]
@@ -361,31 +372,53 @@ def calibrate_curtailment_mechanisms(session, raw_dir, *, on_candidate=None):
             ne = [z for z in m["zone_curtailment_by_cause"] if z.startswith("NE")]
             predicted.append({c: sum(m["zone_curtailment_by_cause"][z][c] for z in ne) for c in cause_keys}
                              | {"available": sum(m["zone_vre_available_mw"][z] for z in ne)})
-        return scores(actual, predicted), episode.metrics()
+        return {"start_date": start, **scores(actual, predicted)}, episode.metrics()
 
-    grid = list(product((0.60, 0.82, 1.0), (0.78, 0.92, 1.15), (0.8, 1.0)))
-    keys = ("rel_cap_scale", "cnf_sink_factor", "hydro_floor_factor")
-    default = dict(zip(keys, (1.0, 0.92, 1.0)))
+    def evaluate_suite(blocks, params):
+        per_week = [simulate_block(b, params)[0] for b in blocks]
+        return {
+            "mean_loss": sum(w["loss"] for w in per_week) / len(per_week),
+            "weeks": per_week,
+        }
+
+    keys = ("hydro_floor_factor", "thermal_inflex_factor", "cnf_sink_factor")
+    default = dict(zip(keys, (1.0, 1.0, 0.90)))
+    grid = list(product((0.92, 1.00, 1.08), (0.85, 1.00, 1.20), (0.84, 0.90, 0.96)))
     best = None
     for values in grid:
         params = dict(zip(keys, values))
-        result, _ = simulate(0, params)
-        if best is None or result["loss"] < best[0]["loss"]:
-            best = result, params
+        suite = evaluate_suite(fit_inputs, params)
+        if best is None or suite["mean_loss"] < best[0]["mean_loss"]:
+            best = suite, params
         if on_candidate:
-            on_candidate({"parameters": params, "train_loss": result["loss"]})
-    fitted, params = best
+            on_candidate({"parameters": params, "train_loss": suite["mean_loss"]})
+    fitted_train, params = best
+
     sensitivity = []
-    for scale in (max(0.5, params["rel_cap_scale"] - 0.18), params["rel_cap_scale"],
-                  min(1.1, params["rel_cap_scale"] + 0.18)):
-        variant = params | {"rel_cap_scale": scale}
-        _, base = simulate(1, variant)
-        _, rule = simulate(1, variant, True)
-        sensitivity.append({"rel_cap_scale": scale,
-                            "rule_minus_default": {k: rule[k] - v for k, v in base.items()}})
-    return {"fit_week": setup[0][0], "assessment_week": setup[1][0], "candidates": len(grid),
-            "parameters": params, "train_default": simulate(0, default)[0], "train_fitted": fitted,
-            "assessment_default": simulate(1, default)[0], "assessment_fitted": simulate(1, params)[0],
-            "sensitivity": sensitivity, "mechanism_with_limited_identification": "REL",
-            "observed_population": "ONS monitored COFF plants; S1 represents zonal centralized VRE",
-            "weighting": "curtailment rate + 0.2 × cause share L1 + 0.1 × hourly share L1"}
+    for delta in (-0.06, 0.0, 0.06):
+        cnf = round(max(0.75, min(1.05, params["cnf_sink_factor"] + delta)), 3)
+        variant = params | {"cnf_sink_factor": cnf}
+        _, base = simulate_block(assess_inputs[0], variant, False)
+        _, rule = simulate_block(assess_inputs[0], variant, True)
+        sensitivity.append({
+            "cnf_sink_factor": cnf,
+            "assessment_week": assess_weeks[0],
+            "rule_minus_default": {k: rule[k] - v for k, v in base.items()},
+        })
+
+    return {
+        "ledger_source": ledger_source,
+        "fit_weeks": list(fit_weeks),
+        "assessment_weeks": list(assess_weeks),
+        "candidates": len(grid),
+        "default_parameters": default,
+        "parameters": params,
+        "train_default": evaluate_suite(fit_inputs, default),
+        "train_fitted": fitted_train,
+        "assessment_default": evaluate_suite(assess_inputs, default),
+        "assessment_fitted": evaluate_suite(assess_inputs, params),
+        "sensitivity": sensitivity,
+        "mechanism_with_limited_identification": "REL",
+        "observed_population": "ONS monitored COFF plants; S1 represents zonal centralized VRE",
+        "weighting": "curtailment rate + 0.2 × cause share L1 + 0.1 × hourly share L1",
+    }

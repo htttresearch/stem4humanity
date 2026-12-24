@@ -596,8 +596,11 @@ def main(argv: list[str] | None = None) -> int:
         if name == "evaluate-policy":
             p.add_argument("--submission-ledger", required=True, type=Path)
             p.add_argument("--trajectory-dir", type=Path, help="Operator-only directory for evaluation trajectories")
-        if name in {"historical-audit", "calibrate-cuts", "rebuild-curtailment"}:
+        if name in {"historical-audit", "rebuild-curtailment"}:
             p.add_argument("--raw-dir", type=Path, required=True)
+        if name == "calibrate-cuts":
+            p.add_argument("--raw-dir", type=Path, default=None,
+                           help="Optional fallback raw ONS dir if ons_curtailment_hourly_v2 is absent from SQLite")
         if name == "historical-audit":
             p.add_argument("--forecast-dir", type=Path, required=True)
             p.add_argument("--aligned", type=Path)

@@ -48,8 +48,8 @@ ZONE_SOLAR_CAP_MW: dict[str, float] = {
 # Subsystem hydro REE capacities (maximum stored energy GWh and turbine capacity MW)
 SUB_HYDRO_MAX_GWH: dict[str, float] = {"SE": 203000.0, "S": 19900.0, "NE": 51800.0, "N": 15100.0}
 SUB_HYDRO_MAX_MW: dict[str, float] = {"SE": 62000.0, "S": 17500.0, "NE": 11500.0, "N": 22500.0}
-# Minimum ecological/navigation/run-of-river hydro floors (~24.5 GW national, matching ONS midday/night hydro minimums!)
-SUB_HYDRO_MIN_MW: dict[str, float] = {"SE": 14200.0, "S": 3200.0, "NE": 2300.0, "N": 4800.0}
+# Minimum ecological/navigation/run-of-river & midday synchronous hydro floors (~26.5 GW national)
+SUB_HYDRO_MIN_MW: dict[str, float] = {"SE": 15400.0, "S": 3400.0, "NE": 2500.0, "N": 5200.0}
 
 # Grid-scale BESS deployed per zone (MW power, MWh energy, round-trip eff 0.88)
 ZONE_BESS_MW: dict[str, float] = {
@@ -290,14 +290,15 @@ class SINSupplySimulator:
         cvar_av = float(hidden.get("cvar_water_aversion", 1.0))
         ne_derate = float(hidden.get("ne_se_derating_factor", 1.0))
         therm_avail = float(hidden.get("thermal_outage_factor", 0.96))
-        cnf_sink_factor = float(hidden.get("cnf_sink_factor", 0.92))
+        cnf_sink_factor = float(hidden.get("cnf_sink_factor", 0.90))
         hydro_floor_factor = float(hidden.get("hydro_floor_factor", 1.0))
+        thermal_inflex_factor = float(hidden.get("thermal_inflex_factor", 1.0))
         hydro_gwh = dict(state.hydro_gwh)
         bess_soc = dict(state.bess_soc_mwh)
         bess_emax = {z: bess_caps[z] * 4.0 for z in topology.zones}
         bess_eff = 0.94
         ne_ws_export_cap = (8200.0 + 4000.0 + 7000.0) * ne_derate * float(hidden.get("rel_cap_scale", 1.0))
-        base_ne_sub_export_cap = 11200.0 * ne_derate
+        base_ne_sub_export_cap = 11800.0 * ne_derate
         sub_mlt_ena = {"SE": 34500.0, "S": 10200.0, "NE": 7800.0, "N": 12500.0}
         sub_hydro_export_cap = {"SE": 15000.0, "S": 9500.0, "NE": 10800.0, "N": 10200.0}
         zone_curt_tot = dict.fromkeys(topology.zones, 0.0)
@@ -330,12 +331,8 @@ class SINSupplySimulator:
         # Reference replacement gas/LNG CVU for NEWAVE-style fuel-linked water value
         fuel_cvu_ref = 115.0 + 7.6 * (ng * 1.65) * ptax
 
-        # Dynamic midday NE export backpressure (now paired with real SE/S MMGD net-load duck curve!)
-        se_s_mmgd_t = sum(
-            mmgd_installed_mw[zz] * world.solar_cf[zz][t] * 0.78
-            for zz in ("SE_METRO", "SE_IND", "SE_INTERIOR", "S_LOAD")
-        )
-        ne_sub_export_cap = max(7200.0 * ne_derate, base_ne_sub_export_cap - 0.10 * se_s_mmgd_t)
+        # NE-SE/N dynamic export capability (SE/S MMGD already acts via system net load in ENE; do not double-count into CNF!)
+        ne_sub_export_cap = base_ne_sub_export_cap
 
         # A. Enforce BESS physical bounds & SoC conservation
         bess_net_zone: dict[str, float] = {}
@@ -388,50 +385,12 @@ class SINSupplySimulator:
             total_op_cost += u_cost
             total_emissions_tco2 += under_fc_mw * 0.65
 
-        # D. Zonal local thermal curtailment (REL) & NE electrical reliability/inertia curtailment (CNF)
-        # Matches ONS NT-ONS DOP 0022/2025 cause taxonomy:
-        #   REL = internal zonal N-1 line thermal limit (small share ~5-15%)
-        #   CNF = NE non-synchronous stability / voltage / dynamic bipole export cap (~25-35%)
-        #   ENE = system-wide energetic surplus above hydro_min + inflexible thermal (~50-65%, computed in step E)
-        vre_after_rel_cnf: dict[str, float] = {}
-        ne_local_sink_t = (
-            max(0.0, zone_net_load_mw["NE_WIND_SOLAR"]) - bess_net_zone["NE_WIND_SOLAR"]
-            + max(0.0, zone_net_load_mw["NE_METRO_DC"]) - bess_net_zone["NE_METRO_DC"]
-            + max(0.0, zone_net_load_mw["NE_INTERIOR"]) - bess_net_zone["NE_INTERIOR"]
-        )
-        for z in topology.zones:
-            load_eff = max(0.0, zone_net_load_mw[z]) - bess_net_zone[z]
-            avail = vre_avail[z]
-            rel_cut = 0.0
-            if z == "NE_WIND_SOLAR":
-                # Local N-1 internal corridor thermal limit out of NE_WIND_SOLAR
-                max_rel_ws = max(0.0, load_eff) + ne_ws_export_cap
-                if avail > max_rel_ws:
-                    rel_cut = avail - max_rel_ws
-            elif z == "SE_IND":
-                max_se_ind = max(0.0, load_eff) + 12500.0
-                if avail > max_se_ind:
-                    rel_cut = avail - max_se_ind
-
-            rem_vre = max(0.0, avail - rel_cut)
-            # Electrical Reliability / Dynamic Stability (CNF): NE non-synchronous VRE cannot exceed
-            # dynamic export corridor + synchronous inertia headroom (~78% of NE load + export minus hydro min)
-            cnf_cut = 0.0
-            if z == "NE_WIND_SOLAR" and rem_vre > 0.0:
-                other_ne_vre = vre_avail["NE_METRO_DC"] + vre_avail["NE_INTERIOR"]
-                ne_dyn_cap = max(
-                    0.0,
-                    cnf_sink_factor * (ne_local_sink_t + ne_sub_export_cap) - SUB_HYDRO_MIN_MW["NE"] - other_ne_vre,
-                )
-                if rem_vre > ne_dyn_cap:
-                    cnf_cut = rem_vre - ne_dyn_cap
-                    rem_vre = ne_dyn_cap
-
-            zone_curt_causes[z]["REL"] = rel_cut
-            zone_curt_causes[z]["CNF"] = cnf_cut
-            vre_after_rel_cnf[z] = rem_vre
-
-        # E. System-wide merit-order hydrothermal + thermal dispatch with exact energy conservation
+        # D. System-wide Energetic Balance (ENE) -> Zonal Thermal Limit (REL) -> NE Dynamic Stability (CNF)
+        # Matches real ONS NT-ONS DOP 0022/2025 physical causality and diurnal signature:
+        #   1) ENE: midday system-wide energetic surplus above hydro_min + committed inflexible thermal
+        #      (MMGD depresses SE/S net load -> ENE dominates 08h-15h and is 0 MW at night).
+        #   2) REL: post-ENE local N-1 internal corridor thermal limit (peaks at morning/afternoon shoulders).
+        #   3) CNF: post-ENE/REL NE non-synchronous stability & export corridor limit (dominates night wind & extreme peaks).
         sub_load_target = {s: 0.0 for s in topology.subsystems}
         for z in topology.zones:
             sub_load_target[topology.zone_to_subsystem[z]] += max(0.0, zone_net_load_mw[z])
@@ -440,15 +399,23 @@ class SINSupplySimulator:
         total_bess_t = sum(sub_bess[s] for s in topology.subsystems)
         residual_need = total_load_t - total_bess_t
 
-        # 1) Must-run minimum hydro + nuclear/inflexible thermal committed
+        # 1) Must-run minimum hydro + EAR/ENA-responsive committed inflexible thermal
         hydro_min_t = {s: min(hydro_floor_factor * SUB_HYDRO_MIN_MW[s], hydro_gwh[s] * 1000.0 * 0.25) for s in topology.subsystems}
+        se_ear_now = 100.0 * hydro_gwh["SE"] / SUB_HYDRO_MAX_GWH["SE"]
+        se_ena_ratio = world.hydro_inflow_mw["SE"][t] / sub_mlt_ena["SE"]
+        wet_relief = max(0.35, min(1.0, (1.35 - se_ena_ratio) / 0.55))
+        ear_scarcity = max(0.0, min(1.0, (67.0 - se_ear_now) / 23.0)) * wet_relief
         base_inflex_therm_t = {s: 0.0 for s in topology.subsystems}
         blk_avail_map: list[tuple[ThermalBlock, float, float, float]] = []
         for blk in THERMAL_FLEET:
             seas_m = biomass_season if blk.fuel_type == "biomass" else 1.0
             p_avail = blk.p_max_mw * therm_avail * seas_m
-            # Nuclear runs baseload; fossil gas/coal contractual inflexibility ~32% (matches real ONS wet-season floor ~6.5 GW)
-            inflex_scale = 0.85 if blk.fuel_type == "nuclear" else 0.30
+            if blk.fuel_type == "nuclear":
+                inflex_scale = 0.85
+            elif blk.fuel_type in ("biomass", "coal", "gas_pipe"):
+                inflex_scale = min(1.0, (0.31 + 0.39 * ear_scarcity) * thermal_inflex_factor)
+            else:
+                inflex_scale = min(1.0, (0.19 + 0.21 * ear_scarcity) * thermal_inflex_factor)
             must_run = p_avail * (blk.inflexible_frac * inflex_scale)
             cvu = self._block_cvu(blk, ptax, brent, ng)
             base_inflex_therm_t[blk.subsystem] += must_run
@@ -458,20 +425,54 @@ class SINSupplySimulator:
         inflex_total = sum(base_inflex_therm_t.values()) + excess_commit_mw
         base_inflex_therm_t["SE"] += excess_commit_mw
 
-        # 2) Fit VRE into residual demand above hydro_min + inflexible thermal; excess becomes ENE curtailment
-        vre_avail_post_grid = sum(vre_after_rel_cnf.values())
+        # 2) Stage 1 curtailment — ENE: system-wide energetic surplus above hydro_min + inflexible thermal
+        vre_post_ene = dict(vre_avail)
+        vre_total_avail = sum(vre_avail.values())
         max_vre_absorbable = max(0.0, residual_need - sum(hydro_min_t.values()) - inflex_total)
-        ene_cut_sys = max(0.0, vre_avail_post_grid - max_vre_absorbable)
-        if ene_cut_sys > 0.0 and vre_avail_post_grid > 1e-6:
-            # NT-ONS DOP 0022/2025 proportional allocation across VRE zones
-            frac = ene_cut_sys / vre_avail_post_grid
+        ene_cut_sys = max(0.0, vre_total_avail - max_vre_absorbable)
+        if ene_cut_sys > 0.0 and vre_total_avail > 1e-6:
+            # NT-ONS DOP 0022/2025 proportional allocation across centralized VRE zones
+            frac = ene_cut_sys / vre_total_avail
             for z in topology.zones:
-                c_ene = vre_after_rel_cnf[z] * frac
+                c_ene = vre_avail[z] * frac
                 zone_curt_causes[z]["ENE"] = c_ene
-                vre_after_rel_cnf[z] -= c_ene
+                vre_post_ene[z] = vre_avail[z] - c_ene
 
+        # 3) Stage 2 curtailment — REL (local N-1 collector limit) & CNF (NE dynamic stability / export cap) on post-ENE VRE
+        ne_local_sink_t = (
+            max(0.0, zone_net_load_mw["NE_WIND_SOLAR"]) - bess_net_zone["NE_WIND_SOLAR"]
+            + max(0.0, zone_net_load_mw["NE_METRO_DC"]) - bess_net_zone["NE_METRO_DC"]
+            + max(0.0, zone_net_load_mw["NE_INTERIOR"]) - bess_net_zone["NE_INTERIOR"]
+        )
+        other_ne_vre_post_ene = vre_post_ene["NE_METRO_DC"] + vre_post_ene["NE_INTERIOR"]
         for z in topology.zones:
-            sub_vre[topology.zone_to_subsystem[z]] += vre_after_rel_cnf[z]
+            load_eff = max(0.0, zone_net_load_mw[z]) - bess_net_zone[z]
+            rem_vre = vre_post_ene[z]
+            rel_cut = 0.0
+            if z == "NE_WIND_SOLAR" and rem_vre > 0.0:
+                max_rel_ws = max(0.0, load_eff) + ne_ws_export_cap
+                if rem_vre > max_rel_ws:
+                    rel_cut = rem_vre - max_rel_ws
+                    rem_vre = max_rel_ws
+            elif z == "SE_IND" and rem_vre > 0.0:
+                max_se_ind = max(0.0, load_eff) + 12500.0
+                if rem_vre > max_se_ind:
+                    rel_cut = rem_vre - max_se_ind
+                    rem_vre = max_se_ind
+
+            cnf_cut = 0.0
+            if z == "NE_WIND_SOLAR" and rem_vre > 0.0:
+                ne_dyn_cap = max(
+                    0.0,
+                    cnf_sink_factor * (ne_local_sink_t + ne_sub_export_cap) - hydro_min_t["NE"] - other_ne_vre_post_ene,
+                )
+                if rem_vre > ne_dyn_cap:
+                    cnf_cut = rem_vre - ne_dyn_cap
+                    rem_vre = ne_dyn_cap
+
+            zone_curt_causes[z]["REL"] = rel_cut
+            zone_curt_causes[z]["CNF"] = cnf_cut
+            sub_vre[topology.zone_to_subsystem[z]] += rem_vre
             c_tot = (
                 zone_curt_causes[z]["ENE"]
                 + zone_curt_causes[z]["CNF"]
@@ -482,6 +483,7 @@ class SINSupplySimulator:
             if z.startswith("NE"):
                 ne_curt_mwh += c_tot
 
+        # E. System-wide merit-order hydrothermal + thermal dispatch with exact energy conservation
         # Track hydro & inflexible thermal already dispatched
         for s in topology.subsystems:
             sub_hydro[s] = hydro_min_t[s]

@@ -50,15 +50,21 @@ class ResearchSession:
         )
 
         mission = OPEN_MISSIONS[mission_id]
-        topo = build_canonical_topology(agro_geo or DEFAULT_AGRO_GEO)
-        anchor = EmpiricalDataAnchor(ons_path or DEFAULT_ONS_PATH, agro_db or DEFAULT_AGRO_DB,
-                                     energy_db_path=energy_db or DEFAULT_ENERGY_DB, topology=topo)
-        bus = CouplingBus(topology=topo, enduse_sim=ConcreteEndUseSimulator(),
+        ons = Path(ons_path) if ons_path is not None else DEFAULT_ONS_PATH
+        energy = Path(energy_db) if energy_db is not None else DEFAULT_ENERGY_DB
+        agro = Path(agro_db) if agro_db is not None else DEFAULT_AGRO_DB
+        geo = Path(agro_geo) if agro_geo is not None else DEFAULT_AGRO_GEO
+        manifest = Path(round_manifest) if round_manifest is not None else None
+        topo = build_canonical_topology(geo)
+        anchor = EmpiricalDataAnchor(ons, agro, energy_db_path=energy, topology=topo)
+        ewh = anchor.energy_warehouse
+        mmgd_ov = ewh.aneel_mmgd_mw_by_zone if (ewh and ewh.aneel_mmgd_mw_by_zone) else None
+        bus = CouplingBus(topology=topo, enduse_sim=ConcreteEndUseSimulator(mmgd_by_zone_override=mmgd_ov),
                           dist_sim=DistributionMunicipalSimulator(), sin_sim=SINSupplySimulator(),
                           isolated_sim=IsolatedMicrogridsSimulator() if "S4" in mission.active_modules else None,
-                          agro_sim=AgroEconClosedLoopSimulator(agro_db or DEFAULT_AGRO_DB, topo)
+                          agro_sim=AgroEconClosedLoopSimulator(agro, topo)
                           if "S6" in mission.active_modules else None)
-        return cls(mission, bus, SharedWorldGenerator(topo, anchor), round_manifest)
+        return cls(mission, bus, SharedWorldGenerator(topo, anchor), manifest)
 
     def describe(self) -> dict:
         pump = MunicipalPump() if self.mission.municipal_water else None
