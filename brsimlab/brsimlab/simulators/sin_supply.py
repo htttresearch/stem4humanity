@@ -297,10 +297,12 @@ class SINSupplySimulator:
         bess_soc = dict(state.bess_soc_mwh)
         bess_emax = {z: bess_caps[z] * 4.0 for z in topology.zones}
         bess_eff = 0.94
-        ne_ws_export_cap = (8200.0 + 4000.0 + 7000.0) * ne_derate * float(hidden.get("rel_cap_scale", 1.0))
-        base_ne_sub_export_cap = 11800.0 * ne_derate
+        ne_se_n1 = float(world.corridor_avail_ts["NE_TO_SE"][t]) if "NE_TO_SE" in world.corridor_avail_ts else 1.0
+        n_se_n1 = float(world.corridor_avail_ts["N_TO_SE"][t]) if "N_TO_SE" in world.corridor_avail_ts else 1.0
+        ne_ws_export_cap = (8200.0 + 4000.0 + 7000.0) * ne_derate * float(hidden.get("rel_cap_scale", 1.0)) * ne_se_n1
+        base_ne_sub_export_cap = 11800.0 * ne_derate * ne_se_n1
         sub_mlt_ena = {"SE": 34500.0, "S": 10200.0, "NE": 7800.0, "N": 12500.0}
-        sub_hydro_export_cap = {"SE": 15000.0, "S": 9500.0, "NE": 10800.0, "N": 10200.0}
+        sub_hydro_export_cap = {"SE": 15000.0, "S": 9500.0, "NE": 10800.0 * ne_se_n1, "N": 10200.0 * n_se_n1}
         zone_curt_tot = dict.fromkeys(topology.zones, 0.0)
         zone_curt_causes = {z: dict.fromkeys(("ENE", "CNF", "REL"), 0.0) for z in topology.zones}
         zone_unserved = dict.fromkeys(topology.zones, 0.0)
@@ -409,7 +411,12 @@ class SINSupplySimulator:
         blk_avail_map: list[tuple[ThermalBlock, float, float, float]] = []
         for blk in THERMAL_FLEET:
             seas_m = biomass_season if blk.fuel_type == "biomass" else 1.0
-            p_avail = blk.p_max_mw * therm_avail * seas_m
+            th_sub_shock = (
+                float(world.thermal_avail_ts[blk.subsystem][t])
+                if blk.subsystem in world.thermal_avail_ts
+                else 1.0
+            )
+            p_avail = blk.p_max_mw * therm_avail * seas_m * th_sub_shock
             if blk.fuel_type == "nuclear":
                 inflex_scale = 0.85
             elif blk.fuel_type in ("biomass", "coal", "gas_pipe"):

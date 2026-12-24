@@ -46,7 +46,7 @@ class ResearchSession:
         from brsimlab.lab.env import DEFAULT_ONS_PATH, DEFAULT_ENERGY_DB, DEFAULT_AGRO_DB, DEFAULT_AGRO_GEO
         from brsimlab.simulators import (
             AgroEconClosedLoopSimulator, ConcreteEndUseSimulator, DistributionMunicipalSimulator,
-            IsolatedMicrogridsSimulator, SINSupplySimulator,
+            FuelsGasHeatSimulator, IsolatedMicrogridsSimulator, SINSupplySimulator,
         )
 
         mission = with_budget_track(OPEN_MISSIONS[mission_id], budget_track)
@@ -63,7 +63,10 @@ class ResearchSession:
                           dist_sim=DistributionMunicipalSimulator(), sin_sim=SINSupplySimulator(),
                           isolated_sim=IsolatedMicrogridsSimulator() if "S4" in mission.active_modules else None,
                           agro_sim=AgroEconClosedLoopSimulator(agro, topo)
-                          if "S6" in mission.active_modules else None)
+                          if "S6" in mission.active_modules else None,
+                          fuels_sim=FuelsGasHeatSimulator(topo, energy_db_path=energy, agro_db_path=agro)
+                          if "S5" in mission.active_modules else None,
+                          enable_flex_market="S7" in mission.active_modules)
         return cls(mission, bus, SharedWorldGenerator(topo, anchor), manifest)
 
     def describe(self) -> dict:
@@ -95,6 +98,14 @@ class ResearchSession:
                                              "effect": "local SISOL BESS dispatch + optional grid-forming control",
                                              "schema": "scalar MW (enables grid-forming when SoC >= 5%) OR {battery_mw: float, min_spin_frac: 0..0.5, auto_pv_charge: bool}"}}
                    if self._bus.isolated_sim else {}),
+                **({"fuels_mw": {"unit": "MW / MW_th / fraction",
+                                 "effect": "S5 industrial process-heat electrification & H2V entering S1, biomethane & biofuel blend optimization (ANP-anchored)",
+                                 "keys": ["heat_elec_mw", "h2v_heat_mw", "biomethane_mw_th", "biodiesel_blend_frac", "ethanol_boost_frac"]}}
+                   if getattr(self._bus, "fuels_sim", None) else {}),
+                **({"flex_mw": {"unit": "MW", "sign": "ev_mw (+charge / -V2G), dc_mw (+batch compute)",
+                                "effect": "S7 controllable EV smart-charging/V2G & AI data center batch workload shifting under daily mobility/SLA limits",
+                                "keys": ["ev_mw", "dc_mw"]}}
+                   if getattr(self._bus, "enable_flex_market", False) else {}),
             },
             "data": {"load_sha256": self._generator.anchor.ons_sha256,
                      "energy_archive_sha256": self._generator.anchor.provenance_summary()["energy_warehouse_sha256"],

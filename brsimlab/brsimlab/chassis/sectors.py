@@ -168,3 +168,38 @@ class IslandEpisode:
         settled = object.__new__(IslandEpisode)
         settled.simulator, settled.stocks, settled.initial = self.simulator, stocks, self.initial
         return settled, rows, totals
+
+
+class FuelsEpisode:
+    """Causal hourly wrapper for S5 Fuels, Gas/LNG, Biofuels & Industrial Heat."""
+
+    _ALLOWED_KEYS = frozenset({"heat_elec_mw", "h2v_heat_mw", "biomethane_mw_th", "biodiesel_blend_frac", "ethanol_boost_frac"})
+
+    def __init__(self, simulator):
+        self.simulator = simulator
+
+    def observe(self, world, t: int, *, prev_sin_thermal_mw: float = 6000.0) -> dict:
+        day = min(t, world.n_hours - 1) // 24
+        gas_stress = max(0.0, min(1.0, (prev_sin_thermal_mw - 7500.0) / 9000.0))
+        prices = self.simulator.daily_carrier_prices(world, day, gas_stress=gas_stress)
+        envs = self.simulator.zone_envelopes(world, min(t, world.n_hours - 1))
+        return {
+            "carrier_prices": prices,
+            "gas_stress_index": round(gas_stress, 3),
+            "anp_biodiesel_base_frac": round(self.simulator.anp_biodiesel_share, 4),
+            "zones": {
+                z: {k: round(v, 1) for k, v in env.items()}
+                for z, env in envs.items()
+            },
+        }
+
+    def prepare(self, world, t: int, requested: dict, *, prev_sin_thermal_mw: float, finite):
+        if requested.keys() - set(self.simulator.topology.zones):
+            raise ValueError("Unknown S5 fuels zone")
+        clean_req: dict[str, dict[str, float]] = {}
+        for z, spec in requested.items():
+            if not isinstance(spec, dict) or spec.keys() - self._ALLOWED_KEYS:
+                raise ValueError(f"S5 fuels_mw action uses keys {sorted(self._ALLOWED_KEYS)}")
+            clean_req[z] = {k: finite(v) for k, v in spec.items()}
+        return self.simulator.dispatch_hour(world, t, requests=clean_req, sin_thermal_mw=prev_sin_thermal_mw)
+

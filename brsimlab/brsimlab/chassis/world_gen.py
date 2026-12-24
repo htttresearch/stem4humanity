@@ -425,6 +425,9 @@ class SharedWorldGenerator:
         prov["macro_as_of_by_day"] = macro_references
         if real_ear0 is not None:
             prov["real_initial_ear_pct"] = real_ear0
+        thermal_avail_ts, corridor_avail_ts = self._sample_compound_contingencies(
+            world_seed, dates, regime, temp_c,
+        )
         return WorldSample(
             world_seed=world_seed,
             world_hash=world_hash,
@@ -445,6 +448,8 @@ class SharedWorldGenerator:
             ng_usd_mmbtu=ng,
             hidden_params=hidden_params,
             data_provenance=prov,
+            thermal_avail_ts=thermal_avail_ts,
+            corridor_avail_ts=corridor_avail_ts,
         )
 
     def causal_load_reference(
@@ -468,8 +473,61 @@ class SharedWorldGenerator:
         key = hashlib.sha256(f"{seed}/{instant}/{process}".encode()).digest()
         return random.Random(key)
 
+    def _sample_compound_contingencies(
+        self,
+        seed: int,
+        dates: list[str],
+        regime: RegimeConfig,
+        temp_c: dict[str, list[float]],
+    ) -> tuple[dict[str, list[float]], dict[str, list[float]]]:
+        """Generate causal 2-state Markov non-stationary thermal outages and N-1 corridor trips."""
+        n = len(dates) * 24
+        th_ts: dict[str, list[float]] = {}
+        cor_ts: dict[str, list[float]] = {}
+        if regime.thermal_outage_rate > 1e-6:
+            rate = max(0.0, min(1.5, regime.thermal_outage_rate))
+            for sub in self.topology.subsystems:
+                rng = self.episode_rng(seed, dates[0], f"thermal_outage/{sub}")
+                arr = [1.0] * n
+                out_left = 0
+                sev = 1.0
+                rep_zone = "SE_IND" if sub == "SE" else ("NE_WIND_SOLAR" if sub == "NE" else ("S_LOAD" if sub == "S" else "N_HYDRO"))
+                for t in range(n):
+                    if out_left > 0:
+                        arr[t] = sev
+                        out_left -= 1
+                    else:
+                        heat_boost = 1.0 + 0.80 * max(0.0, (temp_c[rep_zone][t] - 30.0) / 8.0)
+                        p_onset = 0.018 * rate * heat_boost
+                        if rng.random() < p_onset:
+                            out_left = rng.randint(8, 30)
+                            sev = round(rng.uniform(0.62, 0.84), 3)
+                            arr[t] = sev
+                            out_left -= 1
+                th_ts[sub] = arr
+        if regime.corridor_n1_rate > 1e-6:
+            rate = max(0.0, min(1.5, regime.corridor_n1_rate))
+            for corr in ("NE_TO_SE", "N_TO_SE"):
+                rng = self.episode_rng(seed, dates[0], f"corridor_n1/{corr}")
+                arr = [1.0] * n
+                out_left = 0
+                sev = 1.0
+                for t in range(n):
+                    if out_left > 0:
+                        arr[t] = sev
+                        out_left -= 1
+                    else:
+                        p_onset = 0.016 * rate
+                        if rng.random() < p_onset:
+                            out_left = rng.randint(6, 22)
+                            sev = round(rng.uniform(0.58, 0.78), 3)
+                            arr[t] = sev
+                            out_left -= 1
+                cor_ts[corr] = arr
+        return th_ts, cor_ts
+
     def resample_future(self, world: WorldSample, hour: int, seed: int) -> WorldSample:
-        """Sample conditional weather/ENA/load perturbations from the branch point."""
+        """Sample conditional weather/ENA/load & contingency perturbations from the branch point."""
         fields = {}
         for field, sigma, additive, bounds in (
             ("temp_c", 1.5, True, (-20, 55)), ("wind_cf", 0.08, True, (0.02, 0.98)),
@@ -487,6 +545,16 @@ class SharedWorldGenerator:
                     value = values[t] + anomaly if additive else values[t] * (1 + anomaly)
                     series.append(min(bounds[1], max(bounds[0], value)))
                 fields[field][key] = series
+        if world.thermal_avail_ts or world.corridor_avail_ts:
+            fut_th, fut_cor = self._sample_compound_contingencies(seed, world.dates, world.regime, fields["temp_c"])
+            if world.thermal_avail_ts:
+                fields["thermal_avail_ts"] = {
+                    k: list(v[:hour]) + list(fut_th[k][hour:]) for k, v in world.thermal_avail_ts.items()
+                }
+            if world.corridor_avail_ts:
+                fields["corridor_avail_ts"] = {
+                    k: list(v[:hour]) + list(fut_cor[k][hour:]) for k, v in world.corridor_avail_ts.items()
+                }
         return replace(world, **fields)
 
     def _zone_era5_clim(self, zone: str, iso_week: int) -> tuple[float, float, float]:

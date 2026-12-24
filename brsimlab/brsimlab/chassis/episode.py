@@ -43,10 +43,17 @@ class CausalEpisode:
         if pump is not None:
             self.water_demand_mult = self._build_water_demand_mult(world, pump.zone)
             self.water_forecast_mult = self._build_water_forecast_mult(world, self.water_demand_mult)
-        from brsimlab.chassis.sectors import AgroEpisode, IslandEpisode
+        from brsimlab.chassis.sectors import AgroEpisode, FuelsEpisode, IslandEpisode
 
         self.agro = AgroEpisode(bus.agro_sim) if bus.agro_sim else None
         self.island = IslandEpisode(bus.isolated_sim) if bus.isolated_sim else None
+        self.fuels = FuelsEpisode(bus.fuels_sim) if getattr(bus, "fuels_sim", None) else None
+        self.flex = None
+        self.market_enabled = bool(getattr(bus, "enable_flex_market", False))
+        if self.market_enabled:
+            from brsimlab.simulators.markets_ev_dc import EVDCFlexEpisode
+
+            self.flex = EVDCFlexEpisode(self.topo, self.base)
 
     def _enduse(self, world):
         shares = {self.pump.zone: self.pump.sanitation_share} if self.pump else None
@@ -142,6 +149,23 @@ class CausalEpisode:
         if world is not None:
             branch.world = world
             branch.base = branch._enduse(world)
+            if self.flex is not None:
+                from brsimlab.simulators.markets_ev_dc import EVDCFlexEpisode
+
+                t0 = self.state.hour
+                cur_day = min(t0, world.n_hours - 1) // 24
+                fut_flex = EVDCFlexEpisode(self.topo, branch.base)
+                # Preserve already-published daily targets & capacities for days <= cur_day (zero future leak!)
+                for z in self.topo.zones:
+                    fut_flex.base_ev[z] = list(self.flex.base_ev[z][:t0]) + list(fut_flex.base_ev[z][t0:])
+                    fut_flex.base_dc[z] = list(self.flex.base_dc[z][:t0]) + list(fut_flex.base_dc[z][t0:])
+                    fut_flex.ev_daily_need[z] = list(self.flex.ev_daily_need[z][:cur_day + 1]) + list(fut_flex.ev_daily_need[z][cur_day + 1:])
+                    fut_flex.dc_flex_daily_need[z] = list(self.flex.dc_flex_daily_need[z][:cur_day + 1]) + list(fut_flex.dc_flex_daily_need[z][cur_day + 1:])
+                fut_flex.ev_cap_mw = dict(self.flex.ev_cap_mw)
+                fut_flex.dc_flex_cap_mw = dict(self.flex.dc_flex_cap_mw)
+                fut_flex.state = dict(self.flex.state)
+                fut_flex.day = self.flex.day
+                branch.flex = fut_flex
             # Keep parent's forecast_series & water_forecast_mult intact so fork(future_seed=...)
             # never leaks resampled future realizations into pre-step observations; resample future
             # realized water demand only for t >= self.state.hour.
@@ -265,6 +289,24 @@ class CausalEpisode:
                     "bagasse_remaining_mwh": max(0.0, bagasse_cap - bagasse_used),
                     "h2v_power_mw": plan["h2v_cap_mw"][z],
                 }
+        if self.fuels:
+            prev_th = float(sum(prior["subsystem_thermal_gen_mw"].values())) if prior else 6000.0
+            out["fuels"] = self.fuels.observe(self.world, t, prev_sin_thermal_mw=prev_th)
+        if self.flex:
+            out["flex_horizons"] = self.flex.observe(t)
+        if self.world.thermal_avail_ts or self.world.corridor_avail_ts:
+            # Strictly causal realized contingency telemetry from t-1 (zero future leak!)
+            idx_c = max(0, t - 1) if prior is not None else 0
+            out["grid_events"] = {
+                "corridor_avail": {
+                    k: (float(v[idx_c]) if prior is not None else 1.0)
+                    for k, v in self.world.corridor_avail_ts.items()
+                },
+                "thermal_avail": {
+                    k: (float(v[idx_c]) if prior is not None else 1.0)
+                    for k, v in self.world.thermal_avail_ts.items()
+                },
+            }
         return out
 
     def default_actions(self, h: int) -> dict[str, float]:
@@ -286,14 +328,17 @@ class CausalEpisode:
     def step(self, action: EpisodeAction) -> dict:
         if self.done:
             raise ValueError("Episode has ended")
-        for key in ("battery_mw", "agro_mw", "microgrid_battery_mw"):
+        for key in ("battery_mw", "agro_mw", "microgrid_battery_mw", "fuels_mw", "flex_mw"):
             if not isinstance(getattr(action, key), dict):
                 raise ValueError(f"{key} must be an object")
         if not action.battery_mw.keys() <= set(self.battery_zones):
             raise ValueError("Requested battery is outside the mission")
         if action.pump_mw is not None and not self.pump:
             raise ValueError("Pump is outside the mission")
-        if (action.agro_mw and not self.agro) or (action.microgrid_battery_mw and not self.island):
+        if ((action.agro_mw and not self.agro)
+                or (action.microgrid_battery_mw and not self.island)
+                or (action.fuels_mw and not self.fuels)
+                or (action.flex_mw and not self.flex)):
             raise ValueError("Requested module is outside the mission")
         control = {z: self._finite_power(v) for z, v in action.battery_mw.items()}
         obs = self.observe()
@@ -320,13 +365,28 @@ class CausalEpisode:
             debt[z] = max(0.0, self.flex_debt[z] + (-delta * 1.02 if delta < 0 else -delta))
             shift[z] = [delta]
         agro_plan = None
+        fuels_out = None
+        flex_plan = None
         tx_delta = None
         if self.agro:
             agro_plan = self.agro.prepare(self.world, t, h, self.records, action.agro_mw, self._finite_power)
-            tx_delta = {}
+            tx_delta = {z: [0.0] for z in self.topo.zones}
             for z, (ir, bg, h2, *_stock) in agro_plan[1].items():
                 gross[z][0] += ir
-                tx_delta[z] = [h2 - bg]
+                tx_delta[z][0] += h2 - bg
+        if self.fuels:
+            prev_th = float(sum(prior["subsystem_thermal_gen_mw"].values())) if prior else 6000.0
+            fuels_out = self.fuels.prepare(
+                self.world, t, action.fuels_mw, prev_sin_thermal_mw=prev_th, finite=self._finite_power,
+            )
+            if tx_delta is None:
+                tx_delta = {z: [0.0] for z in self.topo.zones}
+            for z, mw in fuels_out[0].items():
+                tx_delta[z][0] += mw
+        if self.flex:
+            flex_plan = self.flex.prepare(t, action.flex_mw, self._finite_power)
+            for z, d_mw in flex_plan[0].items():
+                gross[z][0] = max(10.0, gross[z][0] + d_mw)
         hour_world = replace(self.world, n_hours=1, temp_c={z: [self.world.temp_c[z][t]] for z in self.topo.zones})
         dist_args = dict(
             world=hour_world, topology=self.topo, zone_gross_mw=gross, zone_mmgd_mw=mmgd,
@@ -390,7 +450,7 @@ class CausalEpisode:
             "last_measurement_record": t - 1 if t else None,
             "requested": asdict(action), "battery_schedule_mw": requested, "measurements": measurements,
         }
-        next_agro, next_island = self.agro, self.island
+        next_agro, next_island, next_flex = self.agro, self.island, self.flex
         sector_totals = {}
         if self.agro:
             next_agro, measurements["agro"], kpis = self.agro.settle(
@@ -402,10 +462,34 @@ class CausalEpisode:
                 self.world, t, h, action.microgrid_battery_mw, self._finite_power,
             )
             sector_totals.update(kpis)
+        if fuels_out is not None:
+            measurements["fuels"] = fuels_out[1]
+            sector_totals.update(fuels_out[2])
+        if self.flex and flex_plan is not None:
+            next_flex, measurements["flex_horizons"], kpis = self.flex.settle(
+                t // 24, h, flex_plan[1], hour["zone_unserved_mw"], net,
+            )
+            sector_totals.update(kpis)
+        if self.market_enabled:
+            from brsimlab.simulators.markets_ev_dc import MarketContractsLedger
+
+            mkt = MarketContractsLedger.settle_hour(
+                world=self.world, hour_sin=hour, zone_net_load_mw=net, topology=self.topo,
+            )
+            measurements["market_contracts"] = mkt
+            sector_totals.update(mkt)
+        if self.world.thermal_avail_ts or self.world.corridor_avail_ts:
+            measurements["grid_contingencies"] = {
+                "corridor_avail": {k: float(v[t]) for k, v in self.world.corridor_avail_ts.items()},
+                "thermal_avail": {k: float(v[t]) for k, v in self.world.thermal_avail_ts.items()},
+            }
         if sector_totals:
             measurements["sector_totals"] = sector_totals
             measurements["system_cost_brl"] += (
-                sector_totals.get("s6_resource_cost_brl", 0.0) + sector_totals.get("s4_cost_brl", 0.0)
+                sector_totals.get("s6_resource_cost_brl", 0.0)
+                + sector_totals.get("s4_cost_brl", 0.0)
+                + sector_totals.get("s5_fuel_gas_cost_brl", 0.0)
+                + sector_totals.get("s7_flex_penalty_brl", 0.0)
             )
         if self.pump:
             z = self.pump.zone
@@ -420,7 +504,7 @@ class CausalEpisode:
             # Water meters are published at settlement. Reservoir levels use the lagged gauge only.
             measurements["water"] = {k: v for k, v in water.items() if k not in
                                       {"initial_m3", "final_m3", "lost_m3", "spilled_m3", "pumped_m3"}}
-        self.agro, self.island = next_agro, next_island
+        self.agro, self.island, self.flex = next_agro, next_island, next_flex
         self.state = next_state
         self.flex_debt = debt
         self.records.append(record)
@@ -444,6 +528,8 @@ class CausalEpisode:
         for m in hours:
             for key, value in m.get("sector_totals", {}).items():
                 out[key] = out.get(key, 0.0) + value
+        if "s7_gsf" in out and hours:
+            out["s7_gsf_mean"] = out.pop("s7_gsf") / len(hours)
         return out
 
     def trajectory(self) -> dict:
