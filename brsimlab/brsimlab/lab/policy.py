@@ -200,19 +200,48 @@ class PolicyWorker:
 
 def competent_rule(obs: dict) -> EpisodeAction:
     previous = obs["last_measurement"]
+    h = obs["hour_of_day"]
+    prev_pld_ne = previous["subsystem_pld_brl_mwh"]["NE"] if previous else 150.0
+    prev_pld_se = previous["subsystem_pld_brl_mwh"]["SE"] if previous else 150.0
+    ne_cut_prev = (
+        sum(v for z, v in previous["zone_curtailment_mw"].items() if z.startswith("NE"))
+        if previous else 0.0
+    )
+    ne_bess_prev = (
+        sum(v for z, v in previous["zone_bess_realized_mw"].items() if z.startswith("NE"))
+        if previous else 0.0
+    )
+    # Counterfactual zero-BESS NE curtailment cancels self-induced bang-bang oscillation across all NE batteries.
+    ne_base_cut = max(0.0, ne_cut_prev - 0.90 * ne_bess_prev)
     action = {}
     for zone, cap in obs["battery"].items():
         power = cap["power_mw"]
+        soc = cap["soc_mwh"]
+        emax = cap["capacity_mwh"]
         forecast = obs["forecast"]["zones"][zone]
-        chance = forecast["wind_cf"] + 0.4 * forecast["solar_cf"]
-        cut = previous["zone_curtailment_mw"][zone] if previous else 0
-        end_target = cap["capacity_mwh"] * 0.5
-        if obs["hours_left"] <= 4:
-            action[zone] = (cap["soc_mwh"] - end_target) * (0.94 if cap["soc_mwh"] > end_target else 1 / 0.94)
-        elif cut > 250 and (chance >= 0.52 or cut > 1800):
-            action[zone] = -power
-        elif cap["soc_mwh"] > 0.12 * cap["capacity_mwh"] and cut < 100:
-            action[zone] = power
+        chance = forecast["wind_cf"] + 0.55 * forecast["solar_cf"]
+        cut = ne_base_cut if zone.startswith("NE") else (
+            max(0.0, previous["zone_curtailment_mw"][zone] - 0.90 * previous["zone_bess_realized_mw"][zone])
+            if previous else 0.0
+        )
+        end_target = emax * 0.5
+
+        if obs["hours_left"] <= 4 and soc < end_target and cut > 100.0:
+            # Only top up toward 50% if free curtailed energy is available; never dump above-50% SoC into curtailment!
+            action[zone] = max(-power, (soc - end_target) / 0.94)
+        elif h not in range(17, 23) and (
+            (cut > 150.0 and (chance >= 0.40 or cut > 600.0))
+            or (9 <= h <= 14 and chance >= 0.72 and prev_pld_ne <= 100.0)
+        ):
+            # Charge strictly from active/imminent VRE curtailment outside evening thermal peak.
+            chg = min(power, max(0.50 * power, cut)) if cut > 150.0 else 0.75 * power
+            action[zone] = -chg
+        elif 17 <= h <= 22 and cut < 80.0 and soc > 0.08 * emax and (obs["hours_left"] > 12 or prev_pld_se > 195.0):
+            # Discharge into evening peak when NE corridor is clear; on final day only if SE price beats terminal value.
+            frac = 1.0 if 18 <= h <= 21 else 0.50
+            action[zone] = power * frac
+        elif h not in range(6, 16) and cut < 50.0 and prev_pld_ne > 230.0 and soc > 0.15 * emax:
+            action[zone] = 0.65 * power
         else:
             action[zone] = 0.0
     pump = obs.get("pump")
@@ -226,8 +255,7 @@ def competent_rule(obs: dict) -> EpisodeAction:
             water = previous["water"]
             level = min(capacity, level * (1 - pump["hourly_loss_fraction"])
                         + water["realized_mw"] * conversion - water["delivered_m3"])
-        cut = previous["zone_curtailment_mw"][zone] if previous else 0.0
-        target = (0.72 if cut > 1200 else 0.37) * capacity
+        target = (0.72 if (ne_base_cut > 600.0 and h < 16) else 0.38) * capacity
         if obs["hours_left"] <= 5:
             target = 0.48 * capacity
         required = pump["demand_forecast_m3"] + target - level * (1 - pump["hourly_loss_fraction"])
@@ -330,5 +358,6 @@ def evaluate_package(session, package, split, *, on_episode=None, on_ready=None,
             mean, low, high = paired_bootstrap_ci([r["policy_minus"]["competent_rule"][metric] for r in rows])
             intervals[metric] = {"mean": mean, "low": low, "high": high, "n_blocks": len(rows)}
     round_meta = {"round_manifest_sha256": session.round_calendar.sha256} if session.round_calendar else {}
-    return {**round_meta, "mission": session.mission.mission_id, "split": split, "package_sha256": package.sha256,
+    return {**round_meta, "mission": session.mission.mission_id, "budget_track": session.mission.budget_track,
+            "budget_hours": session.mission.hours, "split": split, "package_sha256": package.sha256,
             "objectives": session.mission.objectives, "runtime_versions": runtime["versions"], "episodes": rows, "policy_minus_rule_ci95": intervals}

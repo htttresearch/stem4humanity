@@ -37,19 +37,21 @@ python3.11 -m venv .venv
 ## Quick Commands
 
 ```bash
-# Open Research Lab (causal hourly RPC & sandboxed evaluation)
-.venv/bin/python -m brsimlab.cli mission --mission NE-RENEWABLES
-.venv/bin/python -m brsimlab.cli session --mission NE-RENEWABLES --round-manifest ROUND.json
-.venv/bin/python -m brsimlab.cli validate-policy --mission NE-RENEWABLES --round-manifest ROUND.json PACKAGE_DIR
-.venv/bin/python -m brsimlab.cli evaluate-policy --mission NE-RENEWABLES --round-manifest ROUND.json \
-  --submission-ledger LEDGER.jsonl --trajectory-dir TRAJ_DIR PACKAGE_DIR
+# Open Research Lab (causal hourly RPC, budget tracks, and sandboxed evaluation)
+.venv/bin/python -m brsimlab.cli mission --mission NE-RENEWABLES --budget-track research-504h
+.venv/bin/python -m brsimlab.cli session --mission NE-RENEWABLES --budget-track rl-4032h --round-manifest ROUND.json
+.venv/bin/python -m brsimlab.cli validate-policy --mission NE-RENEWABLES --budget-track research-504h PACKAGE_DIR
+.venv/bin/python -m brsimlab.cli evaluate-policy --mission NE-RENEWABLES --budget-track research-504h \
+  --round-manifest ROUND.json --submission-ledger LEDGER.jsonl --trajectory-dir TRAJ_DIR PACKAGE_DIR
 
 # Empirical backtest & ONS audits
 .venv/bin/python -m brsimlab.cli backtest
 .venv/bin/python -m brsimlab.cli historical-audit --raw-dir RAW_ONS --forecast-dir FORECAST_DIR
-.venv/bin/python -m brsimlab.cli calibrate-cuts --raw-dir RAW_ONS --progress calibration.jsonl
+.venv/bin/python -m brsimlab.cli calibrate-cuts --progress calibration.jsonl
 
 # Legacy maintainer reproduction pipelines (RG-01 / RG-02)
 .venv/bin/python -m brsimlab.cli run-rg01 --out-dir /home/vniversvs/Labora/agents/output/stem4humanity/ecosystem
 .venv/bin/python -m brsimlab.cli run-rg02 --out-dir /home/vniversvs/Labora/agents/output/stem4humanity/ecosystem
 ```
+
+> **Sandbox note (`libseccomp` + HiGHS):** Inside `policy_worker.py`, `clone`/`clone3` are denied by seccomp. Policies using `scipy.optimize.linprog(..., method="highs")` must pass `options={"threads": 1}` so HiGHS runs single-threaded without spawning a C++ thread pool.
