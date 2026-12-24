@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
+import os
 from copy import deepcopy
 from dataclasses import asdict, replace
 from datetime import date, timedelta
@@ -18,18 +20,22 @@ from brsimlab.simulators.municipal_water import MunicipalPump
 WATER_INITIAL_FRACTIONS = (0.35, 0.55, 0.78)
 WATER_DEMAND_M3_H = (270_000.0, 300_000.0, 340_000.0)
 
-CALENDAR = {"train": ("2024-02-01", "2024-12-31"), "val": ("2025-06-01", "2025-08-14"),
+CALENDAR = {"train": ("2024-02-01", "2024-12-31"), "val": ("2025-02-15", "2025-08-14"),
             "final": ("2026-02-01", "2026-08-31")}
 MAX_HANDLES = 4096
+MAX_EPISODES_STARTED = 256
 
 
 class ResearchSession:
-    def __init__(self, mission, bus, generator, round_manifest=None):
+    def __init__(self, mission, bus, generator, round_manifest=None, *, session_ledger: Path | None = None):
         self.mission: OpenMission = mission
         self._bus, self._generator = bus, generator
         self._episodes, self._snapshots = {}, {}
-        self._hours_used, self._validations_used = 0, 0
+        self._hours_used, self._validations_used, self._episodes_started = 0, 0, 0
         self._lock = RLock()
+        self._session_ledger = Path(session_ledger) if session_ledger is not None else None
+        if self._session_ledger is not None:
+            self._sync_ledger(delta_hours=0, delta_validations=0, delta_episodes=0)
         self.round_calendar = None
         if round_manifest is not None:
             from brsimlab.lab.policy import RoundCalendar
@@ -38,9 +44,58 @@ class ResearchSession:
                 round_manifest, mission, generator.anchor.complete_dates, CALENDAR["train"][1],
             )
 
+    def _sync_ledger(self, *, delta_hours: int, delta_validations: int, delta_episodes: int) -> None:
+        """Atomically check and persist session budget across processes when `session_ledger` is set."""
+        if self._session_ledger is None:
+            return
+        ledger = self._session_ledger
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = ledger.with_suffix(ledger.suffix + ".lock")
+        with lock_path.open("a+", encoding="utf-8") as lock_fh:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+            try:
+                if ledger.exists():
+                    data = json.loads(ledger.read_text(encoding="utf-8"))
+                    if data.get("mission") != self.mission.mission_id or data.get("budget_track") != self.mission.budget_track:
+                        raise ValueError(
+                            f"Session ledger {ledger} belongs to {data.get('mission')}/{data.get('budget_track')}, "
+                            f"not {self.mission.mission_id}/{self.mission.budget_track}"
+                        )
+                    h_cur = int(data.get("hours_used", 0))
+                    v_cur = int(data.get("validations_used", 0))
+                    e_cur = int(data.get("episodes_started", 0))
+                else:
+                    h_cur = v_cur = e_cur = 0
+                h_new = h_cur + delta_hours
+                v_new = v_cur + delta_validations
+                e_new = e_cur + delta_episodes
+                if delta_hours > 0 and h_new > self.mission.hours:
+                    raise ValueError("Simulation-hour budget exhausted")
+                if delta_validations > 0 and v_new > self.mission.validation_runs:
+                    raise ValueError("Validation budget exhausted")
+                if delta_episodes > 0 and e_new > MAX_EPISODES_STARTED:
+                    raise ValueError(f"Episode start limit ({MAX_EPISODES_STARTED}) reached for this session")
+                payload = {
+                    "schema": 1,
+                    "mission": self.mission.mission_id,
+                    "budget_track": self.mission.budget_track,
+                    "hours_used": h_new,
+                    "validations_used": v_new,
+                    "episodes_started": e_new,
+                }
+                tmp = ledger.with_suffix(ledger.suffix + ".tmp")
+                tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+                os.replace(tmp, ledger)
+                self._hours_used = h_new
+                self._validations_used = v_new
+                self._episodes_started = e_new
+            finally:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+
     @classmethod
     def create(cls, mission_id="NE-RENEWABLES", *, ons_path=None, energy_db=None, agro_db=None, agro_geo=None,
-               round_manifest=None, budget_track: str = DEFAULT_BUDGET_TRACK):
+               round_manifest=None, budget_track: str = DEFAULT_BUDGET_TRACK,
+               session_ledger: Path | None = None):
         from brsimlab.chassis.bus import CouplingBus
         from brsimlab.chassis.topology import build_canonical_topology
         from brsimlab.chassis.world_gen import EmpiricalDataAnchor, SharedWorldGenerator
@@ -71,7 +126,7 @@ class ResearchSession:
                               exclude_s4_clusters=iso_sim.clusters if iso_sim is not None else None,
                           ) if "S5" in mission.active_modules else None,
                           enable_flex_market="S7" in mission.active_modules)
-        return cls(mission, bus, SharedWorldGenerator(topo, anchor), manifest)
+        return cls(mission, bus, SharedWorldGenerator(topo, anchor), manifest, session_ledger=session_ledger)
 
     def describe(self) -> dict:
         pump = MunicipalPump() if self.mission.municipal_water else None
@@ -83,6 +138,10 @@ class ResearchSession:
             "train_dates": CALENDAR["train"],
             "validation_dates": (CALENDAR["val"] if self.round_calendar is None else "operator-reserved weeks"),
             "actions": {
+                "omitted_fields_behavior": (
+                    "Omitting any action key, zone, or passing EpisodeAction() runs the mission's built-in "
+                    "default operational heuristic (NOT 0.0). Pass explicit 0.0 values for zero dispatch."
+                ),
                 "battery_mw": {"unit": "MW", "sign": "+ discharge, − charge",
                                "effect": "requested zonal power entering S1 residual load",
                                "bounds": "clipped to [-power_mw, +power_mw] and physical SoC [0, capacity_mwh] (0.94 one-way eff); terminal SoC settled at 180 BRL/MWh",
@@ -99,11 +158,13 @@ class ResearchSession:
                    if pump else {}),
                 **({"agro_mw": {"unit": "MW", "effect": "irrigation in S3; bagasse (daily fuel cap exposed via bagasse_used_today_mwh / bagasse_remaining_mwh) and H2V in S1",
                                 "bounds": "irrigation clipped to [0, min(0.22*daily_need, remaining)]; bagasse clipped to [0, min(bagasse_power_mw, bagasse_remaining_mwh)]; h2v clipped to [0, h2v_power_mw]",
+                                "cost_sign_note": "s6_resource_cost_brl is net S6 resource cost (bagasse + irrigation penalty minus H2V urea-import substitution credit) and can legitimately be negative when H2V runs heavily.",
                                 "keys": ["irrigation", "bagasse", "h2v"]}}
                    if self._bus.agro_sim else {}),
                 **({"microgrid_battery_mw": {"unit": "MW or object", "sign": "+ discharge, − charge",
                                              "effect": "local SISOL BESS dispatch + optional grid-forming control",
                                              "bounds": "battery_mw clipped to [-battery_mw, +battery_mw] (charging capped by PV surplus; never charges from diesel); min_spin_frac clipped to [gf_floor, 0.50]; terminal SoC settled at delivered cluster diesel price",
+                                             "reserve_note": "s4_reserve_breach_hours counts hours when combined diesel-tank + BESS autonomy falls below min_reserve_autonomy_hours (tank/energy autonomy, not generator spinning reserve).",
                                              "schema": "scalar MW (enables grid-forming when SoC >= 5%) OR {battery_mw: float, min_spin_frac: 0..0.5, auto_pv_charge: bool}"}}
                    if self._bus.isolated_sim else {}),
                 **({"fuels_mw": {"unit": "MW / MW_th / fraction",
@@ -124,6 +185,8 @@ class ResearchSession:
                      "macro_prices": "retrospective daily BCB and monthly World Bank series with conservative assumed lags",
                      "settlement_delay_hours": 1, "water_gauge_extra_delay_hours": 1 if pump else None},
             "hours_used": self._hours_used, "validations_used": self._validations_used,
+            "episodes_started": self._episodes_started, "max_episodes_started": MAX_EPISODES_STARTED,
+            "session_ledger": str(self._session_ledger) if self._session_ledger else None,
         }
 
     def _episode(self, split: str, start_date: str, days: int, seed: int, regime=None, pump=None):
@@ -162,12 +225,21 @@ class ResearchSession:
             days = self.mission.episode_days if days is None else days
             if not 1 <= days <= self.mission.episode_days:
                 raise ValueError("Training episode exceeds the mission horizon")
+            if self._session_ledger is not None:
+                self._sync_ledger(delta_hours=0, delta_validations=0, delta_episodes=0)
             if self._hours_used >= self.mission.hours:
                 raise ValueError("Simulation-hour budget exhausted")
+            if self._episodes_started >= MAX_EPISODES_STARTED:
+                raise ValueError(f"Episode start limit ({MAX_EPISODES_STARTED}) reached for this session")
             if len(self._episodes) >= MAX_HANDLES:
                 raise ValueError(f"Active episode handle limit ({MAX_HANDLES}) reached; close unused episodes first")
+            episode = self._episode("train", start_date, days, seed)
+            if self._session_ledger is not None:
+                self._sync_ledger(delta_hours=0, delta_validations=0, delta_episodes=1)
+            else:
+                self._episodes_started += 1
             handle = uuid4().hex
-            self._episodes[handle] = self._episode("train", start_date, days, seed)
+            self._episodes[handle] = episode
             return handle
 
     def observe(self, episode_id: str) -> dict:
@@ -176,11 +248,16 @@ class ResearchSession:
 
     def step(self, episode_id: str, action: EpisodeAction | None = None) -> dict:
         with self._lock:
+            if self._session_ledger is not None:
+                self._sync_ledger(delta_hours=0, delta_validations=0, delta_episodes=0)
             if self._hours_used >= self.mission.hours:
                 raise ValueError("Simulation-hour budget exhausted")
             episode = self._episodes[episode_id]
             episode.step(action or EpisodeAction())
-            self._hours_used += 1
+            if self._session_ledger is not None:
+                self._sync_ledger(delta_hours=1, delta_validations=0, delta_episodes=0)
+            else:
+                self._hours_used += 1
             return deepcopy(episode.observe())
 
     def snapshot(self, episode_id: str) -> str:
@@ -228,14 +305,19 @@ class ResearchSession:
         from brsimlab.lab.policy import PolicyPackage, evaluate_package
 
         with self._lock:
+            if self._session_ledger is not None:
+                self._sync_ledger(delta_hours=0, delta_validations=0, delta_episodes=0)
             if self._validations_used >= self.mission.validation_runs:
                 raise ValueError("Validation budget exhausted")
         package = PolicyPackage.load(package_dir)
 
         def reserve_validation():
             with self._lock:
-                if self._validations_used >= self.mission.validation_runs:
-                    raise ValueError("Validation budget exhausted")
-                self._validations_used += 1
+                if self._session_ledger is not None:
+                    self._sync_ledger(delta_hours=0, delta_validations=1, delta_episodes=0)
+                else:
+                    if self._validations_used >= self.mission.validation_runs:
+                        raise ValueError("Validation budget exhausted")
+                    self._validations_used += 1
 
         return evaluate_package(self, package, "val", on_ready=reserve_validation)
