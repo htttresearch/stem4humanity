@@ -4,12 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "brsimlab"
-version = "0.1.0"
+version = "0.2.0"
 description = "Federated multi-scale Brazil simulation ecosystem and Operational ML Usability Ladder lab for AI agents (stem4humanity)."
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["packaging>=23.0"]
+
+[project.scripts]
+brsimlab = "brsimlab.cli:main"
 
 [project.optional-dependencies]
+ml = ["numpy", "scipy", "scikit-learn", "joblib"]
 accel = ["numpy", "scipy", "highspy", "duckdb", "pandas"]
 model-runtime = ["packaging"]
 

@@ -1,0 +1,7 @@
+{
+  "ne_curt_charge_mw": 600.0,
+  "peak_pld_discharge_brl": 235.0,
+  "water_curt_target_frac": 0.82,
+  "water_terminal_target_frac": 0.4,
+  "s4_spin_frac": 0.1
+}

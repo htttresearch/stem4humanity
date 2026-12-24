@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entrypoint": "controller:load",
+  "version": "0.1.0",
+  "training_recipe": "train.py",
+  "dependencies": ["numpy"],
+  "data_provenance": "starter calibration via train.py on 2024-08-15 (72h train rollout)",
+  "components": {
+    "learned_thresholds": "Fallback to uncalibrated static curtailment/price thresholds with the same heuristic structure"
+  }
+}
