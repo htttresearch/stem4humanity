@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from brsimlab.chassis.contracts import ObservationPacket, SlotSpec, WorldSample
@@ -96,6 +96,21 @@ THERMAL_FLEET: tuple[ThermalBlock, ...] = (
     ThermalBlock("N_Gas_Baseload", "N", 2400.0, 0.45, 7.4, "gas_pipe", 108.0, 115.0, 0.39),
     ThermalBlock("N_Oil_Peaker", "N", 1200.0, 0.10, 10.5, "oil_diesel", 230.0, 85.0, 0.75),
 )
+
+
+@dataclass(frozen=True)
+class SINState:
+    hour: int
+    hydro_gwh: dict[str, float]
+    bess_soc_mwh: dict[str, float]
+    total_op_cost: float = 0.0
+    total_ess_cost: float = 0.0
+    total_emissions_tco2: float = 0.0
+    total_curt_mwh: float = 0.0
+    ne_curt_mwh: float = 0.0
+    total_unserved_mwh: float = 0.0
+    total_fc_abs_err: float = 0.0
+    total_actual_load_mwh: float = 0.0
 
 
 class SINSupplySimulator:
@@ -251,6 +266,364 @@ class SINSupplySimulator:
                     sched[z][t] = 0.44 * pmax  # energy-balanced with 4h charge * 0.88 round-trip eff!
         return sched
 
+    @staticmethod
+    def storage_caps(world: WorldSample, topology: BrazilTopology) -> dict[str, float]:
+        return {z: ZONE_BESS_MW[z] * (0.90 + 0.55 * world.regime.vre_expansion_factor) for z in topology.zones}
+
+    def initial_state(self, world: WorldSample, topology: BrazilTopology) -> SINState:
+        ear = self.initial_ear_pct(world)
+        return SINState(
+            hour=0,
+            hydro_gwh={s: SUB_HYDRO_MAX_GWH[s] * (ear[s] / 100.0) for s in topology.subsystems},
+            bess_soc_mwh={z: cap * 4.0 * 0.50 for z, cap in self.storage_caps(world, topology).items()},
+        )
+
+    def dispatch_hour(
+        self, *, world: WorldSample, topology: BrazilTopology, state: SINState,
+        zone_net_load_mw: dict[str, float], pred_net_load: dict[str, float],
+        bess_req: dict[str, float], bess_caps: dict[str, float], mmgd_installed_mw: dict[str, float],
+    ) -> tuple[SINState, dict[str, Any]]:
+        """Compute one dispatch and return new stocks. The input state is reusable."""
+        t = state.hour
+        reg = world.regime
+        hidden = world.hidden_params
+        cvar_av = float(hidden.get("cvar_water_aversion", 1.0))
+        ne_derate = float(hidden.get("ne_se_derating_factor", 1.0))
+        therm_avail = float(hidden.get("thermal_outage_factor", 0.96))
+        cnf_sink_factor = float(hidden.get("cnf_sink_factor", 0.92))
+        hydro_floor_factor = float(hidden.get("hydro_floor_factor", 1.0))
+        hydro_gwh = dict(state.hydro_gwh)
+        bess_soc = dict(state.bess_soc_mwh)
+        bess_emax = {z: bess_caps[z] * 4.0 for z in topology.zones}
+        bess_eff = 0.94
+        ne_ws_export_cap = (8200.0 + 4000.0 + 7000.0) * ne_derate * float(hidden.get("rel_cap_scale", 1.0))
+        base_ne_sub_export_cap = 11200.0 * ne_derate
+        sub_mlt_ena = {"SE": 34500.0, "S": 10200.0, "NE": 7800.0, "N": 12500.0}
+        sub_hydro_export_cap = {"SE": 15000.0, "S": 9500.0, "NE": 10800.0, "N": 10200.0}
+        zone_curt_tot = dict.fromkeys(topology.zones, 0.0)
+        zone_curt_causes = {z: dict.fromkeys(("ENE", "CNF", "REL"), 0.0) for z in topology.zones}
+        zone_unserved = dict.fromkeys(topology.zones, 0.0)
+        sub_hydro = dict.fromkeys(topology.subsystems, 0.0)
+        sub_thermal = dict.fromkeys(topology.subsystems, 0.0)
+        sub_vre = dict.fromkeys(topology.subsystems, 0.0)
+        sub_bess = dict.fromkeys(topology.subsystems, 0.0)
+        sub_ear = dict.fromkeys(topology.subsystems, 0.0)
+        sub_cmo = dict.fromkeys(topology.subsystems, 0.0)
+        sub_pld = dict.fromkeys(topology.subsystems, 0.0)
+        total_op_cost = state.total_op_cost
+        total_ess_cost = state.total_ess_cost
+        total_emissions_tco2 = state.total_emissions_tco2
+        total_curt_mwh = state.total_curt_mwh
+        ne_curt_mwh = state.ne_curt_mwh
+        total_unserved_mwh = state.total_unserved_mwh
+        total_fc_abs_err = state.total_fc_abs_err
+        total_actual_load_mwh = state.total_actual_load_mwh
+
+        day_idx = t // 24
+        h = t % 24
+        month = int(world.dates[day_idx][5:7])
+        # Center-South sugarcane harvest biomass availability (Apr-Nov dry harvest = 1.0, Dec-Mar wet = 0.25)
+        biomass_season = 1.0 if (4 <= month <= 11) else 0.25
+        ptax = world.ptax_brl_usd[day_idx]
+        brent = world.brent_usd_bbl[day_idx]
+        ng = world.ng_usd_mmbtu[day_idx]
+        # Reference replacement gas/LNG CVU for NEWAVE-style fuel-linked water value
+        fuel_cvu_ref = 115.0 + 7.6 * (ng * 1.65) * ptax
+
+        # Dynamic midday NE export backpressure (now paired with real SE/S MMGD net-load duck curve!)
+        se_s_mmgd_t = sum(
+            mmgd_installed_mw[zz] * world.solar_cf[zz][t] * 0.78
+            for zz in ("SE_METRO", "SE_IND", "SE_INTERIOR", "S_LOAD")
+        )
+        ne_sub_export_cap = max(7200.0 * ne_derate, base_ne_sub_export_cap - 0.10 * se_s_mmgd_t)
+
+        # A. Enforce BESS physical bounds & SoC conservation
+        bess_net_zone: dict[str, float] = {}
+        bess_limits: dict[str, tuple[str, ...]] = {}
+        for z in topology.zones:
+            requested = bess_req[z]
+            req = requested
+            pmax = bess_caps[z]
+            req = max(-pmax, min(pmax, req))
+            if req < 0.0:  # charging
+                max_chg = (bess_emax[z] - bess_soc[z]) / bess_eff
+                act = -min(-req, max(0.0, max_chg))
+                bess_soc[z] += (-act) * bess_eff
+            else:          # discharging
+                max_dis = bess_soc[z] * bess_eff
+                act = min(req, max(0.0, max_dis))
+                bess_soc[z] -= act / bess_eff
+            bess_soc[z] = max(0.0, min(bess_emax[z], bess_soc[z]))
+            bess_net_zone[z] = act
+            bess_limits[z] = tuple(
+                reason for reason, limited in (
+                    ("power", req != requested), ("state_of_charge", act != req),
+                ) if limited
+            )
+            sub_bess[topology.zone_to_subsystem[z]] += act
+
+        # B. Available centralized VRE by zone
+        vre_avail: dict[str, float] = {}
+        for z in topology.zones:
+            w_mw = ZONE_WIND_CAP_MW[z] * reg.vre_expansion_factor * world.wind_cf[z][t]
+            s_mw = ZONE_SOLAR_CAP_MW[z] * reg.vre_expansion_factor * world.solar_cf[z][t]
+            vre_avail[z] = w_mw + s_mw
+
+        # C. Compute D-1 forecast error -> out-of-merit thermal commitment & real-time imbalance cost
+        fc_err_sys = 0.0
+        for z in topology.zones:
+            act_l = max(0.0, zone_net_load_mw[z])
+            err = pred_net_load[z] - act_l
+            fc_err_sys += err
+            total_fc_abs_err += abs(err)
+            total_actual_load_mwh += act_l
+
+        # Over-forecast commits excess inflexible thermal (must-run floor); under-forecast triggers emergency peaker ESS
+        excess_commit_mw = max(0.0, 0.55 * fc_err_sys)
+        under_fc_mw = max(0.0, -fc_err_sys)
+        if under_fc_mw > 0.0:
+            # Emergency real-time reserve / out-of-merit gas-oil dispatch premium (real operating & ESS cost!)
+            u_cost = under_fc_mw * (320.0 + 210.0 * reg.drought_severity)
+            total_ess_cost += u_cost
+            total_op_cost += u_cost
+            total_emissions_tco2 += under_fc_mw * 0.65
+
+        # D. Zonal local thermal curtailment (REL) & NE electrical reliability/inertia curtailment (CNF)
+        # Matches ONS NT-ONS DOP 0022/2025 cause taxonomy:
+        #   REL = internal zonal N-1 line thermal limit (small share ~5-15%)
+        #   CNF = NE non-synchronous stability / voltage / dynamic bipole export cap (~25-35%)
+        #   ENE = system-wide energetic surplus above hydro_min + inflexible thermal (~50-65%, computed in step E)
+        vre_after_rel_cnf: dict[str, float] = {}
+        ne_local_sink_t = (
+            max(0.0, zone_net_load_mw["NE_WIND_SOLAR"]) - bess_net_zone["NE_WIND_SOLAR"]
+            + max(0.0, zone_net_load_mw["NE_METRO_DC"]) - bess_net_zone["NE_METRO_DC"]
+            + max(0.0, zone_net_load_mw["NE_INTERIOR"]) - bess_net_zone["NE_INTERIOR"]
+        )
+        for z in topology.zones:
+            load_eff = max(0.0, zone_net_load_mw[z]) - bess_net_zone[z]
+            avail = vre_avail[z]
+            rel_cut = 0.0
+            if z == "NE_WIND_SOLAR":
+                # Local N-1 internal corridor thermal limit out of NE_WIND_SOLAR
+                max_rel_ws = max(0.0, load_eff) + ne_ws_export_cap
+                if avail > max_rel_ws:
+                    rel_cut = avail - max_rel_ws
+            elif z == "SE_IND":
+                max_se_ind = max(0.0, load_eff) + 12500.0
+                if avail > max_se_ind:
+                    rel_cut = avail - max_se_ind
+
+            rem_vre = max(0.0, avail - rel_cut)
+            # Electrical Reliability / Dynamic Stability (CNF): NE non-synchronous VRE cannot exceed
+            # dynamic export corridor + synchronous inertia headroom (~78% of NE load + export minus hydro min)
+            cnf_cut = 0.0
+            if z == "NE_WIND_SOLAR" and rem_vre > 0.0:
+                other_ne_vre = vre_avail["NE_METRO_DC"] + vre_avail["NE_INTERIOR"]
+                ne_dyn_cap = max(
+                    0.0,
+                    cnf_sink_factor * (ne_local_sink_t + ne_sub_export_cap) - SUB_HYDRO_MIN_MW["NE"] - other_ne_vre,
+                )
+                if rem_vre > ne_dyn_cap:
+                    cnf_cut = rem_vre - ne_dyn_cap
+                    rem_vre = ne_dyn_cap
+
+            zone_curt_causes[z]["REL"] = rel_cut
+            zone_curt_causes[z]["CNF"] = cnf_cut
+            vre_after_rel_cnf[z] = rem_vre
+
+        # E. System-wide merit-order hydrothermal + thermal dispatch with exact energy conservation
+        sub_load_target = {s: 0.0 for s in topology.subsystems}
+        for z in topology.zones:
+            sub_load_target[topology.zone_to_subsystem[z]] += max(0.0, zone_net_load_mw[z])
+
+        total_load_t = sum(sub_load_target.values())
+        total_bess_t = sum(sub_bess[s] for s in topology.subsystems)
+        residual_need = total_load_t - total_bess_t
+
+        # 1) Must-run minimum hydro + nuclear/inflexible thermal committed
+        hydro_min_t = {s: min(hydro_floor_factor * SUB_HYDRO_MIN_MW[s], hydro_gwh[s] * 1000.0 * 0.25) for s in topology.subsystems}
+        base_inflex_therm_t = {s: 0.0 for s in topology.subsystems}
+        blk_avail_map: list[tuple[ThermalBlock, float, float, float]] = []
+        for blk in THERMAL_FLEET:
+            seas_m = biomass_season if blk.fuel_type == "biomass" else 1.0
+            p_avail = blk.p_max_mw * therm_avail * seas_m
+            # Nuclear runs baseload; fossil gas/coal contractual inflexibility ~32% (matches real ONS wet-season floor ~6.5 GW)
+            inflex_scale = 0.85 if blk.fuel_type == "nuclear" else 0.30
+            must_run = p_avail * (blk.inflexible_frac * inflex_scale)
+            cvu = self._block_cvu(blk, ptax, brent, ng)
+            base_inflex_therm_t[blk.subsystem] += must_run
+            blk_avail_map.append((blk, p_avail, must_run, cvu))
+
+        # Add excess thermal commitment from D-1 over-forecasting (creates ESS + ENE surplus cuts!)
+        inflex_total = sum(base_inflex_therm_t.values()) + excess_commit_mw
+        base_inflex_therm_t["SE"] += excess_commit_mw
+
+        # 2) Fit VRE into residual demand above hydro_min + inflexible thermal; excess becomes ENE curtailment
+        vre_avail_post_grid = sum(vre_after_rel_cnf.values())
+        max_vre_absorbable = max(0.0, residual_need - sum(hydro_min_t.values()) - inflex_total)
+        ene_cut_sys = max(0.0, vre_avail_post_grid - max_vre_absorbable)
+        if ene_cut_sys > 0.0 and vre_avail_post_grid > 1e-6:
+            # NT-ONS DOP 0022/2025 proportional allocation across VRE zones
+            frac = ene_cut_sys / vre_avail_post_grid
+            for z in topology.zones:
+                c_ene = vre_after_rel_cnf[z] * frac
+                zone_curt_causes[z]["ENE"] = c_ene
+                vre_after_rel_cnf[z] -= c_ene
+
+        for z in topology.zones:
+            sub_vre[topology.zone_to_subsystem[z]] += vre_after_rel_cnf[z]
+            c_tot = (
+                zone_curt_causes[z]["ENE"]
+                + zone_curt_causes[z]["CNF"]
+                + zone_curt_causes[z]["REL"]
+            )
+            zone_curt_tot[z] = c_tot
+            total_curt_mwh += c_tot
+            if z.startswith("NE"):
+                ne_curt_mwh += c_tot
+
+        # Track hydro & inflexible thermal already dispatched
+        for s in topology.subsystems:
+            sub_hydro[s] = hydro_min_t[s]
+            sub_thermal[s] = base_inflex_therm_t[s]
+
+        # Record cost of inflexible thermal & nuclear
+        for blk, p_avail, mr, cvu in blk_avail_map:
+            total_op_cost += mr * cvu
+            total_emissions_tco2 += mr * blk.emissions_tco2_mwh
+        if excess_commit_mw > 0.0:
+            ess_cvu = 285.0 + 20.0 * ng * ptax * 0.3
+            total_op_cost += excess_commit_mw * ess_cvu
+            total_ess_cost += excess_commit_mw * ess_cvu
+            total_emissions_tco2 += excess_commit_mw * 0.42
+
+        # 3) Merit-order stack of flexible hydro (priced at fuel-linked water value + evening ramp tranche) + flexible thermal
+        supplied_so_far = (
+            sum(sub_hydro[s] + sub_thermal[s] + sub_vre[s] + sub_bess[s] for s in topology.subsystems)
+        )
+        rem_demand = total_load_t - supplied_so_far
+
+        # If BESS discharge + min hydro + inflex thermal slightly overshot total_load_t, trim cleanly & refund marginal cost
+        if rem_demand < 0.0:
+            overshoot = -rem_demand
+            for s in topology.subsystems:
+                take = min(overshoot, sub_hydro[s])
+                sub_hydro[s] -= take
+                overshoot -= take
+            if overshoot > 0.0:
+                for s in topology.subsystems:
+                    take = min(overshoot, sub_thermal[s])
+                    sub_thermal[s] -= take
+                    total_op_cost = max(0.0, total_op_cost - take * 140.0)
+                    overshoot -= take
+            rem_demand = 0.0
+
+        # Evening solar-drop ramp factor (18h-21h DESSEM peaking pressure)
+        is_evening_ramp = 18 <= h <= 21
+        ramp_adder = 55.0 * (fuel_cvu_ref / 270.0) if is_evening_ramp else 0.0
+
+        # Build merit stack: (marginal_cost, kind, subsystem, cap_mw, emissions_rate)
+        stack: list[tuple[float, str, str, float, float]] = []
+        for s in topology.subsystems:
+            ear_s = 100.0 * hydro_gwh[s] / SUB_HYDRO_MAX_GWH[s]
+            ena_ratio_s = world.hydro_inflow_mw[s][t] / max(1000.0, sub_mlt_ena[s])
+            wv = self._water_value_brl_mwh(ear_s, cvar_av, fuel_cvu_ref=fuel_cvu_ref, ena_ratio=ena_ratio_s)
+            # Physical run-of-river & regional export cap: prevents dry-season N (Belo Monte) / S over-turbination!
+            if s == "N":
+                phys_hydro_cap = min(SUB_HYDRO_MAX_MW[s], 1.25 * world.hydro_inflow_mw[s][t] + 3200.0)
+            elif s == "S":
+                phys_hydro_cap = min(SUB_HYDRO_MAX_MW[s], 1.40 * world.hydro_inflow_mw[s][t] + 4800.0)
+            else:
+                phys_hydro_cap = SUB_HYDRO_MAX_MW[s]
+            # Subsystem cannot export hydro beyond its own load + inter-subsystem transfer headroom
+            tx_hydro_cap = max(sub_hydro[s], sub_load_target[s] + sub_hydro_export_cap[s] - sub_vre[s])
+            eff_cap = min(phys_hydro_cap, tx_hydro_cap)
+            h_avail = max(0.0, min(eff_cap - sub_hydro[s], hydro_gwh[s] * 1000.0 * 0.45))
+            if h_avail > 0.0:
+                # Split hydro into base tranche (82%) and peaking/ramp-constrained tranche (18% at higher shadow cost)
+                h_base = h_avail * 0.82
+                h_peak = h_avail - h_base
+                stack.append((wv, "hydro", s, h_base, 0.0))
+                stack.append((wv + 65.0 + ramp_adder, "hydro", s, h_peak, 0.0))
+        for blk, p_avail, mr, cvu in blk_avail_map:
+            flex_cap = max(0.0, p_avail - mr)
+            if flex_cap > 0.0:
+                stack.append((cvu, "thermal", blk.subsystem, flex_cap, blk.emissions_tco2_mwh))
+
+        stack.sort(key=lambda item: item[0])
+        marginal_cmo = PLD_FLOOR_BRL_MWH
+        if ene_cut_sys > 1.0:
+            marginal_cmo = PLD_FLOOR_BRL_MWH
+
+        for mc, kind, s, cap, em_rate in stack:
+            if rem_demand <= 1e-6:
+                break
+            take = min(rem_demand, cap)
+            if kind == "hydro":
+                sub_hydro[s] += take
+            else:
+                sub_thermal[s] += take
+            # Water value enters economic cost as opportunity cost; thermal as direct fuel cost
+            total_op_cost += take * mc
+            total_emissions_tco2 += take * em_rate
+            marginal_cmo = max(marginal_cmo, mc)
+            rem_demand -= take
+
+        # 4) Any remaining unserved demand -> allocate to deficit zones (weighted by load) & set deficit CMO
+        if rem_demand > 1e-6:
+            marginal_cmo = 8327.76  # Official PDE deficit cost (BRL/MWh)
+            total_unserved_mwh += rem_demand
+            load_pos_sum = max(1.0, sum(max(0.0, zone_net_load_mw[z]) for z in topology.zones))
+            for z in topology.zones:
+                zone_unserved[z] = rem_demand * (max(0.0, zone_net_load_mw[z]) / load_pos_sum)
+
+        # 5) Update subsystem EAR (hydro balance) and compute subsystem CMO / PLD
+        hydro_inputs_gwh, hydro_spill_gwh = {}, {}
+        for s in topology.subsystems:
+            inflow_gwh = world.hydro_inflow_mw[s][t] / 1000.0
+            turb_gwh = sub_hydro[s] / 1000.0
+            gross_gwh = hydro_gwh[s] + inflow_gwh - turb_gwh
+            hydro_gwh[s] = max(0.0, min(SUB_HYDRO_MAX_GWH[s], gross_gwh))
+            hydro_inputs_gwh[s] = inflow_gwh
+            hydro_spill_gwh[s] = max(0.0, gross_gwh - SUB_HYDRO_MAX_GWH[s])
+            ear_pct = 100.0 * hydro_gwh[s] / SUB_HYDRO_MAX_GWH[s]
+            sub_ear[s] = ear_pct
+            # Regional CMO spread when NE export/reliability/energetic curtailment binds (NE decouples to PLD floor!)
+            cmo_s = marginal_cmo
+            if s == "NE" and zone_curt_tot["NE_WIND_SOLAR"] > 50.0:
+                cmo_s = PLD_FLOOR_BRL_MWH
+            sub_cmo[s] = cmo_s
+            sub_pld[s] = min(PLD_HOURLY_CAP_BRL_MWH, max(PLD_FLOOR_BRL_MWH, cmo_s))
+
+        next_state = replace(
+            state, hour=t + 1, hydro_gwh=hydro_gwh, bess_soc_mwh=bess_soc,
+            total_op_cost=total_op_cost,
+            total_ess_cost=total_ess_cost,
+            total_emissions_tco2=total_emissions_tco2,
+            total_curt_mwh=total_curt_mwh,
+            ne_curt_mwh=ne_curt_mwh,
+            total_unserved_mwh=total_unserved_mwh,
+            total_fc_abs_err=total_fc_abs_err,
+            total_actual_load_mwh=total_actual_load_mwh,
+        )
+        return next_state, {
+            "zone_curtailment_mw": zone_curt_tot,
+            "zone_curtailment_by_cause": zone_curt_causes,
+            "zone_unserved_mw": zone_unserved,
+            "subsystem_hydro_gen_mw": sub_hydro,
+            "subsystem_thermal_gen_mw": sub_thermal,
+            "subsystem_vre_gen_mw": sub_vre,
+            "subsystem_bess_net_mw": sub_bess,
+            "subsystem_ear_pct": sub_ear,
+            "subsystem_cmo_brl_mwh": sub_cmo,
+            "subsystem_pld_brl_mwh": sub_pld,
+            "hydro_inflow_gwh": hydro_inputs_gwh,
+            "hydro_spill_gwh": hydro_spill_gwh,
+            "zone_bess_realized_mw": bess_net_zone,
+            "zone_bess_limits": bess_limits,
+            "zone_vre_available_mw": vre_avail,
+        }
+
     def simulate(
         self,
         *,
@@ -264,10 +637,6 @@ class SINSupplySimulator:
     ) -> dict[str, Any]:
         n = world.n_hours
         reg = world.regime
-        hidden = world.hidden_params
-        cvar_av = float(hidden.get("cvar_water_aversion", 1.0))
-        ne_derate = float(hidden.get("ne_se_derating_factor", 1.0))
-        therm_avail = float(hidden.get("thermal_outage_factor", 0.96))
 
         # 1. Invoke net-load forecaster slot (base forecast + declared D-1 planned DR shift)
         if "sin.net_load_forecaster" in active_slots:
@@ -309,7 +678,7 @@ class SINSupplySimulator:
             )
 
         # Grid-scale BESS deployed per zone (MW power, 4h duration; NE wind+solar & SE metro hubs scaled for 2026-2030)
-        bess_caps = {z: ZONE_BESS_MW[z] * (0.90 + 0.55 * reg.vre_expansion_factor) for z in topology.zones}
+        bess_caps = self.storage_caps(world, topology)
         if "sin.storage_policy" in active_slots:
             _, st_fn = active_slots["sin.storage_policy"]
             bess_req = st_fn(
@@ -336,297 +705,39 @@ class SINSupplySimulator:
         sub_cmo = {s: [0.0] * n for s in topology.subsystems}
         sub_pld = {s: [0.0] * n for s in topology.subsystems}
 
-        # Initialize REE storage (GWh) and BESS SoC (4h duration batteries, 50% initial SoC)
-        ear0 = self.initial_ear_pct(world)
-        hydro_gwh = {s: SUB_HYDRO_MAX_GWH[s] * (ear0[s] / 100.0) for s in topology.subsystems}
-        bess_emax = {z: bess_caps[z] * 4.0 for z in topology.zones}
-        bess_soc_init = {z: bess_emax[z] * 0.50 for z in topology.zones}
-        bess_soc = dict(bess_soc_init)
-        bess_eff = 0.94  # sqrt(0.8836) one-way
-
-        # Export corridor caps (MW) from NE_WIND_SOLAR & NE overall (real 2025/2026 dynamic NE->SE/N limit)
-        ne_ws_export_cap = (8200.0 + 4000.0 + 7000.0) * ne_derate
-        base_ne_sub_export_cap = 11200.0 * ne_derate
-        # Subsystem historical MLT ENA reference (MWavg) for dry-inflow water-value pressure & run-of-river limits
-        sub_mlt_ena = {"SE": 34500.0, "S": 10200.0, "NE": 7800.0, "N": 12500.0}
-        # Inter-subsystem firm export headroom (prevents unrealistic copper-plate drainage of N/S reservoirs into SE)
-        sub_hydro_export_cap = {"SE": 15000.0, "S": 9500.0, "NE": 10800.0, "N": 10200.0}
-
-        total_op_cost = 0.0
-        total_ess_cost = 0.0
-        total_emissions_tco2 = 0.0
-        total_curt_mwh = 0.0
-        ne_curt_mwh = 0.0
-        total_unserved_mwh = 0.0
-        total_fc_abs_err = 0.0
-        total_actual_load_mwh = 0.0
-
-        # Hourly rolling hydrothermal + zonal dispatch
+        state = self.initial_state(world, topology)
+        bess_soc_init = state.bess_soc_mwh
         for t in range(n):
-            day_idx = t // 24
-            h = t % 24
-            month = int(world.dates[day_idx][5:7])
-            # Center-South sugarcane harvest biomass availability (Apr-Nov dry harvest = 1.0, Dec-Mar wet = 0.25)
-            biomass_season = 1.0 if (4 <= month <= 11) else 0.25
-            ptax = world.ptax_brl_usd[day_idx]
-            brent = world.brent_usd_bbl[day_idx]
-            ng = world.ng_usd_mmbtu[day_idx]
-            # Reference replacement gas/LNG CVU for NEWAVE-style fuel-linked water value
-            fuel_cvu_ref = 115.0 + 7.6 * (ng * 1.65) * ptax
-
-            # Dynamic midday NE export backpressure (now paired with real SE/S MMGD net-load duck curve!)
-            se_s_mmgd_t = sum(
-                observation.aneel_mmgd_installed_mw[zz] * world.solar_cf[zz][t] * 0.78
-                for zz in ("SE_METRO", "SE_IND", "SE_INTERIOR", "S_LOAD")
-            )
-            ne_sub_export_cap = max(7200.0 * ne_derate, base_ne_sub_export_cap - 0.10 * se_s_mmgd_t)
-
-            # A. Enforce BESS physical bounds & SoC conservation
-            bess_net_zone: dict[str, float] = {}
-            for z in topology.zones:
-                req = bess_req[z][t]
-                pmax = bess_caps[z]
-                req = max(-pmax, min(pmax, req))
-                if req < 0.0:  # charging
-                    max_chg = (bess_emax[z] - bess_soc[z]) / bess_eff
-                    act = -min(-req, max(0.0, max_chg))
-                    bess_soc[z] += (-act) * bess_eff
-                else:          # discharging
-                    max_dis = bess_soc[z] * bess_eff
-                    act = min(req, max(0.0, max_dis))
-                    bess_soc[z] -= act / bess_eff
-                bess_soc[z] = max(0.0, min(bess_emax[z], bess_soc[z]))
-                bess_net_zone[z] = act
-                sub_bess[topology.zone_to_subsystem[z]][t] += act
-
-            # B. Available centralized VRE by zone
-            vre_avail: dict[str, float] = {}
-            for z in topology.zones:
-                w_mw = ZONE_WIND_CAP_MW[z] * reg.vre_expansion_factor * world.wind_cf[z][t]
-                s_mw = ZONE_SOLAR_CAP_MW[z] * reg.vre_expansion_factor * world.solar_cf[z][t]
-                vre_avail[z] = w_mw + s_mw
-
-            # C. Compute D-1 forecast error -> out-of-merit thermal commitment & real-time imbalance cost
-            fc_err_sys = 0.0
-            for z in topology.zones:
-                act_l = max(0.0, zone_net_load_mw[z][t])
-                err = pred_net_load[z][t] - act_l
-                fc_err_sys += err
-                total_fc_abs_err += abs(err)
-                total_actual_load_mwh += act_l
-
-            # Over-forecast commits excess inflexible thermal (must-run floor); under-forecast triggers emergency peaker ESS
-            excess_commit_mw = max(0.0, 0.55 * fc_err_sys)
-            under_fc_mw = max(0.0, -fc_err_sys)
-            if under_fc_mw > 0.0:
-                # Emergency real-time reserve / out-of-merit gas-oil dispatch premium (real operating & ESS cost!)
-                u_cost = under_fc_mw * (320.0 + 210.0 * reg.drought_severity)
-                total_ess_cost += u_cost
-                total_op_cost += u_cost
-                total_emissions_tco2 += under_fc_mw * 0.65
-
-            # D. Zonal local thermal curtailment (REL) & NE electrical reliability/inertia curtailment (CNF)
-            # Matches ONS NT-ONS DOP 0022/2025 cause taxonomy:
-            #   REL = internal zonal N-1 line thermal limit (small share ~5-15%)
-            #   CNF = NE non-synchronous stability / voltage / dynamic bipole export cap (~25-35%)
-            #   ENE = system-wide energetic surplus above hydro_min + inflexible thermal (~50-65%, computed in step E)
-            vre_after_rel_cnf: dict[str, float] = {}
-            ne_local_sink_t = (
-                max(0.0, zone_net_load_mw["NE_WIND_SOLAR"][t]) - bess_net_zone["NE_WIND_SOLAR"]
-                + max(0.0, zone_net_load_mw["NE_METRO_DC"][t]) - bess_net_zone["NE_METRO_DC"]
-                + max(0.0, zone_net_load_mw["NE_INTERIOR"][t]) - bess_net_zone["NE_INTERIOR"]
+            state, hour = self.dispatch_hour(
+                world=world, topology=topology, state=state, bess_caps=bess_caps,
+                zone_net_load_mw={z: zone_net_load_mw[z][t] for z in topology.zones},
+                pred_net_load={z: pred_net_load[z][t] for z in topology.zones},
+                bess_req={z: bess_req[z][t] for z in topology.zones},
+                mmgd_installed_mw=observation.aneel_mmgd_installed_mw,
             )
             for z in topology.zones:
-                load_eff = max(0.0, zone_net_load_mw[z][t]) - bess_net_zone[z]
-                avail = vre_avail[z]
-                rel_cut = 0.0
-                if z == "NE_WIND_SOLAR":
-                    # Local N-1 internal corridor thermal limit out of NE_WIND_SOLAR
-                    max_rel_ws = max(0.0, load_eff) + ne_ws_export_cap
-                    if avail > max_rel_ws:
-                        rel_cut = avail - max_rel_ws
-                elif z == "SE_IND":
-                    max_se_ind = max(0.0, load_eff) + 12500.0
-                    if avail > max_se_ind:
-                        rel_cut = avail - max_se_ind
-
-                rem_vre = max(0.0, avail - rel_cut)
-                # Electrical Reliability / Dynamic Stability (CNF): NE non-synchronous VRE cannot exceed
-                # dynamic export corridor + synchronous inertia headroom (~78% of NE load + export minus hydro min)
-                cnf_cut = 0.0
-                if z == "NE_WIND_SOLAR" and rem_vre > 0.0:
-                    other_ne_vre = vre_avail["NE_METRO_DC"] + vre_avail["NE_INTERIOR"]
-                    ne_dyn_cap = max(
-                        0.0,
-                        0.92 * (ne_local_sink_t + ne_sub_export_cap) - SUB_HYDRO_MIN_MW["NE"] - other_ne_vre,
-                    )
-                    if rem_vre > ne_dyn_cap:
-                        cnf_cut = rem_vre - ne_dyn_cap
-                        rem_vre = ne_dyn_cap
-
-                zone_curt_causes[z]["REL"][t] = rel_cut
-                zone_curt_causes[z]["CNF"][t] = cnf_cut
-                vre_after_rel_cnf[z] = rem_vre
-
-            # E. System-wide merit-order hydrothermal + thermal dispatch with exact energy conservation
-            sub_load_target = {s: 0.0 for s in topology.subsystems}
-            for z in topology.zones:
-                sub_load_target[topology.zone_to_subsystem[z]] += max(0.0, zone_net_load_mw[z][t])
-
-            total_load_t = sum(sub_load_target.values())
-            total_bess_t = sum(sub_bess[s][t] for s in topology.subsystems)
-            residual_need = total_load_t - total_bess_t
-
-            # 1) Must-run minimum hydro + nuclear/inflexible thermal committed
-            hydro_min_t = {s: min(SUB_HYDRO_MIN_MW[s], hydro_gwh[s] * 1000.0 * 0.25) for s in topology.subsystems}
-            base_inflex_therm_t = {s: 0.0 for s in topology.subsystems}
-            blk_avail_map: list[tuple[ThermalBlock, float, float, float]] = []
-            for blk in THERMAL_FLEET:
-                seas_m = biomass_season if blk.fuel_type == "biomass" else 1.0
-                p_avail = blk.p_max_mw * therm_avail * seas_m
-                # Nuclear runs baseload; fossil gas/coal contractual inflexibility ~32% (matches real ONS wet-season floor ~6.5 GW)
-                inflex_scale = 0.85 if blk.fuel_type == "nuclear" else 0.30
-                must_run = p_avail * (blk.inflexible_frac * inflex_scale)
-                cvu = self._block_cvu(blk, ptax, brent, ng)
-                base_inflex_therm_t[blk.subsystem] += must_run
-                blk_avail_map.append((blk, p_avail, must_run, cvu))
-
-            # Add excess thermal commitment from D-1 over-forecasting (creates ESS + ENE surplus cuts!)
-            inflex_total = sum(base_inflex_therm_t.values()) + excess_commit_mw
-            base_inflex_therm_t["SE"] += excess_commit_mw
-
-            # 2) Fit VRE into residual demand above hydro_min + inflexible thermal; excess becomes ENE curtailment
-            vre_avail_post_grid = sum(vre_after_rel_cnf.values())
-            max_vre_absorbable = max(0.0, residual_need - sum(hydro_min_t.values()) - inflex_total)
-            ene_cut_sys = max(0.0, vre_avail_post_grid - max_vre_absorbable)
-            if ene_cut_sys > 0.0 and vre_avail_post_grid > 1e-6:
-                # NT-ONS DOP 0022/2025 proportional allocation across VRE zones
-                frac = ene_cut_sys / vre_avail_post_grid
-                for z in topology.zones:
-                    c_ene = vre_after_rel_cnf[z] * frac
-                    zone_curt_causes[z]["ENE"][t] = c_ene
-                    vre_after_rel_cnf[z] -= c_ene
-
-            for z in topology.zones:
-                sub_vre[topology.zone_to_subsystem[z]][t] += vre_after_rel_cnf[z]
-                c_tot = (
-                    zone_curt_causes[z]["ENE"][t]
-                    + zone_curt_causes[z]["CNF"][t]
-                    + zone_curt_causes[z]["REL"][t]
-                )
-                zone_curt_tot[z][t] = c_tot
-                total_curt_mwh += c_tot
-                if z.startswith("NE"):
-                    ne_curt_mwh += c_tot
-
-            # Track hydro & inflexible thermal already dispatched
+                zone_curt_tot[z][t] = hour["zone_curtailment_mw"][z]
+                zone_unserved[z][t] = hour["zone_unserved_mw"][z]
+                for cause, value in hour["zone_curtailment_by_cause"][z].items():
+                    zone_curt_causes[z][cause][t] = value
             for s in topology.subsystems:
-                sub_hydro[s][t] = hydro_min_t[s]
-                sub_thermal[s][t] = base_inflex_therm_t[s]
+                sub_hydro[s][t] = hour["subsystem_hydro_gen_mw"][s]
+                sub_thermal[s][t] = hour["subsystem_thermal_gen_mw"][s]
+                sub_vre[s][t] = hour["subsystem_vre_gen_mw"][s]
+                sub_bess[s][t] = hour["subsystem_bess_net_mw"][s]
+                sub_ear[s][t] = hour["subsystem_ear_pct"][s]
+                sub_cmo[s][t] = hour["subsystem_cmo_brl_mwh"][s]
+                sub_pld[s][t] = hour["subsystem_pld_brl_mwh"][s]
 
-            # Record cost of inflexible thermal & nuclear
-            for blk, p_avail, mr, cvu in blk_avail_map:
-                total_op_cost += mr * cvu
-                total_emissions_tco2 += mr * blk.emissions_tco2_mwh
-            if excess_commit_mw > 0.0:
-                ess_cvu = 285.0 + 20.0 * ng * ptax * 0.3
-                total_op_cost += excess_commit_mw * ess_cvu
-                total_ess_cost += excess_commit_mw * ess_cvu
-                total_emissions_tco2 += excess_commit_mw * 0.42
-
-            # 3) Merit-order stack of flexible hydro (priced at fuel-linked water value + evening ramp tranche) + flexible thermal
-            supplied_so_far = (
-                sum(sub_hydro[s][t] + sub_thermal[s][t] + sub_vre[s][t] + sub_bess[s][t] for s in topology.subsystems)
-            )
-            rem_demand = total_load_t - supplied_so_far
-
-            # If BESS discharge + min hydro + inflex thermal slightly overshot total_load_t, trim cleanly & refund marginal cost
-            if rem_demand < 0.0:
-                overshoot = -rem_demand
-                for s in topology.subsystems:
-                    take = min(overshoot, sub_hydro[s][t])
-                    sub_hydro[s][t] -= take
-                    overshoot -= take
-                if overshoot > 0.0:
-                    for s in topology.subsystems:
-                        take = min(overshoot, sub_thermal[s][t])
-                        sub_thermal[s][t] -= take
-                        total_op_cost = max(0.0, total_op_cost - take * 140.0)
-                        overshoot -= take
-                rem_demand = 0.0
-
-            # Evening solar-drop ramp factor (18h-21h DESSEM peaking pressure)
-            is_evening_ramp = 18 <= h <= 21
-            ramp_adder = 55.0 * (fuel_cvu_ref / 270.0) if is_evening_ramp else 0.0
-
-            # Build merit stack: (marginal_cost, kind, subsystem, cap_mw, emissions_rate)
-            stack: list[tuple[float, str, str, float, float]] = []
-            for s in topology.subsystems:
-                ear_s = 100.0 * hydro_gwh[s] / SUB_HYDRO_MAX_GWH[s]
-                ena_ratio_s = world.hydro_inflow_mw[s][t] / max(1000.0, sub_mlt_ena[s])
-                wv = self._water_value_brl_mwh(ear_s, cvar_av, fuel_cvu_ref=fuel_cvu_ref, ena_ratio=ena_ratio_s)
-                # Physical run-of-river & regional export cap: prevents dry-season N (Belo Monte) / S over-turbination!
-                if s == "N":
-                    phys_hydro_cap = min(SUB_HYDRO_MAX_MW[s], 1.25 * world.hydro_inflow_mw[s][t] + 3200.0)
-                elif s == "S":
-                    phys_hydro_cap = min(SUB_HYDRO_MAX_MW[s], 1.40 * world.hydro_inflow_mw[s][t] + 4800.0)
-                else:
-                    phys_hydro_cap = SUB_HYDRO_MAX_MW[s]
-                # Subsystem cannot export hydro beyond its own load + inter-subsystem transfer headroom
-                tx_hydro_cap = max(sub_hydro[s][t], sub_load_target[s] + sub_hydro_export_cap[s] - sub_vre[s][t])
-                eff_cap = min(phys_hydro_cap, tx_hydro_cap)
-                h_avail = max(0.0, min(eff_cap - sub_hydro[s][t], hydro_gwh[s] * 1000.0 * 0.45))
-                if h_avail > 0.0:
-                    # Split hydro into base tranche (82%) and peaking/ramp-constrained tranche (18% at higher shadow cost)
-                    h_base = h_avail * 0.82
-                    h_peak = h_avail - h_base
-                    stack.append((wv, "hydro", s, h_base, 0.0))
-                    stack.append((wv + 65.0 + ramp_adder, "hydro", s, h_peak, 0.0))
-            for blk, p_avail, mr, cvu in blk_avail_map:
-                flex_cap = max(0.0, p_avail - mr)
-                if flex_cap > 0.0:
-                    stack.append((cvu, "thermal", blk.subsystem, flex_cap, blk.emissions_tco2_mwh))
-
-            stack.sort(key=lambda item: item[0])
-            marginal_cmo = PLD_FLOOR_BRL_MWH
-            if ene_cut_sys > 1.0:
-                marginal_cmo = PLD_FLOOR_BRL_MWH
-
-            for mc, kind, s, cap, em_rate in stack:
-                if rem_demand <= 1e-6:
-                    break
-                take = min(rem_demand, cap)
-                if kind == "hydro":
-                    sub_hydro[s][t] += take
-                else:
-                    sub_thermal[s][t] += take
-                # Water value enters economic cost as opportunity cost; thermal as direct fuel cost
-                total_op_cost += take * mc
-                total_emissions_tco2 += take * em_rate
-                marginal_cmo = max(marginal_cmo, mc)
-                rem_demand -= take
-
-            # 4) Any remaining unserved demand -> allocate to deficit zones (weighted by load) & set deficit CMO
-            if rem_demand > 1e-6:
-                marginal_cmo = 8327.76  # Official PDE deficit cost (BRL/MWh)
-                total_unserved_mwh += rem_demand
-                load_pos_sum = max(1.0, sum(max(0.0, zone_net_load_mw[z][t]) for z in topology.zones))
-                for z in topology.zones:
-                    zone_unserved[z][t] = rem_demand * (max(0.0, zone_net_load_mw[z][t]) / load_pos_sum)
-
-            # 5) Update subsystem EAR (hydro balance) and compute subsystem CMO / PLD
-            for s in topology.subsystems:
-                inflow_gwh = world.hydro_inflow_mw[s][t] / 1000.0
-                turb_gwh = sub_hydro[s][t] / 1000.0
-                hydro_gwh[s] = max(0.0, min(SUB_HYDRO_MAX_GWH[s], hydro_gwh[s] + inflow_gwh - turb_gwh))
-                ear_pct = 100.0 * hydro_gwh[s] / SUB_HYDRO_MAX_GWH[s]
-                sub_ear[s][t] = ear_pct
-                # Regional CMO spread when NE export/reliability/energetic curtailment binds (NE decouples to PLD floor!)
-                cmo_s = marginal_cmo
-                if s == "NE" and zone_curt_tot["NE_WIND_SOLAR"][t] > 50.0:
-                    cmo_s = PLD_FLOOR_BRL_MWH
-                sub_cmo[s][t] = cmo_s
-                sub_pld[s][t] = min(PLD_HOURLY_CAP_BRL_MWH, max(PLD_FLOOR_BRL_MWH, cmo_s))
+        bess_soc = state.bess_soc_mwh
+        total_op_cost = state.total_op_cost
+        total_ess_cost = state.total_ess_cost
+        total_emissions_tco2 = state.total_emissions_tco2
+        total_curt_mwh = state.total_curt_mwh
+        ne_curt_mwh = state.ne_curt_mwh
+        total_unserved_mwh = state.total_unserved_mwh
+        total_fc_abs_err = state.total_fc_abs_err
+        total_actual_load_mwh = state.total_actual_load_mwh
 
         # Terminal BESS SoC valuation (anti-gaming closure: draining initial 50% SoC pays replacement marginal cost;
         # ending above initial SoC is credited at average subsystem PLD so no policy can harvest free end-of-horizon energy!)
@@ -655,6 +766,8 @@ class SINSupplySimulator:
             "subsystem_ear_pct": sub_ear,
             "subsystem_cmo_brl_mwh": sub_cmo,
             "subsystem_pld_brl_mwh": sub_pld,
+            "terminal_hydro_gwh": dict(state.hydro_gwh),
+            "terminal_bess_soc_mwh": dict(state.bess_soc_mwh),
             "predicted_net_load_mw": pred_net_load,
             "predicted_curtailment_mw": pred_curt,
             "predicted_pld_brl_mwh": pred_pld,

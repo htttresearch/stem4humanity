@@ -44,14 +44,12 @@ class CouplingBus:
             SlotSpec(
                 slot_id="bus.flexibility_coordinator",
                 owner_module="coupling_bus",
-                description="Coordinates shiftable/curtailable end-use demand across S2 & S3 using S1 price/curtailment signals.",
-                input_schema=("observation", "flex_envelope", "forecast_signals"),
-                output_schema=("zone_shift_mw", "archetype_shift_mw"),
+                description="Requests zonal hourly load shifts in MW at S3, using S2 flexibility and S1 signals.",
+                input_schema=("observation", "flex_envelope", "feeder_headroom_mw", "sin_signals"),
+                output_schema=("zone_shift_mw",),
                 max_inference_ms_per_day=40.0,
             )
         ]
-        slots.extend(self.enduse_sim.exposed_slots())
-        slots.extend(self.dist_sim.exposed_slots())
         slots.extend(self.sin_sim.exposed_slots())
         if self.isolated_sim is not None:
             slots.extend(self.isolated_sim.exposed_slots())
@@ -67,6 +65,11 @@ class CouplingBus:
 
     def active_slot_names(self) -> dict[str, str]:
         return {k: v[0] for k, v in self._slots.items()}
+
+    def start_episode(self, world, load_reference, *, battery_zones, pump=None):
+        from brsimlab.chassis.episode import CausalEpisode
+
+        return CausalEpisode(self, world, load_reference, battery_zones=battery_zones, pump=pump)
 
     def run(
         self,

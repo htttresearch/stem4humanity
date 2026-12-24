@@ -564,7 +564,7 @@ def main(argv: list[str] | None = None) -> int:
     for cmd_name, help_str in (
         ("run-rg01", "Run F0->F3 real-data pipeline & RG-01 Usability Ladder (S1+S2+S3)."),
         ("run-rg02", "Run 5-simulator Water-Energy-Agro-Resilience Nexus & RG-02 Usability Ladder (S1+S2+S3+S4+S6)."),
-        ("inspect", "Inspect active simulators, 8 exposed ML slot contracts, and empirical data warehouses."),
+        ("inspect", "Inspect simulator modules, connected ML slots and data provenance."),
         ("backtest", "Run 4-season empirical ONS validation (Wet/Autumn/Dry/Spring) with duck-curve & cause mix."),
         ("stress-test", "Run 5-simulator counterfactual shock suite (BASE, DROUGHT, FUEL, VRE, EXTREME_ALL)."),
     ):
@@ -579,7 +579,120 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--val-worlds", type=int, default=6)
         p.add_argument("--ood-worlds", type=int, default=8)
 
+    from brsimlab.lab.goals import OPEN_MISSIONS
+
+    for name in ("mission", "session", "validate-policy", "evaluate-policy", "historical-audit", "calibrate-cuts", "rebuild-curtailment"):
+        p = sub.add_parser(name)
+        p.add_argument("--mission", choices=OPEN_MISSIONS, default="NE-RENEWABLES")
+        for key, value in (
+            ("ons-path", DEFAULT_ONS_PATH), ("energy-db", DEFAULT_ENERGY_DB), ("agro-db", DEFAULT_AGRO_DB),
+            ("agro-geo", DEFAULT_AGRO_GEO),
+        ):
+            p.add_argument(f"--{key}", type=Path, default=value)
+        if name in {"mission", "session", "validate-policy", "evaluate-policy"}:
+            p.add_argument("--round-manifest", type=Path)
+        if name in {"validate-policy", "evaluate-policy"}:
+            p.add_argument("package", type=Path)
+        if name == "evaluate-policy":
+            p.add_argument("--submission-ledger", required=True, type=Path)
+            p.add_argument("--trajectory-dir", type=Path, help="Operator-only directory for evaluation trajectories")
+        if name in {"historical-audit", "calibrate-cuts", "rebuild-curtailment"}:
+            p.add_argument("--raw-dir", type=Path, required=True)
+        if name == "historical-audit":
+            p.add_argument("--forecast-dir", type=Path, required=True)
+            p.add_argument("--aligned", type=Path)
+        if name == "calibrate-cuts":
+            p.add_argument("--progress", type=Path, required=True)
+        if name == "rebuild-curtailment":
+            p.add_argument("--out-db", type=Path, required=True)
+
     args = parser.parse_args(argv)
+    if args.cmd in {"mission", "session", "validate-policy", "evaluate-policy"}:
+        from brsimlab.lab.research import ResearchSession
+
+        research = ResearchSession.create(args.mission, ons_path=args.ons_path, energy_db=args.energy_db,
+                                          agro_db=args.agro_db, agro_geo=args.agro_geo,
+                                          round_manifest=args.round_manifest)
+        if args.cmd == "session":
+            from brsimlab.lab.session_io import serve
+
+            serve(research)
+            return 0
+        if args.cmd == "mission":
+            report = research.describe()
+        elif args.cmd == "validate-policy":
+            report = research.validate(args.package)
+        else:
+            from brsimlab.lab.policy import PolicyPackage, evaluate_package
+
+            package = PolicyPackage.load(args.package)
+            args.submission_ledger.parent.mkdir(parents=True, exist_ok=True)
+            from contextlib import ExitStack
+
+            with ExitStack() as resources:
+                ledger = None
+
+                def write_record(row):
+                    ledger.write(json.dumps(row, allow_nan=False) + "\n")
+                    ledger.flush()
+
+                def reserve_submission():
+                    nonlocal ledger
+                    ledger = resources.enter_context(args.submission_ledger.open("x", encoding="utf-8"))
+                    entry = {"status": "frozen", "mission": args.mission, "package": package.sha256}
+                    if research.round_calendar:
+                        entry["round_manifest_sha256"] = research.round_calendar.sha256
+                    write_record(entry)
+
+                def write_trajectory(index, label, trajectory):
+                    import gzip
+
+                    args.trajectory_dir.mkdir(parents=True, exist_ok=True)
+                    path = args.trajectory_dir / f"week-{index + 1:02d}-{label.replace(':', '-')}.json.gz"
+                    with gzip.open(path, "xt", encoding="utf-8") as stream:
+                        json.dump(trajectory, stream, ensure_ascii=False, allow_nan=False)
+
+                report = evaluate_package(research, package, "final", on_ready=reserve_submission,
+                                          on_episode=write_record,
+                                          on_trajectory=write_trajectory if args.trajectory_dir else None)
+                write_record({"status": "complete", "report": report})
+        print(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False))
+        return 0
+    if args.cmd == "rebuild-curtailment":
+        from brsimlab.data.fetch_p0 import rebuild_curtailment_db
+
+        print(json.dumps(rebuild_curtailment_db(args.energy_db, args.raw_dir, args.out_db), indent=2))
+        return 0
+    if args.cmd == "historical-audit":
+        from brsimlab.data.historical import audit_history
+
+        from dataclasses import asdict
+
+        if args.aligned:
+            with args.aligned.open("w", encoding="utf-8") as aligned:
+                def record(value):
+                    row = asdict(value)
+                    aligned.write(json.dumps(row, default=lambda v: v.isoformat()) + "\n")
+
+                result = audit_history(args.raw_dir, args.forecast_dir, on_aligned=record)
+        else:
+            result = audit_history(args.raw_dir, args.forecast_dir)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "calibrate-cuts":
+        from brsimlab.data.empirical_calibrator import calibrate_curtailment_mechanisms
+        from brsimlab.lab.research import ResearchSession
+
+        research = ResearchSession.create("NE-RENEWABLES", ons_path=args.ons_path, energy_db=args.energy_db,
+                                          agro_db=args.agro_db, agro_geo=args.agro_geo)
+
+        def record_candidate(row):
+            _append_jsonl(args.progress, {"status": "preliminary", **row})
+            print(f"Calibração preliminar, perda {row['train_loss']:.5f}", file=sys.stderr, flush=True)
+
+        report = calibrate_curtailment_mechanisms(research, args.raw_dir, on_candidate=record_candidate)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0
     if args.cmd == "inspect":
         from brsimlab.lab.env import LabEnvironment
 

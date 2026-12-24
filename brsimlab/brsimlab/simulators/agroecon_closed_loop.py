@@ -22,6 +22,11 @@ from brsimlab.chassis.topology import BrazilTopology
 from brsimlab.simulators.agroecon_bridge import AgroEconPlugInBridge
 
 
+# Illustrative amount reaching the field per MWh of pumping. Demand in MWh is the
+# legacy envelope's equivalent at this yield, not a measurement of crop water.
+IRRIGATION_YIELD_M3_MWH = 500.0
+
+
 class AgroEconClosedLoopSimulator:
     """S6 closed-loop agro-energy simulator exchanging irrigation, bagasse, diesel, and H2V-NPK with S1-S3."""
 
@@ -155,6 +160,17 @@ class AgroEconClosedLoopSimulator:
                     h2v_mw[z][t] = 0.12 * hcap
         return {"irrigation_mw": irrig_mw, "bagasse_export_mw": bagasse_mw, "h2v_load_mw": h2v_mw}
 
+    @staticmethod
+    def dispatch_hour(need_mwh, bagasse_cap_mw, h2v_cap_mw, bagasse_used_mwh, requested, *, irrigated_mwh):
+        """Return clipped irrigation (S3), bagasse and electrolysis (S1) for one hour."""
+        ir, bg, h2 = requested
+        daily_budget = bagasse_cap_mw * 24.0 * 0.55
+        return (
+            max(0.0, min(need_mwh * 0.22, need_mwh - irrigated_mwh, ir)),
+            max(0.0, min(bagasse_cap_mw, bg, max(0.0, daily_budget - bagasse_used_mwh))),
+            max(0.0, min(h2v_cap_mw, h2)),
+        )
+
     def simulate(
         self,
         *,
@@ -215,11 +231,10 @@ class AgroEconClosedLoopSimulator:
 
                 for h in range(24):
                     t = d * 24 + h
-                    # Clip to physical equipment limits
-                    ir = max(0.0, min(need_d * 0.22, irrig_mw[z][t]))
-                    bg = max(0.0, min(bcap, bagasse_mw[z][t], max(0.0, daily_bagasse_budget - bagasse_used_d)))
-                    h2 = max(0.0, min(hcap, h2v_mw[z][t]))
-
+                    ir, bg, h2 = self.dispatch_hour(
+                        need_d, bcap, hcap, bagasse_used_d, (irrig_mw[z][t], bagasse_mw[z][t], h2v_mw[z][t]),
+                        irrigated_mwh=deliv_d,
+                    )
                     deliv_d += ir
                     bagasse_used_d += bg
                     dist_grid_delta_mw[z][t] = ir
@@ -310,6 +325,7 @@ class AgroEconClosedLoopSimulator:
             "invariants_checked": invariants_checked,
             "kpis": {
                 "s6_irrigation_mwh": total_irrig_mwh,
+                "s6_irrigation_useful_m3": total_irrig_mwh * IRRIGATION_YIELD_M3_MWH,
                 "s6_irrigation_shortfall_mwh": total_irrig_shortfall_mwh,
                 "s6_crop_yield_loss_brl": crop_yield_loss_brl,
                 "s6_bagasse_export_mwh": total_bagasse_mwh,

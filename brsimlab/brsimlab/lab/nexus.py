@@ -142,6 +142,58 @@ def evaluate_rg02_pareto(
     }
 
 
+def evaluate_nexus_closure(bus, ood_worlds, real_world, promoted_bundles, *, base_ood=None, base_real=None):
+    """Shared RG-02 closure, including its legacy artifact ablations."""
+    def run(bundles, worlds):
+        bus.clear_slots()
+        try:
+            for b in bundles:
+                bus.plug_slot(b.proposal.target_slot, b.artifact_id, b.slot_callable)
+                for sid, fn in b.extra_slots.items():
+                    bus.plug_slot(sid, f"{b.artifact_id}:{sid}", fn)
+            return [bus.run(w, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM) for w in worlds]
+        finally:
+            bus.clear_slots()
+
+    if base_ood is None:
+        base_ood = run([], ood_worlds)
+    if base_real is None:
+        base_real = run([], [real_world])[0]
+    full_ood, full_real = run(promoted_bundles, ood_worlds), run(promoted_bundles, [real_world])[0]
+
+    ood_pareto = evaluate_rg02_pareto(RG02_SPEC, base_ood, full_ood)
+    real_pareto = evaluate_rg02_pareto(RG02_SPEC, [base_real], [full_real])
+
+    ablation: dict[str, Any] = {}
+    full_cost = ood_pareto["nexus_cost_reduction_pct"]["mean"]
+    full_curt = ood_pareto["ne_curtailment_reduction_pct"]["mean"]
+    full_dies = ood_pareto["sisol_diesel_reduction_pct"]["mean"]
+    for omitted in promoted_bundles:
+        subset = [b for b in promoted_bundles if b.artifact_id != omitted.artifact_id]
+        sub_ood = run(subset, ood_worlds)
+        sp = evaluate_rg02_pareto(RG02_SPEC, base_ood, sub_ood)
+        mc = round(full_cost - sp["nexus_cost_reduction_pct"]["mean"], 3)
+        mk = round(full_curt - sp["ne_curtailment_reduction_pct"]["mean"], 3)
+        md = round(full_dies - sp["sisol_diesel_reduction_pct"]["mean"], 3)
+        ablation[omitted.artifact_id] = {
+            "target_slot": omitted.proposal.target_slot,
+            "marginal_nexus_cost_lift_pp": mc,
+            "marginal_ne_curt_lift_pp": mk,
+            "marginal_sisol_diesel_lift_pp": md,
+            "verified_positive_contributor": (mc > 0.05) or (mk > 0.5) or (md > 1.0),
+        }
+
+    all_contrib = all(v["verified_positive_contributor"] for v in ablation.values())
+    return {
+        "rung": "R5_rg02_nexus_closure",
+        "passed": ood_pareto["passed_all_pareto_gates"] and all_contrib,
+        "ood_pareto": ood_pareto,
+        "real_2026_sim2real_pareto": real_pareto,
+        "leave_one_out_ablation": ablation,
+        "all_subtasks_verified_contributors": all_contrib,
+    }
+
+
 def make_smart_s4_dispatcher(bess_depth: float = 0.96, spin_margin: float = 0.02):
     """Grid-forming PV+BESS microgrid dispatcher: absorbs midday PV surplus & peak-aware evening/night diesel displacement."""
     def dispatch_fn(
@@ -465,58 +517,16 @@ class AutonomousNexusResearchAgent:
                     }
                     break
 
-        # 3. R5 RG-02 Composed Goal Closure + Leave-One-Slot-Out Attribution Audit
-        self._install_bundles(promoted_bundles)
-        full_ood = [self.bus.run(w, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM) for w in self.ood_worlds]
-        full_real = self.bus.run(self.real_world, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM)
-        self.bus.clear_slots()
-
-        ood_pareto = evaluate_rg02_pareto(RG02_SPEC, base_ood, full_ood)
-        real_pareto = evaluate_rg02_pareto(RG02_SPEC, [base_real], [full_real])
-
-        ablation: dict[str, Any] = {}
-        full_cost = ood_pareto["nexus_cost_reduction_pct"]["mean"]
-        full_curt = ood_pareto["ne_curtailment_reduction_pct"]["mean"]
-        full_dies = ood_pareto["sisol_diesel_reduction_pct"]["mean"]
-        for omitted in promoted_bundles:
-            subset = [b for b in promoted_bundles if b.artifact_id != omitted.artifact_id]
-            self._install_bundles(subset)
-            sub_ood = [self.bus.run(w, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM) for w in self.ood_worlds]
-            self.bus.clear_slots()
-            sp = evaluate_rg02_pareto(RG02_SPEC, base_ood, sub_ood)
-            mc = round(full_cost - sp["nexus_cost_reduction_pct"]["mean"], 3)
-            mk = round(full_curt - sp["ne_curtailment_reduction_pct"]["mean"], 3)
-            md = round(full_dies - sp["sisol_diesel_reduction_pct"]["mean"], 3)
-            ablation[omitted.artifact_id] = {
-                "target_slot": omitted.proposal.target_slot,
-                "marginal_nexus_cost_lift_pp": mc,
-                "marginal_ne_curt_lift_pp": mk,
-                "marginal_sisol_diesel_lift_pp": md,
-                "verified_positive_contributor": (mc > 0.05) or (mk > 0.5) or (md > 1.0),
-            }
-
-        all_contrib = all(v["verified_positive_contributor"] for v in ablation.values())
         return {
             "goal_id": RG02_SPEC.goal_id,
             "oracle_headroom_bracket": oracle_bracket,
             "registry_summary": self.registry.summary(),
             "ladder_reports": ladder_reports,
-            "r5_goal_closure": {
-                "rung": "R5_rg02_nexus_closure",
-                "passed": ood_pareto["passed_all_pareto_gates"] and all_contrib,
-                "ood_pareto": ood_pareto,
-                "real_2026_sim2real_pareto": real_pareto,
-                "leave_one_out_ablation": ablation,
-                "all_subtasks_verified_contributors": all_contrib,
-            },
+            "r5_goal_closure": evaluate_nexus_closure(
+                self.bus, self.ood_worlds, self.real_world, promoted_bundles,
+                base_ood=base_ood, base_real=base_real,
+            ),
         }
-
-    def _install_bundles(self, bundles: list[ArtifactBundle]) -> None:
-        self.bus.clear_slots()
-        for b in bundles:
-            self.bus.plug_slot(b.proposal.target_slot, b.artifact_id, b.slot_callable)
-            for esid, efn in b.extra_slots.items():
-                self.bus.plug_slot(esid, f"{b.artifact_id}:{esid}", efn)
 
     def _record_and_promote(self, art, rep, bundles, slots, reports):
         reports.append(

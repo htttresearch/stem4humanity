@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from brsimlab.chassis.contracts import InvariantViolation, ObservationPacket, SlotSpec, WorldSample
@@ -233,6 +234,12 @@ _DIURNAL_MIL = (
 )
 
 
+@dataclass(frozen=True)
+class MicrogridStock:
+    soc_mwh: float
+    fuel_l: float
+
+
 class IsolatedMicrogridsSimulator:
     """S4 simulator: Amazon SISOL + Military resilient microgrids with diesel/PV/BESS + barge logistics."""
 
@@ -298,6 +305,145 @@ class IsolatedMicrogridsSimulator:
             "allow_auto_pv_charge": allow_auto_pv_charge,
         }
 
+    @staticmethod
+    def initial_stocks(clusters):
+        return {c.cluster_id: MicrogridStock(c.bess_energy_mwh * 0.5,
+                                             c.tank_capacity_liters * c.initial_tank_frac) for c in clusters}
+
+    @staticmethod
+    def days_to_delivery(cluster: MicrogridCluster, day: str) -> int:
+        # Shared synthetic logistics calendar. Episode starts do not reset the schedule.
+        elapsed = (date.fromisoformat(day) - date(2024, 1, 1)).days
+        return -elapsed % cluster.delivery_interval_days
+
+    def dispatch_hour(
+        self, world: WorldSample, c: MicrogridCluster, stock: MicrogridStock, t: int,
+        requested_mw: float, spin_fraction: float, auto_charge: bool, base_diesel_brl_l: float,
+    ) -> tuple[MicrogridStock, dict[str, Any]]:
+        """Resolve one isolated cluster's energy, fuel and BESS ledgers."""
+        soc, tank_l = stock.soc_mwh, stock.fuel_l
+        bess_eff = 0.94
+        drought = world.regime.drought_severity
+        diurnal = _DIURNAL_MIL if c.kind == "military" else _DIURNAL_SISOL
+        barge_eff = max(0.38, 1.0 - c.drought_barge_sensitivity * drought)
+        freight_surcharge = c.base_logistics_surcharge_brl_l * (1.0 + 1.35 * c.drought_barge_sensitivity * drought)
+        day = t // 24
+        h = t % 24
+
+        accepted_l = 0.0
+        # Scheduled river-barge / tanker delivery at start of delivery cycle
+        if h == 0 and self.days_to_delivery(c, world.dates[day]) == 0:
+            deliv = c.delivery_base_liters * barge_eff
+            new_tank = min(c.tank_capacity_liters, tank_l + deliv)
+            accepted_l = new_tank - tank_l
+            tank_l = new_tank
+
+        # Hourly load with realistic tropical AC heat sensitivity
+        cdd = max(0.0, world.temp_c[c.parent_zone][t] - 26.0)
+        load_mw = c.avg_load_mw * diurnal[h] * (1.0 + 0.018 * cdd)
+
+        # Available PV generation (capped at local solar CF * installed PV)
+        pv_avail = c.pv_cap_mw * world.solar_cf[c.parent_zone][t] * 0.84
+
+        # Minimum spinning diesel floor requested by policy (legacy keeps gensets spinning -> curtails PV!)
+        spin_floor = max(0.0, min(0.50, spin_fraction)) * load_mw
+
+        # Requested BESS action (-charge, +discharge) bounded by power and SoC
+        # IMPORTANT: Never charge BESS from diesel — charging is capped by actual PV surplus!
+        req_bess = max(-c.bess_power_mw, min(c.bess_power_mw, requested_mw))
+        pv_direct_cap = max(0.0, load_mw - spin_floor)
+        pv_direct = min(pv_avail, pv_direct_cap)
+        pv_surplus = max(0.0, pv_avail - pv_direct)
+
+        if req_bess < 0.0:
+            max_chg_soc = (c.bess_energy_mwh - soc) / bess_eff
+            # Charge strictly from PV surplus (never burn diesel to charge batteries!)
+            chg_mw = min(-req_bess, pv_surplus, max(0.0, max_chg_soc))
+            bess_net = -chg_mw
+            pv_used = pv_direct + chg_mw
+            pv_excess = pv_surplus - chg_mw
+        else:
+            # If smart grid-forming mode is on and PV surplus exists, auto-charge instead of curtailing PV!
+            if auto_charge and pv_surplus > 1e-3:
+                max_chg_soc = (c.bess_energy_mwh - soc) / bess_eff
+                chg_mw = min(c.bess_power_mw, pv_surplus, max(0.0, max_chg_soc))
+                bess_net = -chg_mw
+                pv_used = pv_direct + chg_mw
+                pv_excess = pv_surplus - chg_mw
+            else:
+                max_dis = soc * bess_eff
+                # Only discharge up to remaining load after direct PV (minus spin floor)
+                rem_need = max(0.0, load_mw - spin_floor - pv_direct)
+                bess_net = min(req_bess, rem_need, max(0.0, max_dis))
+                pv_used = pv_direct
+                pv_excess = pv_surplus
+
+        # Update BESS SoC conservatively
+        if bess_net < 0.0:
+            soc += (-bess_net) * bess_eff
+        else:
+            soc -= bess_net / bess_eff
+        soc = max(0.0, min(c.bess_energy_mwh, soc))
+
+        # Diesel genset covers remaining need (bounded by diesel capacity AND tank fuel!)
+        diesel_need = max(0.0, load_mw - bess_net - pv_used)
+        diesel_gen = min(c.diesel_cap_mw, diesel_need)
+        fuel_needed = self._diesel_fuel_liters(
+            diesel_gen, c.diesel_cap_mw, c.diesel_opt_l_per_mwh, c.diesel_idle_l_per_h_per_mw
+        )
+        if fuel_needed > tank_l and diesel_gen > 1e-6:
+            # Fuel stockout! Scale diesel output down to remaining tank inventory
+            scale = max(0.0, tank_l / max(1e-6, fuel_needed))
+            diesel_gen *= scale
+            fuel_needed = tank_l
+        tank_l = max(0.0, tank_l - fuel_needed)
+
+        # If BESS+PV+Diesel slightly exceeded load (e.g. aggressive discharge), trim BESS discharge cleanly
+        supply_raw = pv_used + bess_net + diesel_gen
+        if supply_raw > load_mw + 1e-4:
+            overshoot = supply_raw - load_mw
+            trim_pv = min(overshoot, pv_used)
+            pv_used -= trim_pv
+            pv_excess += trim_pv
+            overshoot -= trim_pv
+            if overshoot > 1e-4 and bess_net > 0.0:
+                trim_b = min(overshoot, bess_net)
+                bess_net -= trim_b
+                soc = min(c.bess_energy_mwh, soc + trim_b / bess_eff)
+
+        unserved = max(0.0, load_mw - (pv_used + bess_net + diesel_gen))
+
+        # Strict runtime hourly energy conservation check per microgrid!
+        bal_err = abs((pv_used + bess_net + diesel_gen + unserved) - load_mw)
+        if bal_err > 1e-2:
+            raise InvariantViolation(
+                f"s4_microgrid_energy_balance_{c.cluster_id}",
+                f"t={t}: imbalance={bal_err:.4f} MW",
+            )
+
+        # Check strategic autonomy reserve floor (hours of avg load covered by tank + BESS)
+        l_per_h_avg = c.avg_load_mw * c.diesel_opt_l_per_mwh
+        autonomy_h = (tank_l / max(1.0, l_per_h_avg)) + (soc / max(1.0, c.avg_load_mw))
+        breach = autonomy_h < c.min_reserve_autonomy_hours
+
+        price_l = base_diesel_brl_l + freight_surcharge
+        fuel_cost = fuel_needed * price_l
+        voll_cost = unserved * c.voll_brl_mwh
+
+        expected = stock.soc_mwh - (bess_net * bess_eff if bess_net < 0 else bess_net / bess_eff)
+        if (abs(soc - expected) > 1e-7 or not 0 <= soc <= c.bess_energy_mwh
+                or not 0 <= tank_l <= c.tank_capacity_liters
+                or abs(tank_l - (stock.fuel_l + accepted_l - fuel_needed)) > 1e-7):
+            raise InvariantViolation("s4_stock_balance", f"{c.cluster_id} at {t}")
+        return MicrogridStock(soc, tank_l), {
+            "load_mw": load_mw, "pv_used_mw": pv_used, "diesel_mw": diesel_gen,
+            "pv_curtailment_mw": pv_excess, "unserved_mw": unserved,
+            "battery_mw": bess_net, "battery_requested_mw": requested_mw,
+            "fuel_used_l": fuel_needed, "fuel_delivery_l": accepted_l,
+            "fuel_cost_brl": fuel_cost, "voll_cost_brl": voll_cost,
+            "reserve_breach": breach, "autonomy_h": autonomy_h,
+        }
+
     def simulate(
         self,
         *,
@@ -332,7 +478,6 @@ class IsolatedMicrogridsSimulator:
         min_spin_map = pol.get("min_diesel_spin_frac", {c.cluster_id: [0.0] * n for c in self.clusters})
         auto_pv_chg_map = pol.get("allow_auto_pv_charge", {c.cluster_id: True for c in self.clusters})
 
-        bess_eff = 0.94
         total_diesel_l = 0.0
         total_fuel_cost_brl = 0.0
         total_voll_brl = 0.0
@@ -351,12 +496,8 @@ class IsolatedMicrogridsSimulator:
             soc_init = c.bess_energy_mwh * 0.50
             soc = soc_init
             tank_l = c.tank_capacity_liters * c.initial_tank_frac
-            diurnal = _DIURNAL_MIL if c.kind == "military" else _DIURNAL_SISOL
-            solar_z = world.solar_cf[c.parent_zone]
-            temp_z = world.temp_c[c.parent_zone]
 
             # River-barge drought bottleneck: low Amazon river draft shrinks barge payload & spikes freight surcharge!
-            barge_eff = max(0.38, 1.0 - c.drought_barge_sensitivity * drought)
             freight_surcharge = c.base_logistics_surcharge_brl_l * (1.0 + 1.35 * c.drought_barge_sensitivity * drought)
 
             c_diesel_l = 0.0
@@ -366,111 +507,23 @@ class IsolatedMicrogridsSimulator:
             c_load_tot = 0.0
             c_breach_h = 0
 
+            stock = MicrogridStock(soc_init, tank_l)
             for t in range(n):
-                day = t // 24
-                h = t % 24
-
-                # Scheduled river-barge / tanker delivery at start of delivery cycle
-                if h == 0 and day > 0 and (day % c.delivery_interval_days == 0):
-                    deliv = c.delivery_base_liters * barge_eff
-                    tank_l = min(c.tank_capacity_liters, tank_l + deliv)
-
-                # Hourly load with realistic tropical AC heat sensitivity
-                cdd = max(0.0, temp_z[t] - 26.0)
-                load_mw = c.avg_load_mw * diurnal[h] * (1.0 + 0.018 * cdd)
+                stock, hour = self.dispatch_hour(
+                    world, c, stock, t, bess_target_map[c.cluster_id][t],
+                    min_spin_map[c.cluster_id][t], auto_pv_chg_map.get(c.cluster_id, True),
+                    base_diesel_brl_l[t // 24],
+                )
+                soc, tank_l = stock.soc_mwh, stock.fuel_l
+                load_mw, fuel_needed = hour["load_mw"], hour["fuel_used_l"]
+                fuel_cost, voll_cost = hour["fuel_cost_brl"], hour["voll_cost_brl"]
+                unserved, pv_excess, pv_used = hour["unserved_mw"], hour["pv_curtailment_mw"], hour["pv_used_mw"]
                 c_load_tot += load_mw
                 total_load_mwh += load_mw
-
-                # Available PV generation (capped at local solar CF * installed PV)
-                pv_avail = c.pv_cap_mw * solar_z[t] * 0.84
-
-                # Minimum spinning diesel floor requested by policy (legacy keeps gensets spinning -> curtails PV!)
-                spin_floor = max(0.0, min(0.50, min_spin_map[c.cluster_id][t])) * load_mw
-
-                # Requested BESS action (-charge, +discharge) bounded by power and SoC
-                # IMPORTANT: Never charge BESS from diesel — charging is capped by actual PV surplus!
-                req_bess = max(-c.bess_power_mw, min(c.bess_power_mw, bess_target_map[c.cluster_id][t]))
-                pv_direct_cap = max(0.0, load_mw - spin_floor)
-                pv_direct = min(pv_avail, pv_direct_cap)
-                pv_surplus = max(0.0, pv_avail - pv_direct)
-
-                if req_bess < 0.0:
-                    max_chg_soc = (c.bess_energy_mwh - soc) / bess_eff
-                    # Charge strictly from PV surplus (never burn diesel to charge batteries!)
-                    chg_mw = min(-req_bess, pv_surplus, max(0.0, max_chg_soc))
-                    bess_net = -chg_mw
-                    pv_used = pv_direct + chg_mw
-                    pv_excess = pv_surplus - chg_mw
-                else:
-                    # If smart grid-forming mode is on and PV surplus exists, auto-charge instead of curtailing PV!
-                    if auto_pv_chg_map.get(c.cluster_id, True) and pv_surplus > 1e-3:
-                        max_chg_soc = (c.bess_energy_mwh - soc) / bess_eff
-                        chg_mw = min(c.bess_power_mw, pv_surplus, max(0.0, max_chg_soc))
-                        bess_net = -chg_mw
-                        pv_used = pv_direct + chg_mw
-                        pv_excess = pv_surplus - chg_mw
-                    else:
-                        max_dis = soc * bess_eff
-                        # Only discharge up to remaining load after direct PV (minus spin floor)
-                        rem_need = max(0.0, load_mw - spin_floor - pv_direct)
-                        bess_net = min(req_bess, rem_need, max(0.0, max_dis))
-                        pv_used = pv_direct
-                        pv_excess = pv_surplus
-
-                # Update BESS SoC conservatively
-                if bess_net < 0.0:
-                    soc += (-bess_net) * bess_eff
-                else:
-                    soc -= bess_net / bess_eff
-                soc = max(0.0, min(c.bess_energy_mwh, soc))
-
-                # Diesel genset covers remaining need (bounded by diesel capacity AND tank fuel!)
-                diesel_need = max(0.0, load_mw - bess_net - pv_used)
-                diesel_gen = min(c.diesel_cap_mw, diesel_need)
-                fuel_needed = self._diesel_fuel_liters(
-                    diesel_gen, c.diesel_cap_mw, c.diesel_opt_l_per_mwh, c.diesel_idle_l_per_h_per_mw
-                )
-                if fuel_needed > tank_l and diesel_gen > 1e-6:
-                    # Fuel stockout! Scale diesel output down to remaining tank inventory
-                    scale = max(0.0, tank_l / max(1e-6, fuel_needed))
-                    diesel_gen *= scale
-                    fuel_needed = tank_l
-                tank_l = max(0.0, tank_l - fuel_needed)
-
-                # If BESS+PV+Diesel slightly exceeded load (e.g. aggressive discharge), trim BESS discharge cleanly
-                supply_raw = pv_used + bess_net + diesel_gen
-                if supply_raw > load_mw + 1e-4:
-                    overshoot = supply_raw - load_mw
-                    trim_pv = min(overshoot, pv_used)
-                    pv_used -= trim_pv
-                    pv_excess += trim_pv
-                    overshoot -= trim_pv
-                    if overshoot > 1e-4 and bess_net > 0.0:
-                        trim_b = min(overshoot, bess_net)
-                        bess_net -= trim_b
-                        soc = min(c.bess_energy_mwh, soc + trim_b / bess_eff)
-
-                unserved = max(0.0, load_mw - (pv_used + bess_net + diesel_gen))
-
-                # Strict runtime hourly energy conservation check per microgrid!
-                bal_err = abs((pv_used + bess_net + diesel_gen + unserved) - load_mw)
-                if bal_err > 1e-2:
-                    raise InvariantViolation(
-                        f"s4_microgrid_energy_balance_{c.cluster_id}",
-                        f"t={t}: imbalance={bal_err:.4f} MW",
-                    )
-
-                # Check strategic autonomy reserve floor (hours of avg load covered by tank + BESS)
-                l_per_h_avg = c.avg_load_mw * c.diesel_opt_l_per_mwh
-                autonomy_h = (tank_l / max(1.0, l_per_h_avg)) + (soc / max(1.0, c.avg_load_mw))
-                if autonomy_h < c.min_reserve_autonomy_hours:
+                if hour["reserve_breach"]:
                     c_breach_h += 1
                     if c.kind == "military":
                         mil_autonomy_breach_hours += 1
-
-                price_l = base_diesel_brl_l[day] + freight_surcharge
-                fuel_cost = fuel_needed * price_l
-                voll_cost = unserved * c.voll_brl_mwh
 
                 c_diesel_l += fuel_needed
                 c_cost += fuel_cost
@@ -488,8 +541,6 @@ class IsolatedMicrogridsSimulator:
 
             # Terminal BESS SoC adjustment (prevents end-of-horizon battery-draining exploits!)
             avg_price_l = (sum(base_diesel_brl_l) / max(1, len(base_diesel_brl_l))) + freight_surcharge
-            term_bess_l = (soc - soc_init) * (c.diesel_opt_l_per_mwh / 1000.0) * 1000.0
-            # Note: soc & soc_init are in MWh, diesel_opt_l_per_mwh is L/MWh -> delta_liters = (soc - soc_init)*opt_l_mwh
             term_bess_cost = (soc - soc_init) * c.diesel_opt_l_per_mwh * avg_price_l
             total_fuel_cost_brl = max(0.0, total_fuel_cost_brl - term_bess_cost)
             if c.kind == "sisol":

@@ -390,7 +390,11 @@ class ConcreteEndUseSimulator:
             )
         ]
 
-    def simulate_base(self, world: WorldSample, topology: BrazilTopology) -> dict[str, Any]:
+    def simulate_base(
+        self, world: WorldSample, topology: BrazilTopology, *,
+        reference_mean_mw: dict[str, float] | None = None,
+        municipal_pump_share: dict[str, float] | None = None,
+    ) -> dict[str, Any]:
         """Compute baseline hourly gross demand, MMGD, onsite cogen, EV/DC loads, and flexibility."""
         n = world.n_hours
         reg = world.regime
@@ -420,7 +424,8 @@ class ConcreteEndUseSimulator:
         zone_ref_mean: dict[str, float] = {}
         raw_zone_arch_base: dict[str, dict[str, float]] = {z: {} for z in topology.zones}
         for z in topology.zones:
-            ons_m = sum(ons_zone_ref[z]) / max(1, n)
+            ons_m = (reference_mean_mw[z] if reference_mean_mw is not None
+                     else sum(ons_zone_ref[z]) / max(1, n))
             # ONS BALANCO/CURVA_CARGA (2024-2026) reports Carga Global (ALREADY includes MMGD behind the meter!):
             # Carga Global ≈ gross_enduse + dist_losses -> target_grid_gross_m = ons_m / (1 + approx_loss)
             target_grid_gross_m = ons_m / (1.0 + approx_zone_loss[z])
@@ -453,6 +458,8 @@ class ConcreteEndUseSimulator:
         flex_down_mw = {z: [0.0] * n for z in topology.zones}
         flex_cost_brl = {z: [40.0] * n for z in topology.zones}
 
+        pump_baseline = {z: [0.0] * n for z in (municipal_pump_share or {})}
+        pump_shares = municipal_pump_share or {}
         for t in range(n):
             day_idx = t // 24
             h = t % 24
@@ -522,6 +529,9 @@ class ConcreteEndUseSimulator:
 
                     # Gross electricity drawn from grid/MMGD boundary (net of internal industrial steam cogen)
                     grid_side_val = max(0.0, val - cogen)
+                    if a.archetype_id == "inf_water_sanitation" and z in pump_shares:
+                        pump_baseline[z][t] = grid_side_val * pump_shares[z]
+                        grid_side_val -= pump_baseline[z][t]
                     arch_zone_mw[a.archetype_id][z][t] = grid_side_val
                     z_gross += grid_side_val
 
@@ -540,6 +550,7 @@ class ConcreteEndUseSimulator:
 
         return {
             "arch_zone_mw": arch_zone_mw,
+            "municipal_pump_baseline_mw": pump_baseline,
             "zone_gross_mw": zone_gross_mw,
             "zone_mmgd_mw": zone_mmgd_mw,
             "zone_cogen_mw": zone_cogen_mw,

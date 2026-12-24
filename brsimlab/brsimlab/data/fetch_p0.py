@@ -482,74 +482,14 @@ def ingest_ons_cmo(con: sqlite3.Connection, csv_paths: list[Path], granularity: 
 
 
 def ingest_ons_curtailment(con: sqlite3.Connection, csv_paths: list[Path], source: str) -> int:
-    """Aggregate half-hourly per-plant constrained-off CSVs into hourly subsystem x cause buckets."""
-    # Map (ts_hour, subsystem, cause) -> [sum_verif, sum_ref, sum_curt, n_halfhours]
-    agg: dict[tuple[str, str, str], list[float]] = {}
-    for p in csv_paths:
-        fh, reader = _open_csv_dictreader(p)
-        try:
-            fns = reader.fieldnames or []
-            c_ts = _find_col(fns, ("din_instante",))
-            c_sub = _find_col(fns, ("id_subsistema", "nom_subsistema"))
-            c_gen = _find_col(fns, ("val_geracao",))
-            c_ref = _find_col(fns, ("val_geracaoreferencia", "val_geracaoreferenciafinal"))
-            c_lim = _find_col(fns, ("val_geracaolimitada",))
-            c_raz = _find_col(fns, ("cod_razaorestricao",))
-            if not (c_ts and c_sub and c_gen and c_ref):
-                continue
-            # Track half-hourly sums per (ts_half, sub, cause), then average 2 half-hours -> hourly MW
-            half_agg: dict[tuple[str, str, str], list[float]] = {}
-            for row in reader:
-                ts = str(row.get(c_ts, "")).strip()
-                sub = _norm_sub(row.get(c_sub))
-                if sub not in ("SE", "S", "NE", "N") or len(ts) < 16:
-                    continue
-                gen = _safe_float(row.get(c_gen)) or 0.0
-                ref = _safe_float(row.get(c_ref)) or 0.0
-                lim = _safe_float(row.get(c_lim)) if c_lim else None
-                cause = str(row.get(c_raz, "") or "").strip().upper()
-                # Only count curtailment when reason code is non-empty or limit binds below reference
-                if not cause and (lim is None or lim >= ref - 1e-3):
-                    cause = "NONE"
-                    curt = 0.0
-                else:
-                    if not cause:
-                        cause = "OTHER"
-                    curt = max(0.0, ref - gen) if lim is not None else 0.0
-                key_h = (ts[:16], sub, cause)
-                acc = half_agg.get(key_h)
-                if acc is None:
-                    half_agg[key_h] = [gen, ref, curt]
-                else:
-                    acc[0] += gen
-                    acc[1] += ref
-                    acc[2] += curt
+    """Use the same duration-based energy ledger as the replay and audit."""
+    from brsimlab.data.curtailment import CurtailmentLedger
 
-            # Average half-hours into hourly MW
-            for (ts_half, sub, cause), vals in half_agg.items():
-                ts_hr = ts_half[:13] + ":00:00"
-                k = (ts_hr, sub, cause)
-                a = agg.get(k)
-                if a is None:
-                    agg[k] = [vals[0], vals[1], vals[2], 1.0]
-                else:
-                    a[0] += vals[0]
-                    a[1] += vals[1]
-                    a[2] += vals[2]
-                    a[3] += 1.0
-        finally:
-            fh.close()
-
-    batch = []
-    for (ts_hr, sub, cause), vals in agg.items():
-        cnt = max(1.0, vals[3])
-        batch.append((
-            ts_hr, ts_hr[:10], int(ts_hr[11:13]), sub, source, cause,
-            vals[0] / cnt, vals[1] / cnt, vals[2] / cnt,
-        ))
-    con.executemany("INSERT OR REPLACE INTO ons_curtailment_hourly VALUES (?,?,?,?,?,?,?,?,?)", batch)
-    con.commit()
-    return len(batch)
+    ledger = CurtailmentLedger()
+    for path in csv_paths:
+        ledger.collect(path, source)
+    with con:
+        return ledger.store(con, source)
 
 
 def fetch_aneel_ckan_sql(
@@ -669,7 +609,7 @@ def run_fetch_p0(root: Path, years: tuple[str, ...] = ("2024", "2025", "2026")) 
     summary["tables"]["ons_cmo"] = ingest_ons_cmo(con, downloaded.get("ONS_CMO_SEM", []), "weekly")
     w_rows = ingest_ons_curtailment(con, downloaded.get("ONS_COFF_WIND", []), "wind")
     s_rows = ingest_ons_curtailment(con, downloaded.get("ONS_COFF_SOLAR", []), "solar")
-    summary["tables"]["ons_curtailment_hourly"] = w_rows + s_rows
+    summary["tables"]["ons_curtailment_hourly_v2"] = w_rows + s_rows
     print(f"[INGEST] ONS SQLite rows: {summary['tables']}", flush=True)
 
     # --- 2. ANEEL Datasets via server-side CKAN Datastore SQL ---
@@ -775,11 +715,56 @@ def run_fetch_p0(root: Path, years: tuple[str, ...] = ("2024", "2025", "2026")) 
     return summary
 
 
+def rebuild_curtailment_db(db_path: Path, raw_dir: Path, output: Path) -> dict:
+    from brsimlab.data.curtailment import local_ledger
+
+    ledger = local_ledger(raw_dir)
+    if not ledger.hours:
+        raise ValueError(f"No ONS curtailment CSVs under {raw_dir}")
+    with output.open("xb"):
+        pass
+    source = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+    target = sqlite3.connect(output)
+    try:
+        source.backup(target)
+        with target:
+            for technology in ("wind", "solar"):
+                ledger.store(target, technology)
+    finally:
+        target.close()
+        source.close()
+    return ledger.summary()
+
+
+def fetch_ons_forecast_week(root: Path, start: str) -> list[Path]:
+    from datetime import date, timedelta
+    from brsimlab.data.historical import FORECAST_URL
+
+    first = date.fromisoformat(start)
+    logger = FetchLogger(root)
+    files = []
+    for offset in range(7):
+        day = first + timedelta(days=offset)
+        name = f"PROGRAMACAO_X_PREVISAO_{day:%Y_%m_%d}.csv"
+        path = download_cached(
+            f"{FORECAST_URL}/{name}", root / "raw" / "ons" / "programacao_x_previsao" / name,
+            source_id="ons_programacao_x_previsao", license_str="CC BY", logger=logger, root=root,
+        )
+        if path is not None:
+            files.append(path)
+    return files
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Fetch official ONS & ANEEL P0/P1 data into energy_warehouse.sqlite")
     ap.add_argument("--root", type=Path, default=DEFAULT_DATA_ROOT)
     ap.add_argument("--years", nargs="+", default=["2024", "2025", "2026"])
+    ap.add_argument("--forecast-start", help="Fetch only seven daily ONS forecast/schedule files starting YYYY-MM-DD")
     args = ap.parse_args(argv)
+    if args.forecast_start:
+        files = fetch_ons_forecast_week(args.root, args.forecast_start)
+        print(json.dumps({"downloaded": len(files), "files": [str(p) for p in files]}, indent=2))
+        return 0 if len(files) == 7 else 1
     run_fetch_p0(args.root, tuple(args.years))
     return 0
 

@@ -163,3 +163,13 @@ class SimulatorModule(Protocol):
 
 
 SlotCallable = Callable[..., Any]
+
+
+@dataclass(frozen=True)
+class EpisodeAction:
+    """Sparse requests. Positive battery MW discharges, positive pumping MW consumes."""
+
+    battery_mw: dict[str, float] = field(default_factory=dict)
+    pump_mw: float | None = None
+    agro_mw: dict[str, dict[str, float]] = field(default_factory=dict)
+    microgrid_battery_mw: dict[str, float] = field(default_factory=dict)

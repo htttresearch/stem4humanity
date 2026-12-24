@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import math
 import sqlite3
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
 from brsimlab.chassis.topology import BrazilTopology
+from brsimlab.data.curtailment import TABLE, CurtailmentLedger, local_ledger
 
 
 def spearman_corr(xs: list[float], ys: list[float]) -> float:
@@ -66,8 +68,6 @@ class EmpiricalEnergyWarehouse:
         self.ear_by_date: dict[str, dict[str, float]] = {}          # date -> sub -> ear_pct
         self.ena_by_date: dict[str, dict[str, float]] = {}          # date -> sub -> ena_mwmed
         self.cmo_by_date: dict[str, dict[str, float]] = {}          # date -> sub -> cmo_brl_mwh
-        self.curt_by_date_hour: dict[str, dict[str, dict[str, list[float]]]] = {}  # date -> sub -> src -> 24h MW
-        self.curt_summary: dict[str, Any] = {}
         self.aneel_mmgd_mw_by_zone: dict[str, float] = {}
         self.aneel_mmgd_mw_by_class: dict[str, float] = {}
         self.aneel_siga_mw_by_zone_source: dict[str, dict[str, float]] = {}
@@ -130,58 +130,6 @@ class EmpiricalEnergyWarehouse:
                             "interchange": [hmap[h][5] for h in range(24)],
                         }
 
-            # 5. Observed Constrained-Off curtailment summary (ENE / CNF / REL by subsystem & source)
-            curt_rows = con.execute(
-                """
-                SELECT subsystem, source, cause, COUNT(*), SUM(curtailed_mw), SUM(gen_reference_mw), SUM(gen_verified_mw)
-                FROM ons_curtailment_hourly
-                GROUP BY subsystem, source, cause
-                """
-            ).fetchall()
-            by_sub: dict[str, dict[str, float]] = {}
-            by_cause: dict[str, float] = {}
-            ne_curt_mwh = 0.0
-            ne_ref_mwh = 0.0
-            for sub, src, cause, cnt, c_mwh, r_mwh, v_mwh in curt_rows:
-                c_mwh = float(c_mwh or 0.0)
-                r_mwh = float(r_mwh or 0.0)
-                s_ent = by_sub.setdefault(str(sub), {"curtailed_mwh": 0.0, "reference_mwh": 0.0})
-                s_ent["curtailed_mwh"] += c_mwh
-                s_ent["reference_mwh"] += r_mwh
-                if cause != "NONE" and c_mwh > 0:
-                    by_cause[str(cause)] = by_cause.get(str(cause), 0.0) + c_mwh
-                if str(sub) == "NE":
-                    ne_curt_mwh += c_mwh
-                    ne_ref_mwh += r_mwh
-            self.curt_summary = {
-                "rows": self.table_counts.get("ons_curtailment_hourly", 0),
-                "by_subsystem": {
-                    k: {
-                        "curtailed_gwh": round(v["curtailed_mwh"] / 1000.0, 1),
-                        "curtailment_pct": round(100.0 * v["curtailed_mwh"] / max(1.0, v["reference_mwh"]), 2),
-                    }
-                    for k, v in by_sub.items()
-                },
-                "by_cause_gwh": {k: round(v / 1000.0, 1) for k, v in sorted(by_cause.items())},
-                "ne_observed_curtailment_pct": round(100.0 * ne_curt_mwh / max(1.0, ne_ref_mwh), 2),
-            }
-            # Hourly curtailed MW by (date, subsystem, source) for exact pre-curtailment replay restoration
-            for dt, hr, sub, src, c_mw in con.execute(
-                """
-                SELECT date, hour, subsystem, source, SUM(curtailed_mw)
-                FROM ons_curtailment_hourly
-                GROUP BY date, hour, subsystem, source
-                """
-            ).fetchall():
-                h_i = int(hr)
-                if 0 <= h_i < 24:
-                    arr = (
-                        self.curt_by_date_hour.setdefault(str(dt), {})
-                        .setdefault(str(sub), {})
-                        .setdefault(str(src).lower(), [0.0] * 24)
-                    )
-                    arr[h_i] = float(c_mw or 0.0)
-
             # 6. ANEEL MMGD by UF -> mapped conservatively to SIN zones + class breakdown
             mmgd_z: dict[str, float] = {z: 0.0 for z in self.topology.zones}
             mmgd_c: dict[str, float] = {}
@@ -220,6 +168,20 @@ class EmpiricalEnergyWarehouse:
                 self.aneel_dec_national_h = round(float(dec_row[0]), 2)
         finally:
             con.close()
+
+    @cached_property
+    def curtailment_ledger(self) -> CurtailmentLedger:
+        if self.table_counts.get(TABLE, 0):
+            con = sqlite3.connect(f"{self.db_path.resolve().as_uri()}?mode=ro", uri=True)
+            try:
+                return CurtailmentLedger.from_db(con)
+            finally:
+                con.close()
+        return local_ledger(self.db_path.parent / "raw" / "ons")
+
+    @cached_property
+    def curt_summary(self) -> dict[str, Any]:
+        return self.curtailment_ledger.summary()
 
     def lookup_cmo(self, date_str: str, sub: str) -> float | None:
         if not self.cmo_by_date:
@@ -341,3 +303,89 @@ def run_empirical_backtest_validation(
         "obs_ne_curtailment_pct_warehouse": warehouse.curt_summary.get("ne_observed_curtailment_pct"),
         "sim_ne_curtailment_pct": round(sim_result.kpis["ne_curtailment_pct"], 2),
     }
+
+
+def calibrate_curtailment_mechanisms(session, raw_dir, *, on_candidate=None):
+    """Fit physical headroom parameters on older ONS COFF, then evaluate on a later block."""
+    from dataclasses import replace
+    from datetime import date, timedelta
+    from itertools import product
+    from brsimlab.chassis.contracts import RegimeConfig
+    from brsimlab.data.curtailment import CAUSES, local_ledger
+    from brsimlab.lab.policy import competent_rule
+
+    setup = (("2025-10-01", "2025-10"), ("2026-09-01", "2026-09"))
+    cause_keys = CAUSES[:3]
+    inputs = []
+    ledger = local_ledger(raw_dir)
+    for start, month in setup:
+        idx = session._generator.anchor.complete_dates.index(start)
+        world = session._generator.sample_world(
+            world_seed=9701, n_days=7, regime=RegimeConfig(hidden_param_noise=0),
+            split="real_2026", start_day_idx=idx, curtailment_ledger=ledger,
+        )
+        linked = [ledger.hourly_ne(day, h) for day in world.dates for h in range(24)]
+        inputs.append((world, linked))
+
+    def scores(actual, predicted):
+        def describe(rows):
+            denom = sum(row["available"] for row in rows)
+            amounts = {c: sum(row.get(c, 0.0) for row in rows) for c in CAUSES}
+            cut = sum(amounts.values())
+            hourly = [sum(sum(row.get(c, 0.0) for c in CAUSES) for row in rows[h::24]) for h in range(24)]
+            return {
+                "cut_mwh": cut, "rate": cut / max(1.0, denom),
+                "cause_share": {c: v / max(1.0, cut) for c, v in amounts.items()},
+                "hourly_share": [v / max(1.0, cut) for v in hourly],
+            }
+
+        obs, sim = describe(actual), describe(predicted)
+        score = (abs(obs["rate"] - sim["rate"])
+                 + 0.2 * sum(abs(obs["cause_share"][c] - sim["cause_share"][c]) for c in CAUSES)
+                 + 0.1 * sum(abs(a - b) for a, b in zip(obs["hourly_share"], sim["hourly_share"])))
+        return {"loss": score, "observed": obs, "simulated": sim}
+
+    def simulate(block, params, action=False):
+        world, observations = inputs[block]
+        model = replace(world, hidden_params=world.hidden_params | params)
+        reference = session._generator.causal_load_reference(world.dates[0])
+        episode = session._bus.start_episode(model, reference, battery_zones=session.mission.battery_zones)
+        from brsimlab.chassis.contracts import EpisodeAction
+
+        while not episode.done:
+            episode.step(competent_rule(episode.observe()) if action else EpisodeAction())
+        actual = [row | {"available": row["generation_mwh"] + sum(row[c] for c in CAUSES)} for row in observations]
+        predicted = []
+        for r in episode.records:
+            m = r["measurements"]
+            ne = [z for z in m["zone_curtailment_by_cause"] if z.startswith("NE")]
+            predicted.append({c: sum(m["zone_curtailment_by_cause"][z][c] for z in ne) for c in cause_keys}
+                             | {"available": sum(m["zone_vre_available_mw"][z] for z in ne)})
+        return scores(actual, predicted), episode.metrics()
+
+    grid = list(product((0.60, 0.82, 1.0), (0.78, 0.92, 1.15), (0.8, 1.0)))
+    keys = ("rel_cap_scale", "cnf_sink_factor", "hydro_floor_factor")
+    default = dict(zip(keys, (1.0, 0.92, 1.0)))
+    best = None
+    for values in grid:
+        params = dict(zip(keys, values))
+        result, _ = simulate(0, params)
+        if best is None or result["loss"] < best[0]["loss"]:
+            best = result, params
+        if on_candidate:
+            on_candidate({"parameters": params, "train_loss": result["loss"]})
+    fitted, params = best
+    sensitivity = []
+    for scale in (max(0.5, params["rel_cap_scale"] - 0.18), params["rel_cap_scale"],
+                  min(1.1, params["rel_cap_scale"] + 0.18)):
+        variant = params | {"rel_cap_scale": scale}
+        _, base = simulate(1, variant)
+        _, rule = simulate(1, variant, True)
+        sensitivity.append({"rel_cap_scale": scale,
+                            "rule_minus_default": {k: rule[k] - v for k, v in base.items()}})
+    return {"fit_week": setup[0][0], "assessment_week": setup[1][0], "candidates": len(grid),
+            "parameters": params, "train_default": simulate(0, default)[0], "train_fitted": fitted,
+            "assessment_default": simulate(1, default)[0], "assessment_fitted": simulate(1, params)[0],
+            "sensitivity": sensitivity, "mechanism_with_limited_identification": "REL",
+            "observed_population": "ONS monitored COFF plants; S1 represents zonal centralized VRE",
+            "weighting": "curtailment rate + 0.2 × cause share L1 + 0.1 × hourly share L1"}
