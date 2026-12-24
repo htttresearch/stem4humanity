@@ -552,6 +552,19 @@ class CausalEpisode:
         return out
 
     def trajectory(self) -> dict:
+        if self.done:
+            pub_metrics = self.metrics()
+        else:
+            pub_metrics = {
+                k: v for k, v in self.metrics().items()
+                if k not in {"water_terminal_m3", "water_spilled_m3"}
+            }
+            if self.pump:
+                # Report cumulative spill only up to already-published gauge records (preserves 2h water telemetry lag!)
+                pub_metrics["water_spilled_m3"] = fsum(
+                    r["_water"]["spilled_m3"] for idx, r in enumerate(self.records)
+                    if idx + 2 <= self.state.hour
+                )
         return {
             "schema": "brsimlab.trajectory/1", "interval_hours": 1,
             "units": {"power": "MW", "energy": "MWh", "price": "BRL/MWh", "cost": "BRL",
@@ -561,7 +574,5 @@ class CausalEpisode:
                  if k != "_water" or self.done or index + 2 <= self.state.hour}
                 for index, r in enumerate(self.records)
             ],
-            "done": self.done, "metrics": (self.metrics() if self.done else
-                                          {k: v for k, v in self.metrics().items()
-                                           if k not in {"water_terminal_m3", "water_spilled_m3"}}),
+            "done": self.done, "metrics": pub_metrics,
         }

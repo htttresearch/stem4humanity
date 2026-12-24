@@ -412,6 +412,8 @@ class IsolatedMicrogridsSimulator:
                 soc = min(c.bess_energy_mwh, soc + trim_b / bess_eff)
 
         unserved = max(0.0, load_mw - (pv_used + bess_net + diesel_gen))
+        if unserved < 1e-9:
+            unserved = 0.0
 
         # Strict runtime hourly energy conservation check per microgrid!
         bal_err = abs((pv_used + bess_net + diesel_gen + unserved) - load_mw)

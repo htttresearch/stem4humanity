@@ -155,9 +155,12 @@ def cmd_score(args: argparse.Namespace) -> int:
         pol_means = {m: _mean_metric(eps, "policy", m) for m in objectives}
         vs_rule = {m: pol_means[m] - baseline_means["competent_rule"][m] for m in objectives}
         vs_def = {m: pol_means[m] - baseline_means["default"][m] for m in objectives}
+        pol_score = report.get("scores_0_1", {}).get("policy", {})
         results.append({
             "team": team,
             "package_sha256": pkg.sha256[:12],
+            "score_0_1": float(pol_score.get("score", 0.0)),
+            "score_breakdown": pol_score,
             "service_failures_weeks": n_fail,
             "pareto_weeks": f"{n_pareto}/{len(eps)}",
             "mean_objectives": pol_means,
@@ -167,15 +170,16 @@ def cmd_score(args: argparse.Namespace) -> int:
             "runtime_versions": report.get("runtime_versions", {}),
         })
 
-    # Rank: 0 service failures first, then lowest primary objective (usually total_system_cost_brl or ne_curtailment_mwh)
+    # Rank: 0 service failures first, then highest calibrated 0-1 score, then lowest primary objective
     primary = "total_system_cost_brl" if "total_system_cost_brl" in objectives else objectives[0]
-    results.sort(key=lambda r: (r["service_failures_weeks"] > 0, r["mean_objectives"][primary]))
+    results.sort(key=lambda r: (r["service_failures_weeks"] > 0, -r["score_0_1"], r["mean_objectives"][primary]))
 
     payload = {
         "mission": args.mission,
         "budget_track": args.budget_track,
         "round_manifest": str(Path(args.round_manifest).resolve()) if args.round_manifest else None,
         "objectives": list(objectives),
+        "score_0_1_scale": "0.00 = default (or any service failure), 0.50 = competent_rule, -> 1.00 asymptotically",
         "baselines": baseline_means,
         "ranking": results,
     }
@@ -185,25 +189,26 @@ def cmd_score(args: argparse.Namespace) -> int:
     lines = [
         f"# BR-SimLab Leaderboard — `{args.mission}` (`{args.budget_track}`)",
         "",
-        f"Primary sort: `0 service failures` → lowest `{primary}` across sealed `final` weeks.",
+        f"Score scale (`0.00–1.00`): `0.00 = default` (or any guardrail failure) · `0.50 = competent_rule` · `→ 1.00` asymptotically (`0.60·mean + 0.40·min` across active objectives).",
+        f"Primary sort: `0 service failures` → highest `Score (0–1)` → lowest `{primary}` across sealed `final` weeks.",
         "",
         "## Baselines (mean per week)",
         "",
     ]
-    for bl in ("default", "competent_rule"):
+    for bl, bl_score in (("default", 0.00), ("competent_rule", 0.50)):
         parts = ", ".join(f"`{m}={baseline_means[bl][m]:,.1f}`" for m in objectives)
-        lines.append(f"- **{bl}**: {parts}")
+        lines.append(f"- **{bl}** (`Score = {bl_score:.2f}`): {parts}")
     lines.extend([
         "",
         "## Submissions",
         "",
-        "| Rank | Team | SHA | Failures | Pareto | " + " | ".join(f"Δ vs rule (`{m}`)" for m in objectives) + " |",
-        "|---:|---|---|---:|---:|" + "---:|" * len(objectives),
+        "| Rank | Team | Score (0–1) | SHA | Failures | Pareto | " + " | ".join(f"Δ vs rule (`{m}`)" for m in objectives) + " |",
+        "|---:|---|---:|---|---:|---:|" + "---:|" * len(objectives),
     ])
     for idx, r in enumerate(results, 1):
         deltas = " | ".join(f"{r['minus_competent_rule'][m]:+,.1f}" for m in objectives)
         lines.append(
-            f"| {idx} | **{r['team']}** | `{r['package_sha256']}` | {r['service_failures_weeks']} | {r['pareto_weeks']} | {deltas} |"
+            f"| {idx} | **{r['team']}** | **{r['score_0_1']:.4f}** | `{r['package_sha256']}` | {r['service_failures_weeks']} | {r['pareto_weeks']} | {deltas} |"
         )
     md_path = out_dir / "LEADERBOARD.md"
     md_path.write_text("\n".join(lines) + "\n", encoding="utf-8")

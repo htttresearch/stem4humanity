@@ -587,6 +587,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--round-manifest", type=Path)
             p.add_argument("--budget-track", choices=sorted(BUDGET_TRACKS), default=DEFAULT_BUDGET_TRACK,
                            help="Simulation-hour budget track (research-504h low-budget active vs rl-4032h high-budget RL)")
+            p.add_argument("--session-ledger", type=Path, default=None,
+                           help="Optional persistent JSON ledger tracking hours_used & validations_used across processes")
         if name in {"validate-policy", "evaluate-policy"}:
             p.add_argument("package", type=Path)
         if name == "evaluate-policy":
@@ -611,7 +613,8 @@ def main(argv: list[str] | None = None) -> int:
 
         research = ResearchSession.create(args.mission, ons_path=args.ons_path, energy_db=args.energy_db,
                                           agro_db=args.agro_db, agro_geo=args.agro_geo,
-                                          round_manifest=args.round_manifest, budget_track=args.budget_track)
+                                          round_manifest=args.round_manifest, budget_track=args.budget_track,
+                                          session_ledger=args.session_ledger)
         if args.cmd == "session":
             from brsimlab.lab.session_io import serve
 

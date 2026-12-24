@@ -73,13 +73,13 @@ brsimlab validate-policy --mission NE-RENEWABLES brsimlab/examples/starter_polic
 
 ## Sessão de treino (`session` RPC e SDK Python)
 
-O modo `session` recebe um objeto JSON por linha via `stdin` com `method` e `params` e responde `{"result": ...}` ou `{"error": ...}` em `stdout`. Métodos disponíveis: `describe`, `start_train`, `observe`, `step`, `snapshot`, `fork`, `export_trajectory`, `validate`, `close_episode`, `close_snapshot`.
+O modo `session` recebe um objeto JSON por linha via `stdin` com `method` e `params` e responde `{"result": ...}` ou `{"error": ...}` em `stdout`. Métodos disponíveis: `describe`, `start_train`, `observe`, `step`, `snapshot`, `fork`, `export_trajectory`, `validate`, `close_episode`, `close_snapshot`. Use `--session-ledger PATH` para persistir o orçamento (`hours_used`, `validations_used`, `episodes_started`) entre processos.
 
 ```sh
-brsimlab session --mission NE-RENEWABLES --budget-track research-504h
+brsimlab session --mission NE-RENEWABLES --budget-track research-504h --session-ledger ./session_budget.json
 ```
 
-O SDK Python usa o mesmo executor (limite de `MAX_HANDLES = 4096` episódios/snapshots ativos; libere com `close_episode`/`close_snapshot` em buscas longas):
+O SDK Python usa o mesmo executor (teto de `MAX_HANDLES = 4096` ativos e `MAX_EPISODES_STARTED = 256` por sessão; libere com `close_episode`/`close_snapshot` em buscas longas):
 
 ```python
 from pathlib import Path
@@ -107,7 +107,8 @@ Para estudos multi-agente com papéis isolados (`grid_bess_operator`, `water_agr
 
 ## Contrato temporal e físico
 
-- **Relógio e defasagens:** `observe` lê o estado disponível no instante `at` (`UTC-03`). `step` aplica a ação e retorna a observação da hora seguinte. `last_measurement` tem 1h de atraso de liquidação; o nível do reservatório de água (`obs["pump"]["level_m3"]`) tem +1h adicional de telemetria (2h totais).
+- **Ações omitidas = `default` (NÃO zero):** omitir qualquer chave/zona ou passar `EpisodeAction()` aciona a política padrão da missão (`default`), nunca `0.0`. Para ação nula explícita, passe `0.0`.
+- **Relógio e defasagens:** `observe` lê o estado disponível no instante `at` (`UTC-03`). `step` aplica a ação e retorna a observação da hora seguinte. `last_measurement` tem 1h de atraso de liquidação; o nível do reservatório de água (`obs["pump"]["level_m3"]`) tem +1h adicional de telemetria (2h totais). Em `export_trajectory()` parcial (`done=False`), `water_spilled_m3` acumula apenas os registros já liberados pelo atraso do medidor (`records[:-1]`), preservando a causalidade.
 - **Previsão NWP causal (24h):** `obs["forecast"]` (`source: "ons_calibrated_nwp_ar1"`) expõe horizonte de até 24h (`obs["forecast"]["horizon"][zone]`) para `net_load_mw`, `wind_cf` e `solar_cf`, calibrado nos erros auditados do ONS (`NE wind MAE ~2,2 GW`, `solar ~0,8 GW`, `load WAPE ~2,5%`) com assimilação causal de `t-1` sobre a carga líquida puramente exógena (`base_net_load_mw`). Ações agendadas (`pump`, `agro`, `fuels`, `flex`) entram no programa de carga e não geram ESS artificial.
 - **Bifurcações causais:** `fork(checkpoint)` preserva estoques, dívida de flexibilidade e futuro exógeno; `fork(checkpoint, future_seed=...)` preserva o passado bit-a-bit (observação pré-passo idêntica) e reamostra futuro exógeno (clima, carga, afluência, água e contingências N-1/térmicas) a partir do instante da bifurcação.
 - **Fluxo reverso MMGD:** a carga líquida zonal (`zone_net_load_mw`) preserva sinal negativo quando a geração distribuída (57 GW ANEEL) supera a carga bruta local (comum em `NE_WIND_SOLAR` ao meio-dia), exportando para o subsistema NE e dividindo o limite do corredor com a VRE centralizada.
@@ -125,8 +126,8 @@ Os limites exatos sempre aparecem em `brsimlab mission --mission <ID>` (`actions
 
 - **`battery_mw` (`S1`):** `+` descarrega, `-` carrega; eficiência `0,94` por sentido; clipado em `[-power_mw, +power_mw]` e SoC `[0, capacity_mwh]`.
 - **`pump_mw` (Água regional em `NE_WIND_SOLAR`):** bomba de `600 MW` (`3,6M m³` capacidade, rendimento `1.000 m³/MWh`, parcela de saneamento `85%`), unidirecional `[0, 600 MW]`. Em `NE-WATER`, cada episódio sorteia demanda base em `{270k, 300k, 340k} m³/h` e estoque inicial em `{35%, 55%, 78%}`, com ruído estocástico AR(1) e previsão causal de 24h em `obs["pump"]["demand_forecast_horizon_m3"]`. Exige entrega integral, estoque final ≥ `1,10M m³` e zero extravasamento.
-- **`agro_mw` (`S6`):** por zona `{"irrigation", "bagasse", "h2v"}`. Irrigação passa pelo alimentador S3 (máx `22%` da necessidade diária/h); bagaço tem orçamento diário exposto via `bagasse_used_today_mwh` e `bagasse_remaining_mwh`; H2V entra na Rede Básica.
-- **`microgrid_battery_mw` (`S4`):** aceita escalar MW (ativa grid-forming quando SoC ≥ 5%) ou objeto `{"battery_mw": float, "min_spin_frac": 0..0.5, "auto_pv_charge": bool}`. Nunca carrega bateria com diesel (apenas excedente PV).
+- **`agro_mw` (`S6`):** por zona `{"irrigation", "bagasse", "h2v"}`. Irrigação passa pelo alimentador S3 (máx `22%` da necessidade diária/h); bagaço tem orçamento diário exposto via `bagasse_used_today_mwh` e `bagasse_remaining_mwh`; H2V entra na Rede Básica. `s6_resource_cost_brl` é o custo líquido (bagaço + penalidade de irrigação menos crédito de substituição de ureia por H2V) e pode ser negativo.
+- **`microgrid_battery_mw` (`S4`):** aceita escalar MW (ativa grid-forming quando SoC ≥ 5%) ou objeto `{"battery_mw": float, "min_spin_frac": 0..0.5, "auto_pv_charge": bool}`. Nunca carrega bateria com diesel (apenas excedente PV). `s4_reserve_breach_hours` mede horas com autonomia combinada (tanque de diesel + BESS) abaixo do piso mínimo, não reserva girante instantânea.
 - **`fuels_mw` (`S5`, ANP):** por zona `{"heat_elec_mw", "h2v_heat_mw", "biomethane_mw_th", "biodiesel_blend_frac", "ethanol_boost_frac"}`. Sob apagão elétrico (`zone_unserved_mw > 0`), calor elétrico e H2V escalam por `served_frac` e o déficit térmico é suprido por GN de backup. Quando `S4 + S5` coexistem, o diesel basal S4 é deduzido da série ANP (zero dupla contagem). `biodiesel_blend_frac` é clipado em `[anp_biodiesel_base_frac, 0.20]`; `ethanol_boost_frac` em `[-0.04, +0.12]`.
 - **`flex_mw` (`S7`):** por zona `{"ev_mw", "dc_mw"}`. EV suporta carregamento inteligente (`+`) e V2G limitado (`-`) com eficiência round-trip `EV_V2G_RT_EFF = 0.88`; data centers deslocam 35% da carga (batch de IA) sob SLA diário rígido.
 
@@ -154,8 +155,9 @@ Um pacote de política é um diretório contendo `policy.json`, o módulo Python
 - **Sandbox Linux (`Landlock ABI 4 + libseccomp`):**
   - Somente leitura no pacote, stdlib e `dependencies` resolvidas (pacotes como `brsimlab`, `pip`, `setuptools` e `wheel` são bloqueados pela denylist de segurança).
   - Rede, escrita em disco, `subprocess`, `fork`, `clone`/`clone3` e threads bloqueados; limites rígidos de `2 GiB` RAM, `30 s` CPU por episódio, `2 s` por hora e `64 KiB` por mensagem.
-  - **Importante (HiGHS / SciPy LP):** como `clone`/`clone3` são bloqueados pelo `seccomp`, **sempre passe `options={"threads": 1}`** ao chamar `scipy.optimize.linprog(..., method="highs")`.
+  - **Importante (HiGHS / SciPy LP):** como `clone`/`clone3` são bloqueados pelo `seccomp`, **sempre passe `options={"threads": 1}`** ao chamar `scipy.optimize.linprog(..., method="highs")`. O `OptimizeWarning` emitido pelo SciPy sobre `threads` é esperado e benigno.
   - Em erro durante `act(obs)`, o avaliador retorna o nome da exceção (`Policy action failed inside the worker (KeyError)`) sem expor dados da observação privada.
+- **Validação sazonal e métrica `0..1` (`scores_0_1`):** `validate-policy` roda 3 semanas sazonais (`wet`, `dry`, `wind`; `policy_minus_rule_ci95` só é calculado com `>= 6` semanas no `final`) e devolve `scores_0_1` calibrado em `[0, 1]`: `0.00 = default` (ou qualquer violação de guardrail), `0.50 = competent_rule`, tendendo assintoticamente a `1.00` via `0.60·mean + 0.40·min` dos ganhos `g/(1+g)` nos objetivos ativos.
 
 ---
 

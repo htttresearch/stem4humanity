@@ -23,18 +23,19 @@ MAX_MESSAGE = 65_536
 _ENTRY = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*")
 
 # Whole weeks begin far enough apart for chronological block comparisons.
+# Validation spans wet summer + dry winter + peak wind so policies are tested across seasons.
 _WINDOWS = {
-    "val": (("2025-06-10", "dry"), ("2025-07-15", "wind")),
+    "val": (("2025-03-11", "wet"), ("2025-06-10", "dry"), ("2025-07-15", "wind")),
     "final": (("2026-02-03", "wet"), ("2026-03-10", "dry"), ("2026-04-14", "fuel"),
               ("2026-05-19", "wet"), ("2026-06-23", "dry"), ("2026-07-28", "wind")),
 }
 _WATER_WINDOWS = {
-    "val": (("2025-06-24", "dry"), ("2025-08-05", "wind")),
+    "val": (("2025-03-18", "wet"), ("2025-06-24", "dry"), ("2025-08-05", "wind")),
     "final": (("2026-02-17", "wet"), ("2026-03-24", "dry"), ("2026-04-28", "fuel"),
               ("2026-05-12", "dry"), ("2026-07-07", "wet"), ("2026-08-18", "wind")),
 }
 _FULL_WINDOWS = {
-    "val": (("2025-06-10", "compound_n1"), ("2025-07-15", "compound_fuel_outage")),
+    "val": (("2025-03-11", "wet"), ("2025-06-10", "compound_n1"), ("2025-07-15", "compound_fuel_outage")),
     "final": (("2026-02-03", "wet"), ("2026-03-10", "dry"), ("2026-04-14", "fuel"),
               ("2026-05-19", "compound_n1"), ("2026-06-23", "compound_fuel_outage"), ("2026-07-28", "wind")),
 }
@@ -485,6 +486,52 @@ def _feasibility(mission, reference, candidate):
     return failures
 
 
+def compute_score_0_1(mission, episodes: list[dict], label: str = "policy") -> dict:
+    """Compute calibrated [0.0, 1.0] progress score for `label` across evaluated episodes.
+
+    Scale anchors:
+      - 0.00 : default baseline OR any service guardrail violation
+      - 0.50 : competent_rule baseline (by construction on every active objective)
+      - ->1.0: asymptotic ceiling via g / (1 + g), where g = (default - label) / (default - rule)
+    Multi-objective aggregation: 0.60 * mean(s_m) + 0.40 * min(s_m) over active objectives,
+    preventing a policy from gaming one metric by regressing another.
+    """
+    n_eps = len(episodes)
+    if n_eps == 0:
+        return {"score": 0.0, "raw_objective_score": 0.0, "feasible_weeks": 0, "total_weeks": 0, "per_objective": {}}
+    feasible_weeks = sum(1 for ep in episodes if not ep["service_failures"].get(label))
+    per_obj: dict[str, dict[str, float]] = {}
+    subscores: list[float] = []
+    for m in mission.objectives:
+        d_mean = sum(float(ep["metrics"]["default"][m]) for ep in episodes) / n_eps
+        r_mean = sum(float(ep["metrics"]["competent_rule"][m]) for ep in episodes) / n_eps
+        p_mean = sum(float(ep["metrics"][label][m]) for ep in episodes) / n_eps
+        # Skip hard-zero guardrail objectives where default, rule, and policy are all identically 0 (e.g. water_spilled_m3)
+        if abs(d_mean) < 1e-9 and abs(r_mean) < 1e-9 and abs(p_mean) < 1e-9:
+            continue
+        headroom = d_mean - r_mean
+        denom = max(headroom, 0.005 * max(1.0, abs(d_mean)))
+        gain_ratio = (d_mean - p_mean) / denom
+        sub_s = (gain_ratio / (1.0 + gain_ratio)) if gain_ratio > 0.0 else 0.0
+        per_obj[m] = {
+            "gain_vs_rule_ratio": round(gain_ratio, 4),
+            "subscore_0_1": round(sub_s, 4),
+        }
+        subscores.append(sub_s)
+    if not subscores:
+        raw_score = 1.0 if feasible_weeks == n_eps else 0.0
+    else:
+        raw_score = 0.60 * (sum(subscores) / len(subscores)) + 0.40 * min(subscores)
+    final_score = raw_score if feasible_weeks == n_eps else 0.0
+    return {
+        "score": round(final_score, 4),
+        "raw_objective_score": round(raw_score, 4),
+        "feasible_weeks": feasible_weeks,
+        "total_weeks": n_eps,
+        "per_objective": per_obj,
+    }
+
+
 def evaluate_package(session, package, split, *, on_episode=None, on_ready=None, on_trajectory=None):
     """Frozen artifact, fixed evaluator worlds, paired standards and component substitution."""
     rows = []
@@ -560,7 +607,15 @@ def evaluate_package(session, package, split, *, on_episode=None, on_ready=None,
         for metric in session.mission.objectives:
             mean, low, high = paired_bootstrap_ci([r["policy_minus"]["competent_rule"][metric] for r in rows])
             intervals[metric] = {"mean": mean, "low": low, "high": high, "n_blocks": len(rows)}
+    score_labels = list(rows[0]["metrics"].keys()) if rows else []
+    scores_0_1 = {lbl: compute_score_0_1(session.mission, rows, lbl) for lbl in score_labels}
     round_meta = {"round_manifest_sha256": session.round_calendar.sha256} if session.round_calendar else {}
-    return {**round_meta, "mission": session.mission.mission_id, "budget_track": session.mission.budget_track,
-            "budget_hours": session.mission.hours, "split": split, "package_sha256": package.sha256,
-            "objectives": session.mission.objectives, "runtime_versions": runtime["versions"], "episodes": rows, "policy_minus_rule_ci95": intervals}
+    return {
+        **round_meta, "mission": session.mission.mission_id, "budget_track": session.mission.budget_track,
+        "budget_hours": session.mission.hours, "split": split, "package_sha256": package.sha256,
+        "objectives": session.mission.objectives, "runtime_versions": runtime["versions"],
+        "score_0_1_scale": "0.00 = default (or any service failure), 0.50 = competent_rule, -> 1.00 asymptotically (0.60*mean + 0.40*min across active objectives)",
+        "scores_0_1": scores_0_1,
+        "episodes": rows, "policy_minus_rule_ci95": intervals,
+        **({"ci95_note": "Paired bootstrap CI95 requires >= 6 weekly blocks (populated on final evaluation)."} if not intervals else {}),
+    }
