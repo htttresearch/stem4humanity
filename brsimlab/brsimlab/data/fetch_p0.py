@@ -27,6 +27,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import sqlite3
 import sys
 import time
@@ -39,9 +40,9 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_DATA_ROOT = Path(
-    "/home/vniversvs/Labora/agents/projects/stem4humanity/work/brsimlab_data"
-)
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_WORK_ROOT = (_REPO_ROOT / "work") if (_REPO_ROOT / "work").exists() else (_REPO_ROOT.parent / "work")
+DEFAULT_DATA_ROOT = Path(os.environ.get("BRSIMLAB_DATA_ROOT") or (_WORK_ROOT / "brsimlab_data"))
 
 USER_AGENT = "BR-SimLab/0.1 (stem4humanity open-data research pipeline)"
 

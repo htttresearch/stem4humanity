@@ -9,6 +9,7 @@ Enforces the strict anti-leakage boundary between:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -25,22 +26,43 @@ from brsimlab.simulators import (
     AgroEconClosedLoopSimulator,
     ConcreteEndUseSimulator,
     DistributionMunicipalSimulator,
+    FuelsGasHeatSimulator,
     IsolatedMicrogridsSimulator,
     SINSupplySimulator,
 )
 
 
+def _first_existing(candidates: tuple[Path, ...]) -> Path:
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_WORKSPACE_ROOT = _REPO_ROOT.parent
+_WORK_ROOT = _first_existing((_REPO_ROOT / "work", _WORKSPACE_ROOT / "work"))
+
+DEFAULT_DATA_ROOT = Path(os.environ.get("BRSIMLAB_DATA_ROOT") or (_WORK_ROOT / "brsimlab_data"))
 DEFAULT_ONS_PATH = Path(
-    "/home/vniversvs/Labora/agents/projects/stem4humanity/1/algofinder/algofinder/data/instances/load_profiles_ons_2026.json"
+    os.environ.get("BRSIMLAB_ONS_PATH")
+    or _first_existing((
+        _REPO_ROOT / "algofinder/algofinder/data/instances/load_profiles_ons_2026.json",
+        _WORKSPACE_ROOT / "algofinder/algofinder/data/instances/load_profiles_ons_2026.json",
+        DEFAULT_DATA_ROOT / "load_profiles_ons_2026.json",
+    ))
 )
-DEFAULT_ENERGY_DB = Path(
-    "/home/vniversvs/Labora/agents/projects/stem4humanity/work/brsimlab_data/energy_warehouse.sqlite"
-)
-DEFAULT_AGRO_DB = Path(
-    "/home/vniversvs/Labora/agents/projects/stem4humanity/work/agroeconsim/data/warehouse.sqlite"
-)
+DEFAULT_ENERGY_DB = Path(os.environ.get("BRSIMLAB_ENERGY_DB") or (DEFAULT_DATA_ROOT / "energy_warehouse.sqlite"))
+DEFAULT_AGRO_DB = Path(os.environ.get("BRSIMLAB_AGRO_DB") or (_WORK_ROOT / "agroeconsim/data/warehouse.sqlite"))
 DEFAULT_AGRO_GEO = Path(
-    "/home/vniversvs/Labora/agents/projects/stem4humanity/work/agroeconsim/data/config/canonical_geography.json"
+    os.environ.get("BRSIMLAB_AGRO_GEO") or (_WORK_ROOT / "agroeconsim/data/config/canonical_geography.json")
+)
+DEFAULT_OUT_DIR = Path(
+    os.environ.get("BRSIMLAB_OUT_DIR")
+    or _first_existing((
+        _WORKSPACE_ROOT.parent / "output/stem4humanity/ecosystem",
+        _WORK_ROOT / "brsimlab_runs/ecosystem",
+    ))
 )
 
 
@@ -123,6 +145,7 @@ class LabEnvironment:
         n_val: int = 6,
         n_ood: int = 8,
         trusted_legacy_artifacts: bool = False,
+        include_fuels: bool = False,
     ) -> "LabEnvironment":
         ons = Path(ons_path)
         energy = Path(energy_db)
@@ -134,13 +157,23 @@ class LabEnvironment:
         ewh = anchor.energy_warehouse
         mmgd_ov = ewh.aneel_mmgd_mw_by_zone if (ewh and ewh.aneel_mmgd_mw_by_zone) else None
         use_nexus = goal_id.upper() == "RG-02"
+        iso_sim = IsolatedMicrogridsSimulator() if use_nexus else None
+        fuels_sim = (
+            FuelsGasHeatSimulator(
+                topo, energy_db_path=energy, agro_db_path=agro,
+                exclude_s4_clusters=iso_sim.clusters if iso_sim is not None else None,
+            )
+            if include_fuels
+            else None
+        )
         bus = CouplingBus(
             topology=topo,
             enduse_sim=ConcreteEndUseSimulator(mmgd_by_zone_override=mmgd_ov),
             dist_sim=DistributionMunicipalSimulator(),
             sin_sim=SINSupplySimulator(),
-            isolated_sim=IsolatedMicrogridsSimulator() if use_nexus else None,
+            isolated_sim=iso_sim,
             agro_sim=AgroEconClosedLoopSimulator(agro, topo) if use_nexus else None,
+            fuels_sim=fuels_sim,
         )
         return cls(
             goal_id=goal_id,
@@ -173,7 +206,7 @@ class LabEnvironment:
                 m.module_id
                 for m in (
                     self.bus.sin_sim, self.bus.enduse_sim, self.bus.dist_sim,
-                    self.bus.isolated_sim, self.bus.agro_sim,
+                    self.bus.isolated_sim, self.bus.agro_sim, self.bus.fuels_sim,
                 )
                 if m is not None
             ],
@@ -280,7 +313,7 @@ class LabEnvironment:
             )
         return results
 
-    def run_counterfactuals(self) -> list[dict[str, Any]]:
+    def run_counterfactuals(self, *, n_days: int = 14) -> list[dict[str, Any]]:
         """Run canonical Brazilian counterfactual shock stress suite across all active coupled simulators."""
         self.bus.clear_slots()
         shocks = [
@@ -289,32 +322,64 @@ class LabEnvironment:
             ("FUEL_1.8x", {"fuel_shock_factor": 1.80}),
             ("VRE_1.6x", {"vre_expansion_factor": 1.60}),
             (
+                "COMPOUND_N1",
+                {
+                    "drought_severity": 0.82, "heatwave_intensity": 0.75,
+                    "vre_expansion_factor": 1.22, "ev_adoption_factor": 1.80,
+                    "datacenter_growth_factor": 2.00, "thermal_outage_rate": 0.65,
+                    "corridor_n1_rate": 0.85,
+                },
+            ),
+            (
+                "COMPOUND_FUEL_OUTAGE",
+                {
+                    "drought_severity": 0.70, "heatwave_intensity": 0.55,
+                    "fuel_shock_factor": 1.75, "vre_expansion_factor": 1.18,
+                    "ev_adoption_factor": 1.65, "datacenter_growth_factor": 1.85,
+                    "thermal_outage_rate": 0.85, "corridor_n1_rate": 0.50,
+                },
+            ),
+            (
                 "EXTREME_ALL",
                 {
                     "drought_severity": 1.0, "heatwave_intensity": 1.0,
                     "vre_expansion_factor": 2.0, "mmgd_expansion_factor": 1.8,
                     "ev_adoption_factor": 3.5, "datacenter_growth_factor": 3.5,
-                    "fuel_shock_factor": 2.0,
+                    "fuel_shock_factor": 2.0, "thermal_outage_rate": 0.80,
+                    "corridor_n1_rate": 0.80,
                 },
             ),
         ]
         rows: list[dict[str, Any]] = []
         for lbl, kw in shocks:
-            w = self.world_gen.sample_world(world_seed=42, n_days=14, regime=RegimeConfig(name=lbl, **kw), split="val")
+            w = self.world_gen.sample_world(world_seed=42, n_days=n_days, regime=RegimeConfig(name=lbl, **kw), split="val")
             r = self.bus.run(w, coupling_mode=CouplingMode.CLOSED_LOOP_COSIM)
             k = r.kpis
-            rows.append(
-                {
-                    "regime": lbl,
-                    "invariants_checked": r.invariants_checked,
-                    "pld_se": round(k["mean_pld_se_brl_mwh"], 1),
-                    "pld_ne": round(k["mean_pld_ne_brl_mwh"], 1),
-                    "ear_se_pct": round(k["final_ear_se_pct"], 1),
-                    "ne_curt_pct": round(k["ne_curtailment_pct"], 1),
-                    "sin_cost_m_brl": round(k["total_system_cost_brl"] / 1e6, 1),
-                    "s4_cost_m_brl": round(k.get("s4_total_cost_brl", 0.0) / 1e6, 1),
-                    "s6_resource_cost_m_brl": round(k.get("s6_resource_cost_brl", 0.0) / 1e6, 1),
-                    "nexus_cost_m_brl": round(k.get("nexus_total_cost_brl", k["total_system_cost_brl"]) / 1e6, 1),
-                }
+            n1_h = sum(
+                1 for t in range(w.n_hours)
+                if any(arr[t] < 0.999 for arr in w.corridor_avail_ts.values())
             )
+            th_out_h = sum(
+                1 for t in range(w.n_hours)
+                if any(arr[t] < 0.999 for arr in w.thermal_avail_ts.values())
+            )
+            row = {
+                "regime": lbl,
+                "days": n_days,
+                "invariants_checked": r.invariants_checked,
+                "pld_se": round(k["mean_pld_se_brl_mwh"], 1),
+                "pld_ne": round(k["mean_pld_ne_brl_mwh"], 1),
+                "ear_se_pct": round(k["final_ear_se_pct"], 1),
+                "ne_curt_pct": round(k["ne_curtailment_pct"], 1),
+                "sin_cost_m_brl": round(k["total_system_cost_brl"] / 1e6, 1),
+                "s4_cost_m_brl": round(k.get("s4_total_cost_brl", 0.0) / 1e6, 1),
+                "s6_resource_cost_m_brl": round(k.get("s6_resource_cost_brl", 0.0) / 1e6, 1),
+                "nexus_cost_m_brl": round(k.get("nexus_total_cost_brl", k["total_system_cost_brl"]) / 1e6, 1),
+                "corridor_n1_hours": n1_h,
+                "thermal_outage_hours": th_out_h,
+            }
+            if "s5_fuel_gas_cost_brl" in k:
+                row["s5_cost_m_brl"] = round(k["s5_fuel_gas_cost_brl"] / 1e6, 1)
+                row["s5_emissions_ktco2"] = round(k["s5_emissions_tco2"] / 1e3, 1)
+            rows.append(row)
         return rows

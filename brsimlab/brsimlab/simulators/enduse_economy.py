@@ -12,7 +12,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from brsimlab.chassis.contracts import SlotSpec, WorldSample
+from brsimlab.chassis.contracts import SlotSpec, WorldSample, sugarcane_harvest_weight
 from brsimlab.chassis.topology import BrazilTopology
 
 
@@ -465,11 +465,13 @@ class ConcreteEndUseSimulator:
             h = t % 24
             wkd = world.weekdays[day_idx]
             is_weekend = wkd >= 5
-            month = int(world.dates[day_idx][5:7])
-            # Sugarcane dry-season harvest (Apr-Nov) boosts bagasse cogeneration in SE_INTERIOR/NE
-            bagasse_season = 1.25 if (4 <= month <= 11) else 0.45
+            iso_day = world.dates[day_idx]
+            # Smooth day-of-year sugarcane harvest curve (Center-South vs counter-seasonal NE)
+            cs_bagasse = 0.45 + 0.80 * sugarcane_harvest_weight(iso_day, northeast=False)
+            ne_bagasse = 0.45 + 0.80 * sugarcane_harvest_weight(iso_day, northeast=True)
 
             for z in topology.zones:
+                bagasse_season = ne_bagasse if z.startswith("NE") else cs_bagasse
                 temp = world.temp_c[z][t]
                 cdd = max(0.0, temp - 25.0)
                 # ONS Carga Global already includes behind-the-meter MMGD -> gross shape = ons_global / (1 + loss)

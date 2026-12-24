@@ -27,19 +27,13 @@ from brsimlab.simulators.isolated_microgrids import IsolatedMicrogridsSimulator
 from brsimlab.simulators.sin_supply import SINSupplySimulator
 
 
-DEFAULT_ONS_PATH = Path(
-    "/home/vniversvs/Labora/agents/projects/stem4humanity/1/algofinder/algofinder/data/instances/load_profiles_ons_2026.json"
+from brsimlab.lab.env import (
+    DEFAULT_AGRO_DB,
+    DEFAULT_AGRO_GEO,
+    DEFAULT_ENERGY_DB,
+    DEFAULT_ONS_PATH,
+    DEFAULT_OUT_DIR,
 )
-DEFAULT_ENERGY_DB = Path(
-    "/home/vniversvs/Labora/agents/projects/stem4humanity/work/brsimlab_data/energy_warehouse.sqlite"
-)
-DEFAULT_AGRO_DB = Path(
-    "/home/vniversvs/Labora/agents/projects/stem4humanity/work/agroeconsim/data/warehouse.sqlite"
-)
-DEFAULT_AGRO_GEO = Path(
-    "/home/vniversvs/Labora/agents/projects/stem4humanity/work/agroeconsim/data/config/canonical_geography.json"
-)
-DEFAULT_OUT_DIR = Path("/home/vniversvs/Labora/agents/output/stem4humanity/ecosystem")
 
 
 def _utc_stamp() -> str:
@@ -566,7 +560,7 @@ def main(argv: list[str] | None = None) -> int:
         ("run-rg02", "Run 5-simulator Water-Energy-Agro-Resilience Nexus & RG-02 Usability Ladder (S1+S2+S3+S4+S6)."),
         ("inspect", "Inspect simulator modules, connected ML slots and data provenance."),
         ("backtest", "Run 4-season empirical ONS validation (Wet/Autumn/Dry/Spring) with duck-curve & cause mix."),
-        ("stress-test", "Run 5-simulator counterfactual shock suite (BASE, DROUGHT, FUEL, VRE, EXTREME_ALL)."),
+        ("stress-test", "Run 6-simulator counterfactual shock suite (BASE, DROUGHT, FUEL, VRE, COMPOUND_N1, COMPOUND_FUEL_OUTAGE, EXTREME_ALL)."),
     ):
         p = sub.add_parser(cmd_name, help=help_str)
         p.add_argument("--ons-path", type=Path, default=DEFAULT_ONS_PATH)
@@ -705,7 +699,8 @@ def main(argv: list[str] | None = None) -> int:
         from brsimlab.lab.env import LabEnvironment
 
         env = LabEnvironment.create(
-            "RG-02", ons_path=args.ons_path, energy_db=args.energy_db, agro_db=args.agro_db, agro_geo=args.agro_geo
+            "RG-02", ons_path=args.ons_path, energy_db=args.energy_db, agro_db=args.agro_db, agro_geo=args.agro_geo,
+            include_fuels=True,
         )
         print(json.dumps(env.describe(), indent=2, ensure_ascii=False))
         return 0
@@ -721,9 +716,10 @@ def main(argv: list[str] | None = None) -> int:
         from brsimlab.lab.env import LabEnvironment
 
         env = LabEnvironment.create(
-            "RG-02", ons_path=args.ons_path, energy_db=args.energy_db, agro_db=args.agro_db, agro_geo=args.agro_geo
+            "RG-02", ons_path=args.ons_path, energy_db=args.energy_db, agro_db=args.agro_db, agro_geo=args.agro_geo,
+            include_fuels=True,
         )
-        print(json.dumps(env.run_counterfactuals(), indent=2, ensure_ascii=False))
+        print(json.dumps(env.run_counterfactuals(n_days=args.days), indent=2, ensure_ascii=False))
         return 0
     if args.cmd == "run-rg01":
         run_rg01_pipeline(

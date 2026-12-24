@@ -126,6 +126,7 @@ class CouplingBus:
         zone_shifted_mw = {z: [0.0] * world.n_hours for z in self.topology.zones}
         agro_state: dict[str, Any] | None = None
         iso_state: dict[str, Any] | None = None
+        fuels_state: dict[str, Any] | None = None
 
         if coupling_mode == CouplingMode.CLOSED_LOOP_COSIM:
             passes = max(1, n_feedback_passes)
@@ -164,6 +165,7 @@ class CouplingBus:
 
                 # Optional S6 (AgroEconSim-BR) bidirectional coupling:
                 # rural irrigation goes through S3 feeders; Rede Basica H2V & bagasse enter S1 directly!
+                tx_total: dict[str, list[float]] | None = None
                 if self.agro_sim is not None:
                     agro_state = self.agro_sim.simulate(
                         world=world,
@@ -179,14 +181,34 @@ class CouplingBus:
                         z: [s2_shift_mw[z][t] + agro_dist[z][t] for t in range(world.n_hours)]
                         for z in self.topology.zones
                     }
+                    tx_total = {z: list(agro_tx[z]) for z in self.topology.zones}
+                else:
+                    dist_shift_mw = s2_shift_mw
+
+                # Optional S5 (Fuels, Gas/LNG, Biofuels & Industrial Heat) bidirectional coupling:
+                # electric industrial boilers & H2V enter S1 Rede Basica; S1 thermal load drives pipeline gas stress!
+                if self.fuels_sim is not None:
+                    sin_th_ts = [
+                        sum(sin_state["subsystem_thermal_gen_mw"][s][t] for s in self.topology.subsystems)
+                        for t in range(world.n_hours)
+                    ]
+                    fuels_state = self.fuels_sim.simulate(world=world, sin_thermal_mw_ts=sin_th_ts)
+                    fuels_tx = fuels_state["tx_grid_delta_mw"]
+                    if tx_total is None:
+                        tx_total = {z: list(fuels_tx[z]) for z in self.topology.zones}
+                    else:
+                        tx_total = {
+                            z: [tx_total[z][t] + fuels_tx[z][t] for t in range(world.n_hours)]
+                            for z in self.topology.zones
+                        }
+
+                if tx_total is not None:
                     zone_shifted_mw = {
-                        z: [dist_shift_mw[z][t] + agro_tx[z][t] for t in range(world.n_hours)]
+                        z: [dist_shift_mw[z][t] + tx_total[z][t] for t in range(world.n_hours)]
                         for z in self.topology.zones
                     }
                 else:
-                    dist_shift_mw = s2_shift_mw
-                    agro_tx = None
-                    zone_shifted_mw = s2_shift_mw
+                    zone_shifted_mw = dist_shift_mw
 
                 # Compute average systemic ESS surcharge (BRL/MWh) passed to regulated captive tariffs (ANEEL PRORET)
                 tot_sin_mwh = max(1.0, sum(sum(v) for v in dist_state["zone_net_load_mw"].values()))
@@ -203,7 +225,7 @@ class CouplingBus:
                     zone_dc_mw=enduse_state["zone_dc_mw"],
                     subsystem_pld_brl_mwh=sin_state["subsystem_pld_brl_mwh"],
                     active_slots=self._slots,
-                    zone_tx_delta_mw=agro_tx,
+                    zone_tx_delta_mw=tx_total,
                     sin_ess_brl_mwh=ess_brl_mwh,
                 )
 
@@ -218,7 +240,7 @@ class CouplingBus:
                     active_slots=self._slots,
                 )
 
-            # Final S6 accounting pass against finalized SIN PLD & curtailment
+            # Final S6 and S5 accounting passes against finalized SIN dispatch
             if self.agro_sim is not None:
                 agro_state = self.agro_sim.simulate(
                     world=world,
@@ -232,6 +254,18 @@ class CouplingBus:
                     realized_curtailment_mw=sin_state["zone_curtailment_mw"],
                     active_slots=self._slots,
                 )
+            if self.fuels_sim is not None:
+                sin_th_ts = [
+                    sum(sin_state["subsystem_thermal_gen_mw"][s][t] for s in self.topology.subsystems)
+                    for t in range(world.n_hours)
+                ]
+                fuels_state = self.fuels_sim.simulate(world=world, sin_thermal_mw_ts=sin_th_ts)
+        elif self.fuels_sim is not None:
+            sin_th_ts = [
+                sum(sin_state["subsystem_thermal_gen_mw"][s][t] for s in self.topology.subsystems)
+                for t in range(world.n_hours)
+            ]
+            fuels_state = self.fuels_sim.simulate(world=world, sin_thermal_mw_ts=sin_th_ts)
 
         # Optional S4 (Isolated Amazon SISOL + Military resilient microgrids) on the exact same WorldSample
         if self.isolated_sim is not None:
@@ -287,17 +321,22 @@ class CouplingBus:
         if agro_state is not None:
             kpis.update(agro_state["kpis"])
             extra_invariants += int(agro_state["invariants_checked"])
-        if iso_state is not None or agro_state is not None:
+        if fuels_state is not None:
+            kpis.update(fuels_state["kpis"])
+            extra_invariants += int(fuels_state["invariants_checked"])
+        if iso_state is not None or agro_state is not None or fuels_state is not None:
             # National physical resource welfare cost: excludes internal electricity bill/PLD transfers
             # (already accounted for in S1 generation cost) so bagasse sales & rural bills are NEVER double-counted!
             kpis["nexus_total_cost_brl"] = (
                 kpis["total_system_cost_brl"]
                 + kpis.get("s4_total_cost_brl", 0.0)
                 + kpis.get("s6_resource_cost_brl", 0.0)
+                + kpis.get("s5_fuel_gas_cost_brl", 0.0)
             )
             kpis["nexus_net_emissions_tco2"] = (
                 kpis["total_emissions_tco2"]
                 + kpis.get("s4_emissions_tco2", 0.0)
+                + kpis.get("s5_emissions_tco2", 0.0)
                 - kpis.get("s6_h2v_avoided_tco2", 0.0)
             )
 

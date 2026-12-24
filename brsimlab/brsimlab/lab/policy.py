@@ -197,7 +197,8 @@ class PolicyWorker:
         data = json.dumps(observation, allow_nan=False).encode() + b"\n"
         result = self._exchange(data, timeout=2)
         if isinstance(result, dict) and "worker_error" in result:
-            raise ValueError("Policy action failed inside the worker")
+            err_name = result["worker_error"] if isinstance(result["worker_error"], str) else "UnknownError"
+            raise ValueError(f"Policy action failed inside the worker ({err_name})")
         if not isinstance(result, dict) or result.keys() - {
             "battery_mw", "pump_mw", "agro_mw", "microgrid_battery_mw", "fuels_mw", "flex_mw",
         }:
