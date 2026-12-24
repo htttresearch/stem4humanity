@@ -1,15 +1,85 @@
-# BR-SimLab para pesquisa aberta
+# BR-SimLab para pesquisa aberta (`v0.2.0`)
 
-O laboratório oferece episódios horários, intervenções e bifurcações para criar dados a partir de uma hipótese. A missão contém o mandato, os atuadores, os indicadores operacionais, os limites de serviço e o orçamento. O pesquisador escolhe os experimentos e os alvos de treino.
+O BR-SimLab é um laboratório multi-escala de co-simulação do sistema energético brasileiro (SIN, economia real, distribuição, sistemas isolados da Amazônia, combustíveis/calor industrial ANP, água/agro e mercados EV/DC) para agentes de IA e pesquisadores de ML aplicada.
+
+O laboratório oferece episódios causais hora-a-hora, intervenções, bifurcações (`snapshot` → `fork(future_seed=...)`) e avaliação isolada em sandbox Linux (**Landlock ABI 4 + `libseccomp`**).
+
+> **Vai apontar um agente autônomo (Claude Code, Codex, Antigravity, Cursor) para resolver uma missão?**
+> Entregue a ele o guia [AGENT_BRIEF.md](AGENT_BRIEF.md) e o pacote inicial [examples/starter_policy/](examples/starter_policy/).
+
+---
+
+## Quickstart em 5 minutos
+
+### 1. Instalar o ambiente
+
+**Linux (Python 3.10+ com Landlock ABI ≥ 4 e `libseccomp2`):**
 
 ```sh
-python3 -m brsimlab.cli mission
-python3 -m brsimlab.cli mission --mission NE-WATER
-python3 -m brsimlab.cli mission --mission NE-NEXUS
-python3 -m brsimlab.cli session --mission NE-RENEWABLES
+cd brsimlab
+python3.11 -m venv .venv
+.venv/bin/pip install -e ".[ml]"
 ```
 
-Os caminhos padrão apontam para as bases locais do projeto. Use `--ons-path`, `--energy-db`, `--agro-db` e `--agro-geo` para apontar para outra instalação. O modo `session` recebe um objeto JSON por linha com `method` e `params` e responde com `result` ou `error`. A sessão mantém os identificadores e o orçamento no servidor. O SDK Python usa o mesmo executor.
+**macOS / Windows (via Docker — reproduz exatamente a sandbox Linux):**
+
+```sh
+docker build -t brsimlab:v0.2.0 -f brsimlab/Dockerfile .
+# Monte o diretório com os dados empíricos em /data; --security-opt libera Landlock no Docker Desktop
+docker run --rm -it --security-opt seccomp=unconfined \
+  -v "$(pwd)/work:/data" \
+  -v "$(pwd)/minha_politica:/workspace/policy" \
+  brsimlab:v0.2.0 \
+  brsimlab validate-policy --mission NE-RENEWABLES /workspace/policy
+```
+
+### 2. Baixar / extrair o bundle de dados empíricos (`~51 MB` descompactados)
+
+O simulador ancora carga, geração, EAR/ENA, curtailment COFF, MMGD ANEEL, vendas ANP e dados agro em dois bancos SQLite que ficam fora do Git (`work/`). Use o empacotador com verificação SHA-256:
+
+```sh
+# Extrair o bundle publicado (arquivo local ou URL HTTPS)
+python3 brsimlab/scripts/data_bundle.py unpack \
+  --source brsimlab-data-v0.2.0.tar.gz \
+  --sha256 brsimlab-data-v0.2.0.sha256 \
+  --dest ./work
+```
+
+Os caminhos padrão são resolvidos automaticamente em `./work` (ou no worktree pai) e podem ser sobrescritos por `--ons-path`, `--energy-db`, `--agro-db`, `--agro-geo` ou variáveis de ambiente (`BRSIMLAB_ONS_PATH`, `BRSIMLAB_ENERGY_DB`, `BRSIMLAB_AGRO_DB`, `BRSIMLAB_AGRO_GEO`, `BRSIMLAB_DATA_ROOT`).
+
+### 3. Inspecionar uma missão e validar o Starter Policy
+
+```sh
+brsimlab mission --mission NE-RENEWABLES --budget-track research-504h
+brsimlab validate-policy --mission NE-RENEWABLES brsimlab/examples/starter_policy
+```
+
+---
+
+## Missões abertas e trilhas de orçamento
+
+| Missão | Módulos ativos | Atuadores | Objetivos principais | Guardrails duros |
+|---|---|---|---|---|
+| `NE-RENEWABLES` | `S1 + S2 + S3` | `battery_mw` (NE) | Custo sistêmico, curtailment NE | Déficit ≤ 0, Tarifa Social ≤ +0,5% |
+| `NE-WATER` | `S1 + S2 + S3 + Water` | `battery_mw`, `pump_mw` (600 MW) | Custo sistêmico, extravasamento, curtailment NE | Água não atendida = 0, estoque final ≥ 1,10M m³, Tarifa Social ≤ +0,5% |
+| `NE-NEXUS` | `S1 + S2 + S3 + S4 + S6 + Water` | `battery_mw`, `pump_mw`, `agro_mw`, `microgrid_battery_mw` | Custo sistêmico, curtailment NE, diesel S4 | Sem déficit elétrico/água/S4, irrigação, autonomia S4, Tarifa Social ≤ +0,5% |
+| `BR-FULL-TRANSITION` | `S1..S7 + Water` + choques N-1/térmicas | Todos os 6 atuadores (`+ fuels_mw`, `+ flex_mw`) | Custo sistêmico, curtailment NE, emissões S5, diesel S4 | Todos acima + `ev_shortfall = 0`, `dc_sla_breach = 0` |
+
+**Trilhas de orçamento (`--budget-track`):**
+- `research-504h` *(padrão)*: 504 horas simuladas de treino (3 semanas equivalentes) e até 2 validações — projeta agentes eficientes em amostra (modelos causais, MPC, bifurcações ativas).
+- `rl-4032h`: 4.032 horas simuladas (24 semanas) e até 4 validações — projeta algoritmos de RL/busca com maior orçamento.
+
+---
+
+## Sessão de treino (`session` RPC e SDK Python)
+
+O modo `session` recebe um objeto JSON por linha via `stdin` com `method` e `params` e responde `{"result": ...}` ou `{"error": ...}` em `stdout`. Métodos disponíveis: `describe`, `start_train`, `observe`, `step`, `snapshot`, `fork`, `export_trajectory`, `validate`, `close_episode`, `close_snapshot`.
+
+```sh
+brsimlab session --mission NE-RENEWABLES --budget-track research-504h
+```
+
+O SDK Python usa o mesmo executor (limite de `MAX_HANDLES = 4096` episódios/snapshots ativos; libere com `close_episode`/`close_snapshot` em buscas longas):
 
 ```python
 from pathlib import Path
@@ -22,76 +92,105 @@ root = lab.start_train("2024-08-15", days=1)
 lab.step(root)
 checkpoint = lab.snapshot(root)
 control = lab.fork(checkpoint)
-intervention = lab.fork(checkpoint)
+intervention = lab.fork(checkpoint, future_seed=101)
 obs = lab.observe(intervention)
 lab.step(control)
-lab.step(intervention, EpisodeAction(battery_mw={"NE_WIND_SOLAR": -500}))
+lab.step(intervention, EpisodeAction(battery_mw={"NE_WIND_SOLAR": -500.0}))
 lab.export_trajectory(intervention, Path("trajectory.json"))
+lab.close_episode(control)
+lab.close_snapshot(checkpoint)
 ```
 
-## Contrato temporal
+Para estudos multi-agente com papéis isolados (`grid_bess_operator`, `water_agro_operator`, `fuels_ev_dc_aggregator`, `sisol_operator`), use `brsimlab.lab.multi_agent.MultiAgentEpisode(episode)` — os papéis são filtrados automaticamente para os módulos ativos na missão.
 
-- `observe` lê o estado disponível no instante `at`, em UTC−03. `step` solicita uma potência para a hora e retorna a observação da hora seguinte. O boletim `last_measurement` contém os fluxos liquidados, carimbados com o instante de disponibilidade.
-- Um valor positivo em `battery_mw` descarrega a bateria. Um valor negativo carrega. O despacho informa o pedido, a potência entregue e as limitações de potência ou energia. Campos omitidos seguem a operação padrão.
-- Uma bifurcação preserva estoques, registros, dívida de flexibilidade e futuro exógeno. Com `future_seed`, ela preserva o passado e amostra perturbações de clima, carga e afluência a partir do instante da intervenção. Toda hora avançada em qualquer ramo consome uma hora da sessão.
-- Cada linha da trajetória guarda a observação, a ação e a liquidação. A observação completa se obtém restaurando `last_measurement` com o campo `measurements` da linha apontada por `last_measurement_record`. Há um relógio separado para a leitura de nível de água. O balanço detalhado fica disponível após essa defasagem ou no encerramento.
-- As escalas de carga e capacidade do alimentador são fixadas com até 28 dias anteriores de dados de carga, com uma defasagem presumida de sete dias. O arquivo carregado é retrospectivo. A previsão horária usa persistência ou climatologia e está marcada como simulada. O modo em lote preserva as escalas, flags tarifárias e liquidação originais.
-- Flexibilidade genérica reage ao preço da hora anterior e carrega a recomposição de energia no estado. A carga ajustada, perdas e geração são recalculadas em cada ramo. Na versão horária, o custo de produção inclui combustível, custo de oportunidade hidrelétrico e encargos, com penalidade por energia não atendida e custo de deslocamento. A perda já compõe a carga a suprir. A bateria do SIN é liquidada uma vez a R$ 180 por MWh de diferença do estoque inicial.
+---
 
-Para reproduzir a entrada da política a partir de um arquivo já exportado:
+## Contrato temporal e físico
 
-```python
-records = rollout["records"]
-for row in records:
-    obs = dict(row["observation"])
-    previous = row["last_measurement_record"]
-    if previous is not None:
-        obs["last_measurement"] = records[previous]["measurements"]
-    action = policy(obs)
-```
+- **Relógio e defasagens:** `observe` lê o estado disponível no instante `at` (`UTC-03`). `step` aplica a ação e retorna a observação da hora seguinte. `last_measurement` tem 1h de atraso de liquidação; o nível do reservatório de água (`obs["pump"]["level_m3"]`) tem +1h adicional de telemetria (2h totais).
+- **Previsão NWP causal (24h):** `obs["forecast"]` (`source: "ons_calibrated_nwp_ar1"`) expõe horizonte de até 24h (`obs["forecast"]["horizon"][zone]`) para `net_load_mw`, `wind_cf` e `solar_cf`, calibrado nos erros auditados do ONS (`NE wind MAE ~2,2 GW`, `solar ~0,8 GW`, `load WAPE ~2,5%`) com assimilação causal de `t-1` sobre a carga líquida puramente exógena (`base_net_load_mw`). Ações agendadas (`pump`, `agro`, `fuels`, `flex`) entram no programa de carga e não geram ESS artificial.
+- **Bifurcações causais:** `fork(checkpoint)` preserva estoques, dívida de flexibilidade e futuro exógeno; `fork(checkpoint, future_seed=...)` preserva o passado bit-a-bit (observação pré-passo idêntica) e reamostra futuro exógeno (clima, carga, afluência, água e contingências N-1/térmicas) a partir do instante da bifurcação.
+- **Fluxo reverso MMGD:** a carga líquida zonal (`zone_net_load_mw`) preserva sinal negativo quando a geração distribuída (57 GW ANEEL) supera a carga bruta local (comum em `NE_WIND_SOLAR` ao meio-dia), exportando para o subsistema NE e dividindo o limite do corredor com a VRE centralizada.
+- **Fechamento anti-exploit de fim de horizonte:**
+  - BESS do SIN (`S1`): diferença `(soc_inicial - soc_final)` liquidada a `R$ 180/MWh` (`terminal_storage_adjustment_brl`).
+  - Reservatório de água (`NE-WATER`, `NE-NEXUS`, `BR-FULL-TRANSITION`): diferença `(vol_inicial - vol_final) / yield` liquidada a `R$ 180/MWh` (`terminal_water_adjustment_brl`).
+  - BESS dos sistemas isolados (`S4`): diferença `(soc_inicial - soc_final)` liquidada ao **preço entregue real do diesel no cluster** (diesel refinaria + frete fluvial ajustado pela seca).
+- **Sazonalidade contínua:** a safra de cana-de-açúcar usa curva cossenoidal suave por dia do ano (Centro-Sul abr–nov; Nordeste contra-sazonal set–mar), sem saltos abruptos na virada de mês.
 
-## Água e módulos adicionais
+---
 
-`NE-WATER` acrescenta um reservatório em `NE_WIND_SOLAR`. Retira 12% da carga de saneamento local da flexibilidade genérica. A bomba entra no alimentador uma vez, em MW. Seu volume entregue usa a energia efetivamente suprida pelo despacho e o rendimento em m³/MWh. O medidor de nível tem uma hora adicional de atraso. O balanço inclui entrega, falta, perdas, extravasamento e reserva. Parcela, potência, demanda, rendimento e volume são parâmetros demonstrativos. Em `NE-WATER`, cada par de data e semente sorteia independentemente demanda média entre 18.000, 20.000 ou 23.000 m³/h e estoque inicial entre 35%, 55% ou 78% da capacidade. Cada observação traz a demanda de referência daquela hora. A missão exige entrega integral, reserva final de pelo menos 55.000 m³ e zero extravasamento.
+## Módulos e atuadores (resumo dos bounds)
 
-`NE-NEXUS` acrescenta as contas horárias de irrigação e bagaço de S6 e combustível e BESS de S4. Irrigação passa pelo alimentador rural. Bagaço e eletrólise entram na transmissão. As ações dos sistemas isolados alteram a bateria local dos SISOL. Os limites e os fluxos específicos ficam em `describe` e na própria observação. Os balanços e as restaurações usam a mesma transição por hora. A irrigação recebe no máximo a necessidade útil restante no dia. O controlador vê o pedido, o limite aplicado antes do despacho, a energia suprida e os m³ aplicados, com rendimento demonstrativo de 500 m³/MWh. Neste modelo a lavoura recebe todo o volume bombeado, e a bomba deixa de consumir quando a lavoura atinge a aplicação prevista. A chegada de diesel segue um calendário sintético fixo com origem em 1º de janeiro de 2024. As missões expõem dias até a próxima entrega e litros recebidos nos SISOL.
+Os limites exatos sempre aparecem em `brsimlab mission --mission <ID>` (`actions.*.bounds`):
 
-## Submissão
+- **`battery_mw` (`S1`):** `+` descarrega, `-` carrega; eficiência `0,94` por sentido; clipado em `[-power_mw, +power_mw]` e SoC `[0, capacity_mwh]`.
+- **`pump_mw` (Água regional em `NE_WIND_SOLAR`):** bomba de `600 MW` (`3,6M m³` capacidade, rendimento `1.000 m³/MWh`, parcela de saneamento `85%`), unidirecional `[0, 600 MW]`. Em `NE-WATER`, cada episódio sorteia demanda base em `{270k, 300k, 340k} m³/h` e estoque inicial em `{35%, 55%, 78%}`, com ruído estocástico AR(1) e previsão causal de 24h em `obs["pump"]["demand_forecast_horizon_m3"]`. Exige entrega integral, estoque final ≥ `1,10M m³` e zero extravasamento.
+- **`agro_mw` (`S6`):** por zona `{"irrigation", "bagasse", "h2v"}`. Irrigação passa pelo alimentador S3 (máx `22%` da necessidade diária/h); bagaço tem orçamento diário exposto via `bagasse_used_today_mwh` e `bagasse_remaining_mwh`; H2V entra na Rede Básica.
+- **`microgrid_battery_mw` (`S4`):** aceita escalar MW (ativa grid-forming quando SoC ≥ 5%) ou objeto `{"battery_mw": float, "min_spin_frac": 0..0.5, "auto_pv_charge": bool}`. Nunca carrega bateria com diesel (apenas excedente PV).
+- **`fuels_mw` (`S5`, ANP):** por zona `{"heat_elec_mw", "h2v_heat_mw", "biomethane_mw_th", "biodiesel_blend_frac", "ethanol_boost_frac"}`. Sob apagão elétrico (`zone_unserved_mw > 0`), calor elétrico e H2V escalam por `served_frac` e o déficit térmico é suprido por GN de backup. Quando `S4 + S5` coexistem, o diesel basal S4 é deduzido da série ANP (zero dupla contagem). `biodiesel_blend_frac` é clipado em `[anp_biodiesel_base_frac, 0.20]`; `ethanol_boost_frac` em `[-0.04, +0.12]`.
+- **`flex_mw` (`S7`):** por zona `{"ev_mw", "dc_mw"}`. EV suporta carregamento inteligente (`+`) e V2G limitado (`-`) com eficiência round-trip `EV_V2G_RT_EFF = 0.88`; data centers deslocam 35% da carga (batch de IA) sob SLA diário rígido.
 
-Informe a função de entrada e os artefatos em `policy.json`. Inclua os pesos, as versões, a origem dos dados e o procedimento reproduzível de treino. A função carrega os modelos e retorna uma função de observação para ação.
+---
+
+## Submissão e Sandbox (`PolicyPackage`)
+
+Um pacote de política é um diretório contendo `policy.json`, o módulo Python de entrada, a receita reproduzível de treino (`training_recipe`) e eventuais pesos:
 
 ```json
 {
   "schema": 1,
   "entrypoint": "controller:load",
-  "version": "1.0",
+  "version": "0.1.0",
   "training_recipe": "train.py",
-  "dependencies": [],
-  "data_provenance": "episode coordinates and input digest",
-  "components": {"estimator": "Persistence estimate of the same target, with the controller fixed"}
+  "dependencies": ["numpy", "scipy"],
+  "data_provenance": "trained on 2024-08-15..2024-08-21 via train.py",
+  "components": {
+    "learned_thresholds": "Fallback to static default thresholds with the controller fixed"
+  }
 }
 ```
 
-`controller.load(package_dir, omitted_component)` recebe um `pathlib.Path` e o nome do componente a substituir, ou `None` para executar a política completa. Use a referência descrita no manifesto mantendo o restante do controlador. No Linux com Landlock ABI 4 e libseccomp, o avaliador roda o pacote congelado em um processo com leitura do pacote, da biblioteca padrão e das distribuições Python declaradas e resolvidas, com rede e subprocessos desativados e prazos de resposta. Instale `packaging` no avaliador, disponível no extra `model-runtime`, para habilitar a resolução. `dependencies` aceita nomes e restrições do Python, por exemplo `["scikit-learn==1.9.0", "joblib"]`. O operador instala as versões desejadas no ambiente do avaliador. O laboratório resolve as dependências transitivas instaladas e registra as versões resolvidas. Antes de debitar a validação, carrega o controlador e cada ablação para diagnosticar erros de inicialização. As ações são o único retorno para o simulador. A API em processo serve a pesquisadores de confiança. Participantes do piloto usam o transporte de sessão, e o operador guarda o ambiente reservado.
+- `controller.load(package_dir, omitted_component)` recebe um `pathlib.Path` e o nome do componente omitido (ou `None` para política completa) e retorna `act(obs) -> dict`.
+- **Sandbox Linux (`Landlock ABI 4 + libseccomp`):**
+  - Somente leitura no pacote, stdlib e `dependencies` resolvidas (pacotes como `brsimlab`, `pip`, `setuptools` e `wheel` são bloqueados pela denylist de segurança).
+  - Rede, escrita em disco, `subprocess`, `fork`, `clone`/`clone3` e threads bloqueados; limites rígidos de `2 GiB` RAM, `30 s` CPU por episódio, `2 s` por hora e `64 KiB` por mensagem.
+  - **Importante (HiGHS / SciPy LP):** como `clone`/`clone3` são bloqueados pelo `seccomp`, **sempre passe `options={"threads": 1}`** ao chamar `scipy.optimize.linprog(..., method="highs")`.
+  - Em erro durante `act(obs)`, o avaliador retorna o nome da exceção (`Policy action failed inside the worker (KeyError)`) sem expor dados da observação privada.
 
-A validação do desenvolvimento usa blocos próprios. O avaliador final tem a operação padrão, uma regra com os mesmos sensores e atuadores e o cálculo de serviço, equidade e fronteira de Pareto. O operador chama `evaluate-policy PACKAGE --submission-ledger PRIVATE_PATH` e reserva um caminho por participante e missão. O arquivo é criado de forma exclusiva com o hash do pacote e recebe um registro por semana. O piloto usou seis blocos semanais espaçados, 504 horas de treino por sessão e até duas validações. `NE-WATER` tem períodos próprios de validação e avaliação final. Só o operador recebe a avaliação final.
+---
 
-A escada legada permanece em `run-rg01` e `run-rg02`. O modo legado com callbacks Python é destinado à reprodução com código local confiável. O inspector publica os seis pontos que têm consumidor no fluxo em lote.
+## Avaliação cega e Leaderboard (para o organizador)
 
-## Dados ONS
+O organizador gera um calendário secreto (`round_manifest.json`) e avalia os pacotes submetidos pelos participantes nas semanas `final` privadas com `scripts/run_leaderboard.py`:
 
 ```sh
-python3 -m brsimlab.data.fetch_p0 --root CACHE --forecast-start 2025-10-01
-python3 -m brsimlab.cli historical-audit --raw-dir RAW_ONS \
-  --forecast-dir CACHE/raw/ons/programacao_x_previsao --aligned aligned.jsonl
-python3 -m brsimlab.cli calibrate-cuts --raw-dir RAW_ONS --progress calibration.jsonl
-python3 -m brsimlab.cli rebuild-curtailment --raw-dir RAW_ONS \
-  --energy-db INPUT.sqlite --out-db CANONICAL.sqlite
-python3 -m brsimlab.cli backtest --energy-db CANONICAL.sqlite
+# 1. Gerar round secreto (guarde fora do repo público!)
+python3 brsimlab/scripts/run_leaderboard.py generate-round \
+  --mission NE-RENEWABLES --seed 202601 --out /tmp/round_secret.json
+
+# 2. Avaliar todas as pastas de participantes em ./submissions/<nome>/
+python3 brsimlab/scripts/run_leaderboard.py score \
+  --mission NE-RENEWABLES --round-manifest /tmp/round_secret.json \
+  --submissions-dir ./submissions --out-dir ./leaderboard_out
 ```
 
-O auditor preserva o hash da revisão, a fonte, a unidade, o instante de referência e os campos de emissão e disponibilidade. A exportação atual do ONS tem referência e patamar. A emissão e a disponibilidade originais ficam desconhecidas. Assim, essas revisões servem à verificação do desfecho histórico e a decisão usa previsão simulada. O cruzamento provisório usa nomes normalizados únicos entre os cadastros PDP e ONS. O denominador dos cortes inclui geração e corte da mesma população monitorada pelo COFF. O total do subsistema aparece à parte. A calibração é diagnóstica e usa blocos diferentes para ajuste, verificação e piloto. Reconstrução, auditoria e calibração compartilham a integração dos cortes pela duração informada. Os arquivos com duração desconhecida usam o patamar de 30 minutos. Para um banco antigo, o leitor calcula a versão canônica a partir de `raw/ons` ao lado do SQLite. O comando de reconstrução gera um banco novo com essa série persistida. A série anterior serve à comparação com resultados arquivados.
+O script gera ledgers individuais (`--submission-ledger` exclusivo por participante), `leaderboard.json` e `LEADERBOARD.md` comparando cada política contra `default` e `competent_rule` (service failures, deltas de custo/curtailment, CI95 pareado e fronteira de Pareto).
 
-PTAX e SELIC usam o último dia anterior, enquanto Brent e gás usam o último mês encerrado com um mês completo de defasagem. As defasagens são hipóteses conservadoras, com referência registrada por dia. A climatologia fixa usa 2015–2023.
+---
+
+## Dados ONS, ANEEL e ANP
+
+```sh
+python3 -m brsimlab.data.fetch_p0 --root work/brsimlab_data --forecast-start 2025-10-01 --ingest-anp
+brsimlab historical-audit --raw-dir RAW_ONS \
+  --forecast-dir work/brsimlab_data/raw/ons/programacao_x_previsao --aligned aligned.jsonl
+brsimlab calibrate-cuts --progress calibration.jsonl
+brsimlab backtest
+brsimlab stress-test --days 7
+```
+
+- `calibrate-cuts` lê diretamente `ons_curtailment_hourly_v2` do SQLite (`--raw-dir` é opcional como fallback).
+- O crosswalk `ons_pdp_crosswalk` no SQLite cobre **179/223 conjuntos (`80,3%`)** entre `programacao_x_previsao` e `COFF`.
+- `PTAX` e `SELIC` usam defasagem de 1 dia útil; `Brent` e `NG` usam o último mês fechado com defasagem completa; a climatologia ERA5 fixa usa 2015–2023.
 
 [Previsão e programação](https://dados.ons.org.br/dataset/programacao_x_previsao) · [Balanço de energia](https://dados.ons.org.br/dataset/balanco-energia-subsistema) · [Cortes eólicos](https://dados.ons.org.br/dataset/restricao_coff_eolica_usi)
