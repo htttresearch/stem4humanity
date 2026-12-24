@@ -862,6 +862,117 @@ def fetch_ons_forecast_week(root: Path, start: str) -> list[Path]:
     return files
 
 
+_UF_NAME_TO_SIGLA: dict[str, str] = {
+    "ACRE": "AC", "ALAGOAS": "AL", "AMAPA": "AP", "AMAZONAS": "AM", "BAHIA": "BA",
+    "CEARA": "CE", "DISTRITO FEDERAL": "DF", "ESPIRITO SANTO": "ES", "GOIAS": "GO",
+    "MARANHAO": "MA", "MATO GROSSO": "MT", "MATO GROSSO DO SUL": "MS", "MINAS GERAIS": "MG",
+    "PARA": "PA", "PARAIBA": "PB", "PARANA": "PR", "PERNAMBUCO": "PE", "PIAUI": "PI",
+    "RIO DE JANEIRO": "RJ", "RIO GRANDE DO NORTE": "RN", "RIO GRANDE DO SUL": "RS",
+    "RONDONIA": "RO", "RORAIMA": "RR", "SANTA CATARINA": "SC", "SAO PAULO": "SP",
+    "SERGIPE": "SE", "TOCANTINS": "TO",
+}
+_MES_PT_TO_INT: dict[str, int] = {
+    "JAN": 1, "FEV": 2, "MAR": 3, "ABR": 4, "MAI": 5, "JUN": 6,
+    "JUL": 7, "AGO": 8, "SET": 9, "OUT": 10, "NOV": 11, "DEZ": 12,
+}
+
+
+def _strip_accents_upper(text: str) -> str:
+    import unicodedata
+
+    nfkd = unicodedata.normalize("NFKD", text.strip())
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch)).upper()
+
+
+def run_ingest_anp(root: Path, years: tuple[int, ...] = (2024, 2025, 2026)) -> dict[str, Any]:
+    """Ingest official ANP fuel sales (m3 by UF/product/month) and B100 biodiesel into energy_warehouse.sqlite."""
+    db_path = root / "energy_warehouse.sqlite"
+    anp_dir = root / "raw" / "anp"
+    sales_csv = anp_dir / "vendas-combustiveis-m3-1990-2025.csv"
+    bio_csv = anp_dir / "vendas-biodiesel-b100-m3.csv"
+    target_years = set(years)
+
+    con = sqlite3.connect(str(db_path))
+    try:
+        con.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS anp_fuel_sales_uf (
+                year INTEGER NOT NULL,
+                month INTEGER NOT NULL,
+                uf TEXT NOT NULL,
+                product TEXT NOT NULL,
+                volume_m3 REAL NOT NULL,
+                PRIMARY KEY (year, month, uf, product)
+            );
+            CREATE TABLE IF NOT EXISTS anp_biodiesel_region (
+                ym TEXT NOT NULL,
+                origin_region TEXT NOT NULL,
+                dest_region TEXT NOT NULL,
+                volume_m3 REAL NOT NULL,
+                PRIMARY KEY (ym, origin_region, dest_region)
+            );
+            """
+        )
+        sales_rows: list[tuple[int, int, str, str, float]] = []
+        if sales_csv.exists():
+            with sales_csv.open("r", encoding="utf-8-sig", errors="replace", newline="") as fh:
+                reader = csv.DictReader(fh, delimiter=";")
+                for row in reader:
+                    try:
+                        yr = int(str(row.get("ANO", "")).strip())
+                    except ValueError:
+                        continue
+                    if yr not in target_years:
+                        continue
+                    mon = _MES_PT_TO_INT.get(_strip_accents_upper(str(row.get("MÊS", row.get("MES", "")))))
+                    uf = _UF_NAME_TO_SIGLA.get(_strip_accents_upper(str(row.get("UNIDADE DA FEDERAÇÃO", ""))))
+                    prod = _strip_accents_upper(str(row.get("PRODUTO", "")))
+                    raw_v = str(row.get("VENDAS", "")).strip().replace(".", "").replace(",", ".")
+                    try:
+                        vol = float(raw_v) if raw_v else 0.0
+                    except ValueError:
+                        continue
+                    if mon and uf and prod and vol >= 0.0:
+                        sales_rows.append((yr, mon, uf, prod, round(vol, 3)))
+            with con:
+                con.execute("DELETE FROM anp_fuel_sales_uf")
+                con.executemany("INSERT OR REPLACE INTO anp_fuel_sales_uf VALUES (?,?,?,?,?)", sales_rows)
+
+        bio_rows: list[tuple[str, str, str, float]] = []
+        if bio_csv.exists():
+            with bio_csv.open("r", encoding="utf-8-sig", errors="replace", newline="") as fh:
+                reader = csv.DictReader(fh, delimiter=",")
+                for row in reader:
+                    raw_my = str(row.get("Mês/Ano", "")).strip()
+                    if "/" not in raw_my:
+                        continue
+                    mm_s, yy_s = raw_my.split("/", 1)
+                    try:
+                        yr, mon = int(yy_s), int(mm_s)
+                    except ValueError:
+                        continue
+                    if yr not in target_years:
+                        continue
+                    orig = _strip_accents_upper(str(row.get("Região Origem", "")))
+                    dest = _strip_accents_upper(str(row.get("Região Destino", "")))
+                    raw_v = str(row.get("Vendas de Biodiesel (m³)", "")).strip().replace('"', "").replace(".", "").replace(",", ".")
+                    try:
+                        vol = float(raw_v) if raw_v else 0.0
+                    except ValueError:
+                        continue
+                    if orig and dest and vol >= 0.0:
+                        bio_rows.append((f"{yr:04d}-{mon:02d}", orig, dest, round(vol, 3)))
+            with con:
+                con.execute("DELETE FROM anp_biodiesel_region")
+                con.executemany("INSERT OR REPLACE INTO anp_biodiesel_region VALUES (?,?,?,?)", bio_rows)
+        return {
+            "anp_fuel_sales_uf_rows": len(sales_rows),
+            "anp_biodiesel_region_rows": len(bio_rows),
+        }
+    finally:
+        con.close()
+
+
 def write_data_manifest(root: Path, agro_db: Path | None = None) -> dict[str, Any]:
     """Write a complete SHA-256 + byte-size + SQLite table-count manifest for work/brsimlab_data/."""
     entries = []
@@ -913,10 +1024,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--years", nargs="+", default=["2024", "2025", "2026"])
     ap.add_argument("--forecast-start", help="Fetch only seven daily ONS forecast/schedule files starting YYYY-MM-DD")
     ap.add_argument("--ingest-aneel", action="store_true", help="Ingest cached/downloaded ANEEL MMGD, SIGA, and DEC/FEC tables")
+    ap.add_argument("--ingest-anp", action="store_true", help="Ingest downloaded ANP fuel sales and biodiesel B100 tables")
     ap.add_argument("--write-manifest", action="store_true", help="Write SHA-256 integrity manifest for all local data files")
     args = ap.parse_args(argv)
     if args.ingest_aneel:
         print(json.dumps(run_ingest_aneel(args.root, download_missing=False), indent=2))
+        return 0
+    if args.ingest_anp:
+        print(json.dumps(run_ingest_anp(args.root), indent=2))
         return 0
     if args.write_manifest:
         agro = args.root.parent / "agroeconsim" / "data" / "warehouse.sqlite"

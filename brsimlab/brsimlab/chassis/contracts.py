@@ -38,6 +38,8 @@ class RegimeConfig:
     industrial_activity_factor: float = 1.0
     fuel_shock_factor: float = 1.0         # multiplier on international Brent / LNG / NG prices
     hidden_param_noise: float = 0.05       # domain randomization scale (0.0 for deterministic replay)
+    thermal_outage_rate: float = 0.0       # 0.0 = static; >0 = non-stationary Markov forced UTE outages
+    corridor_n1_rate: float = 0.0          # 0.0 = static; >0 = non-stationary N-1 corridor trips (NE->SE, N->SE)
 
 
 @dataclass
@@ -67,6 +69,9 @@ class WorldSample:
     # Hidden world parameters (domain randomization; NEVER exposed through ObservationPacket)
     hidden_params: dict[str, Any] = field(default_factory=dict)
     data_provenance: dict[str, Any] = field(default_factory=dict)
+    # Non-stationary compound contingencies (empty dict = 100% static availability; zero impact on legacy worlds)
+    thermal_avail_ts: dict[str, list[float]] = field(default_factory=dict)
+    corridor_avail_ts: dict[str, list[float]] = field(default_factory=dict)
 
 
 @dataclass
@@ -173,3 +178,5 @@ class EpisodeAction:
     pump_mw: float | None = None
     agro_mw: dict[str, dict[str, float]] = field(default_factory=dict)
     microgrid_battery_mw: dict[str, float | dict[str, Any]] = field(default_factory=dict)
+    fuels_mw: dict[str, dict[str, float]] = field(default_factory=dict)
+    flex_mw: dict[str, dict[str, float]] = field(default_factory=dict)

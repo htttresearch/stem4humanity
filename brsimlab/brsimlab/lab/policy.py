@@ -33,11 +33,26 @@ _WATER_WINDOWS = {
     "final": (("2026-02-17", "wet"), ("2026-03-24", "dry"), ("2026-04-28", "fuel"),
               ("2026-05-12", "dry"), ("2026-07-07", "wet"), ("2026-08-18", "wind")),
 }
+_FULL_WINDOWS = {
+    "val": (("2025-06-10", "compound_n1"), ("2025-07-15", "compound_fuel_outage")),
+    "final": (("2026-02-03", "wet"), ("2026-03-10", "dry"), ("2026-04-14", "fuel"),
+              ("2026-05-19", "compound_n1"), ("2026-06-23", "compound_fuel_outage"), ("2026-07-28", "wind")),
+}
 _REGIMES = {
     "wet": RegimeConfig(name="wet", drought_severity=0.1, vre_expansion_factor=1.03),
     "dry": RegimeConfig(name="dry", drought_severity=0.75, heatwave_intensity=0.60, vre_expansion_factor=1.12),
     "wind": RegimeConfig(name="wind", drought_severity=0.35, vre_expansion_factor=1.32),
     "fuel": RegimeConfig(name="fuel", drought_severity=0.45, fuel_shock_factor=1.65, vre_expansion_factor=1.12),
+    "compound_n1": RegimeConfig(
+        name="compound_n1", drought_severity=0.82, heatwave_intensity=0.75,
+        vre_expansion_factor=1.22, ev_adoption_factor=1.80, datacenter_growth_factor=2.00,
+        thermal_outage_rate=0.65, corridor_n1_rate=0.85,
+    ),
+    "compound_fuel_outage": RegimeConfig(
+        name="compound_fuel_outage", drought_severity=0.70, heatwave_intensity=0.55,
+        fuel_shock_factor=1.75, vre_expansion_factor=1.18, ev_adoption_factor=1.65,
+        datacenter_growth_factor=1.85, thermal_outage_rate=0.85, corridor_n1_rate=0.50,
+    ),
 }
 
 
@@ -183,9 +198,11 @@ class PolicyWorker:
         result = self._exchange(data, timeout=2)
         if isinstance(result, dict) and "worker_error" in result:
             raise ValueError("Policy action failed inside the worker")
-        if not isinstance(result, dict) or result.keys() - {"battery_mw", "pump_mw", "agro_mw", "microgrid_battery_mw"}:
+        if not isinstance(result, dict) or result.keys() - {
+            "battery_mw", "pump_mw", "agro_mw", "microgrid_battery_mw", "fuels_mw", "flex_mw",
+        }:
             raise ValueError("Policy returned unsupported action keys")
-        for key in ("battery_mw", "microgrid_battery_mw", "agro_mw"):
+        for key in ("battery_mw", "microgrid_battery_mw", "agro_mw", "fuels_mw", "flex_mw"):
             if key in result and not isinstance(result[key], dict):
                 raise ValueError(f"{key} must be an object")
         return EpisodeAction(**result)
@@ -214,7 +231,7 @@ def competent_rule(obs: dict) -> EpisodeAction:
     # Counterfactual zero-BESS NE curtailment cancels self-induced bang-bang oscillation across all NE batteries.
     ne_base_cut = max(0.0, ne_cut_prev - 0.90 * ne_bess_prev)
     action = {}
-    for zone, cap in obs["battery"].items():
+    for zone, cap in obs.get("battery", {}).items():
         power = cap["power_mw"]
         soc = cap["soc_mwh"]
         emax = cap["capacity_mwh"]
@@ -352,8 +369,16 @@ def competent_rule(obs: dict) -> EpisodeAction:
                     "min_spin_frac": float(spin_frac),
                     "auto_pv_charge": True,
                 }
-            elif 17 <= h <= 22 and soc > 0.18 * cap_bess:
-                dis_mw = min(p_bess, 0.60 * avg_load, (soc - 0.15 * cap_bess) * 0.94)
+            elif 17 <= h <= 22 and soc > 0.22 * cap_bess:
+                dis_mw = min(p_bess, 0.55 * avg_load, (soc - 0.20 * cap_bess) * 0.94)
+                mg_action[cid] = {
+                    "battery_mw": float(max(0.0, dis_mw)),
+                    "min_spin_frac": float(spin_frac),
+                    "auto_pv_charge": False,
+                }
+            elif 18 <= h <= 20 and soc > 0.08 * cap_bess:
+                # Emergency peak-shaving margin if extreme heatwave load exceeds diesel_cap_mw
+                dis_mw = min(0.20 * p_bess, (soc - 0.08 * cap_bess) * 0.94)
                 mg_action[cid] = {
                     "battery_mw": float(max(0.0, dis_mw)),
                     "min_spin_frac": float(spin_frac),
@@ -366,7 +391,74 @@ def competent_rule(obs: dict) -> EpisodeAction:
                     "auto_pv_charge": False,
                 }
 
-    return EpisodeAction(battery_mw=action, pump_mw=request, agro_mw=agro_action, microgrid_battery_mw=mg_action)
+    fuels_action: dict[str, dict[str, float]] = {}
+    if "fuels" in obs:
+        f_obs = obs["fuels"]
+        cp = f_obs["carrier_prices"]
+        ng_p = cp["ng_brl_mwh_th"]
+        bm_p = cp["biomethane_brl_mwh_th"]
+        eth_par = cp["ethanol_brl_l"] / max(0.5, cp["gasoline_brl_l"])
+        for z, zenv in f_obs["zones"].items():
+            # Electrify industrial heat during NE curtailment or when electric heat beats NG/LNG (COP=1.35)
+            in_ne_curt = z.startswith("NE") and (ne_base_cut > 450.0 and h not in range(17, 23))
+            z_pld = prev_pld_ne if z.startswith("NE") else prev_pld_se
+            if in_ne_curt:
+                he_req = 0.55 * zenv["heat_elec_cap_mw"]
+                h2_req = 0.40 * zenv["h2v_heat_cap_mw"]
+            elif (z_pld / 1.35 + 18.0) < ng_p * 0.70 and h not in range(17, 23) and z_pld < 145.0:
+                he_req = 0.20 * zenv["heat_elec_cap_mw"]
+                h2_req = 0.0
+            else:
+                he_req = 0.0
+                h2_req = 0.0
+            bm_req = (0.95 if bm_p < ng_p else 0.35) * zenv["biomethane_cap_mw_th"]
+            bio_b = min(0.19, f_obs["anp_biodiesel_base_frac"] + (0.04 if cp["biodiesel_brl_l"] <= cp["diesel_brl_l"] * 0.96 else 0.0))
+            eth_b = 0.08 if eth_par <= 0.69 else 0.0
+            fuels_action[z] = {
+                "heat_elec_mw": float(he_req),
+                "h2v_heat_mw": float(h2_req),
+                "biomethane_mw_th": float(bm_req),
+                "biodiesel_blend_frac": float(bio_b),
+                "ethanol_boost_frac": float(eth_b),
+            }
+
+    flex_action: dict[str, dict[str, float]] = {}
+    if "flex_horizons" in obs:
+        rem_h = max(1, 24 - h)
+        for z, fl in obs["flex_horizons"].items():
+            ev_rem = float(fl["ev_remaining_mwh"])
+            ev_cap = float(fl["ev_cap_mw"])
+            dc_rem = float(fl["dc_remaining_mwh"])
+            dc_cap = float(fl["dc_flex_cap_mw"])
+            # Shift EV & AI DC batch jobs away from evening peak (18-21h) into midday surplus & night valley
+            if ev_cap <= 1e-6:
+                ev_req = 0.0
+            elif 18 <= h <= 20 and ev_rem <= ev_cap * 2.4:
+                ev_req = -0.15 * ev_cap if (prev_pld_se > 220.0 and fl["ev_daily_need_mwh"] - ev_rem > 0.35 * fl["ev_daily_need_mwh"]) else 0.0
+            elif (z.startswith("NE") and ne_base_cut > 400.0) or (0 <= h <= 5) or (10 <= h <= 14):
+                ev_req = min(ev_cap * 0.85, max(ev_rem / max(1.0, rem_h - (3.0 if h < 18 else 0.0)) * 1.35, ev_rem / max(1.0, rem_h)))
+            else:
+                ev_req = min(ev_cap * 0.45, ev_rem / rem_h)
+            if h >= 21:
+                ev_req = min(ev_cap, ev_rem / max(1.0, 24 - h) * 1.05)
+
+            if dc_cap <= 1e-6:
+                dc_req = 0.0
+            elif 18 <= h <= 20 and dc_rem <= dc_cap * 2.5:
+                dc_req = 0.0
+            elif (z.startswith("NE") and ne_base_cut > 400.0) or (9 <= h <= 15) or (0 <= h <= 5):
+                dc_req = min(dc_cap * 0.85, max(dc_rem / max(1.0, rem_h - (3.0 if h < 18 else 0.0)) * 1.30, dc_rem / rem_h))
+            else:
+                dc_req = min(dc_cap * 0.50, dc_rem / rem_h)
+            if h >= 21:
+                dc_req = min(dc_cap, dc_rem / max(1.0, 24 - h) * 1.05)
+
+            flex_action[z] = {"ev_mw": float(ev_req), "dc_mw": float(dc_req)}
+
+    return EpisodeAction(
+        battery_mw=action, pump_mw=request, agro_mw=agro_action,
+        microgrid_battery_mw=mg_action, fuels_mw=fuels_action, flex_mw=flex_action,
+    )
 
 
 def _run(session, split, start, regime, seed, act, on_trajectory=None):
@@ -422,7 +514,11 @@ def evaluate_package(session, package, split, *, on_episode=None, on_ready=None,
             worker.close()
         if on_ready:
             on_ready()
-        windows = _WATER_WINDOWS if session.mission.mission_id == "NE-WATER" else _WINDOWS
+        windows = (
+            _WATER_WINDOWS if session.mission.mission_id == "NE-WATER"
+            else _FULL_WINDOWS if session.mission.mission_id == "BR-FULL-TRANSITION"
+            else _WINDOWS
+        )
         seed_base = 5111 if split == "val" else 82317
         weeks = (session.round_calendar.weeks(split) if session.round_calendar else
                  [(start, regime, seed_base + i) for i, (start, regime) in enumerate(windows[split])])

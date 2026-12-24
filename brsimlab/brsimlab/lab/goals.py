@@ -305,4 +305,21 @@ NEXUS_MISSION = OpenMission(
                                     ("s4_reserve_breach_hours", "max_delta", 0.0)),
     municipal_water=True, active_modules=("S1", "S2", "S3", "S4", "S6"),
 )
-OPEN_MISSIONS = {m.mission_id: m for m in (RENEWABLES_MISSION, WATER_MISSION, NEXUS_MISSION)}
+FULL_TRANSITION_MISSION = OpenMission(
+    "BR-FULL-TRANSITION",
+    "Coordene a transição energética completa do Brasil (SIN, água, sistemas isolados, combustíveis/gás/calor "
+    "industrial, agroenergia, recarga EV/V2G e data centers sob contratos ACL/MCP e choques compostos N-1/térmicos), "
+    "reduzindo custo sistêmico, corte de renováveis e emissões sem degradar serviços essenciais ou Tarifa Social.",
+    ("NE_WIND_SOLAR",),
+    ("total_system_cost_brl", "ne_curtailment_mwh", "s5_emissions_tco2", "s4_diesel_liters"),
+    NEXUS_MISSION.service_limits + (
+        ("s7_ev_shortfall_mwh", "max_delta", 0.0),
+        ("s7_dc_sla_breach_mwh", "max_delta", 0.0),
+    ),
+    municipal_water=True,
+    active_modules=("S1", "S2", "S3", "S4", "S5", "S6", "S7"),
+)
+OPEN_MISSIONS = {
+    m.mission_id: m
+    for m in (RENEWABLES_MISSION, WATER_MISSION, NEXUS_MISSION, FULL_TRANSITION_MISSION)
+}

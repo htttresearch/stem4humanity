@@ -30,6 +30,8 @@ class CouplingBus:
         sin_sim: Any,
         isolated_sim: Any | None = None,
         agro_sim: Any | None = None,
+        fuels_sim: Any | None = None,
+        enable_flex_market: bool = False,
     ):
         self.topology = topology
         self.enduse_sim = enduse_sim
@@ -37,6 +39,8 @@ class CouplingBus:
         self.sin_sim = sin_sim
         self.isolated_sim = isolated_sim
         self.agro_sim = agro_sim
+        self.fuels_sim = fuels_sim
+        self.enable_flex_market = enable_flex_market
         self._slots: dict[str, tuple[str, SlotCallable]] = {}
 
     def exposed_slots(self) -> list[SlotSpec]:
@@ -55,6 +59,8 @@ class CouplingBus:
             slots.extend(self.isolated_sim.exposed_slots())
         if self.agro_sim is not None:
             slots.extend(self.agro_sim.exposed_slots())
+        if self.fuels_sim is not None:
+            slots.extend(self.fuels_sim.exposed_slots())
         return slots
 
     def plug_slot(self, slot_id: str, artifact_name: str, fn: SlotCallable) -> None:
