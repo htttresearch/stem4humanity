@@ -59,13 +59,16 @@ class ResearchSession:
         anchor = EmpiricalDataAnchor(ons, agro, energy_db_path=energy, topology=topo)
         ewh = anchor.energy_warehouse
         mmgd_ov = ewh.aneel_mmgd_mw_by_zone if (ewh and ewh.aneel_mmgd_mw_by_zone) else None
+        iso_sim = IsolatedMicrogridsSimulator() if "S4" in mission.active_modules else None
         bus = CouplingBus(topology=topo, enduse_sim=ConcreteEndUseSimulator(mmgd_by_zone_override=mmgd_ov),
                           dist_sim=DistributionMunicipalSimulator(), sin_sim=SINSupplySimulator(),
-                          isolated_sim=IsolatedMicrogridsSimulator() if "S4" in mission.active_modules else None,
+                          isolated_sim=iso_sim,
                           agro_sim=AgroEconClosedLoopSimulator(agro, topo)
                           if "S6" in mission.active_modules else None,
-                          fuels_sim=FuelsGasHeatSimulator(topo, energy_db_path=energy, agro_db_path=agro)
-                          if "S5" in mission.active_modules else None,
+                          fuels_sim=FuelsGasHeatSimulator(
+                              topo, energy_db_path=energy, agro_db_path=agro,
+                              exclude_s4_clusters=iso_sim.clusters if iso_sim is not None else None,
+                          ) if "S5" in mission.active_modules else None,
                           enable_flex_market="S7" in mission.active_modules)
         return cls(mission, bus, SharedWorldGenerator(topo, anchor), manifest)
 

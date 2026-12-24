@@ -219,7 +219,7 @@ class SINSupplySimulator:
                 # Systematic sunset/noon MMGD + heatwave forecast miss (matches ONS self-diagnosis!)
                 mmgd_bias = 0.038 * math.sin(math.pi * (h - 6.0) / 14.0) if 6 <= h <= 20 else 0.0
                 err_std = 0.042 + 0.025 * world.regime.heatwave_intensity + (0.028 if z.startswith("NE") else 0.0)
-                fc[t] = max(0.0, base * (1.0 + mmgd_bias + rng.gauss(0.0, err_std)))
+                fc[t] = base + abs(base) * (mmgd_bias + rng.gauss(0.0, err_std))
             out[z] = fc
         return out
 
@@ -371,11 +371,10 @@ class SINSupplySimulator:
         # C. Compute D-1 forecast error -> out-of-merit thermal commitment & real-time imbalance cost
         fc_err_sys = 0.0
         for z in topology.zones:
-            act_l = max(0.0, zone_net_load_mw[z])
+            act_l = zone_net_load_mw[z]
             err = pred_net_load[z] - act_l
             fc_err_sys += err
             total_fc_abs_err += abs(err)
-            total_actual_load_mwh += act_l
 
         # Over-forecast commits excess inflexible thermal (must-run floor); under-forecast triggers emergency peaker ESS
         excess_commit_mw = max(0.0, 0.55 * fc_err_sys)
@@ -395,9 +394,10 @@ class SINSupplySimulator:
         #   3) CNF: post-ENE/REL NE non-synchronous stability & export corridor limit (dominates night wind & extreme peaks).
         sub_load_target = {s: 0.0 for s in topology.subsystems}
         for z in topology.zones:
-            sub_load_target[topology.zone_to_subsystem[z]] += max(0.0, zone_net_load_mw[z])
+            sub_load_target[topology.zone_to_subsystem[z]] += zone_net_load_mw[z]
 
-        total_load_t = sum(sub_load_target.values())
+        total_load_t = max(0.0, sum(sub_load_target.values()))
+        total_actual_load_mwh += total_load_t
         total_bess_t = sum(sub_bess[s] for s in topology.subsystems)
         residual_need = total_load_t - total_bess_t
 
@@ -447,22 +447,22 @@ class SINSupplySimulator:
 
         # 3) Stage 2 curtailment — REL (local N-1 collector limit) & CNF (NE dynamic stability / export cap) on post-ENE VRE
         ne_local_sink_t = (
-            max(0.0, zone_net_load_mw["NE_WIND_SOLAR"]) - bess_net_zone["NE_WIND_SOLAR"]
-            + max(0.0, zone_net_load_mw["NE_METRO_DC"]) - bess_net_zone["NE_METRO_DC"]
-            + max(0.0, zone_net_load_mw["NE_INTERIOR"]) - bess_net_zone["NE_INTERIOR"]
+            zone_net_load_mw["NE_WIND_SOLAR"] - bess_net_zone["NE_WIND_SOLAR"]
+            + zone_net_load_mw["NE_METRO_DC"] - bess_net_zone["NE_METRO_DC"]
+            + zone_net_load_mw["NE_INTERIOR"] - bess_net_zone["NE_INTERIOR"]
         )
         other_ne_vre_post_ene = vre_post_ene["NE_METRO_DC"] + vre_post_ene["NE_INTERIOR"]
         for z in topology.zones:
-            load_eff = max(0.0, zone_net_load_mw[z]) - bess_net_zone[z]
+            load_eff = zone_net_load_mw[z] - bess_net_zone[z]
             rem_vre = vre_post_ene[z]
             rel_cut = 0.0
             if z == "NE_WIND_SOLAR" and rem_vre > 0.0:
-                max_rel_ws = max(0.0, load_eff) + ne_ws_export_cap
+                max_rel_ws = max(0.0, load_eff + ne_ws_export_cap)
                 if rem_vre > max_rel_ws:
                     rel_cut = rem_vre - max_rel_ws
                     rem_vre = max_rel_ws
             elif z == "SE_IND" and rem_vre > 0.0:
-                max_se_ind = max(0.0, load_eff) + 12500.0
+                max_se_ind = max(0.0, load_eff + 12500.0)
                 if rem_vre > max_se_ind:
                     rel_cut = rem_vre - max_se_ind
                     rem_vre = max_se_ind
@@ -656,7 +656,7 @@ class SINSupplySimulator:
             # Default ONS-like forecaster predicts unshifted base net load (before planned shift)
             unshifted_proxy = {
                 z: [
-                    max(0.0, zone_net_load_mw[z][t] - (planned_shift_mw[z][t] if planned_shift_mw else 0.0))
+                    zone_net_load_mw[z][t] - (planned_shift_mw[z][t] if planned_shift_mw else 0.0)
                     for t in range(n)
                 ]
                 for z in topology.zones
@@ -665,7 +665,7 @@ class SINSupplySimulator:
 
         if planned_shift_mw is not None:
             pred_net_load = {
-                z: [max(0.0, pred_base_net_load[z][t] + planned_shift_mw[z][t]) for t in range(n)]
+                z: [pred_base_net_load[z][t] + planned_shift_mw[z][t] for t in range(n)]
                 for z in topology.zones
             }
         else:

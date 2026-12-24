@@ -103,6 +103,7 @@ class FuelsGasHeatSimulator:
         topology: BrazilTopology,
         energy_db_path: Path | None = None,
         agro_db_path: Path | None = None,
+        exclude_s4_clusters: tuple[Any, ...] | None = None,
     ):
         self.topology = topology
         self.energy_db_path = Path(energy_db_path) if energy_db_path is not None else None
@@ -116,6 +117,17 @@ class FuelsGasHeatSimulator:
         self.soybean_oil_usd_mt: float = 1050.0
         self.sugar_usd_kg: float = 0.42
         self._load_empirical_anchors()
+        # Deduct S4 isolated/military baseline diesel already inside ANP UF sales when S4+S5 coexist
+        self.s4_diesel_deducted_l_h: dict[str, float] = dict.fromkeys(topology.zones, 0.0)
+        if exclude_s4_clusters:
+            for c in exclude_s4_clusters:
+                z = getattr(c, "parent_zone", None)
+                if z in self.zone_diesel_l_h:
+                    # 0.85 baseline thermal share accounts for hybrid PV already offsetting ~15% of SISOL load
+                    deduct = float(c.avg_load_mw) * float(c.diesel_opt_l_per_mwh) * 0.85
+                    actual = min(self.zone_diesel_l_h[z], deduct)
+                    self.zone_diesel_l_h[z] = max(0.0, self.zone_diesel_l_h[z] - actual)
+                    self.s4_diesel_deducted_l_h[z] += actual
 
     def _load_empirical_anchors(self) -> None:
         if self.energy_db_path is not None and self.energy_db_path.exists():
@@ -239,6 +251,36 @@ class FuelsGasHeatSimulator:
             }
         return out
 
+    @staticmethod
+    def _clip_heat_requests(env: dict[str, float], rq: dict[str, float]) -> tuple[float, float, float]:
+        """Clip requested electric heat, H2V heat and biomethane against equipment caps and heat demand."""
+        heat_dem = env["ind_heat_demand_mw_th"]
+        he_mw = max(0.0, min(env["heat_elec_cap_mw"], float(rq.get("heat_elec_mw", 0.08 * env["heat_elec_cap_mw"]))))
+        h2_mw = max(0.0, min(env["h2v_heat_cap_mw"], float(rq.get("h2v_heat_mw", 0.05 * env["h2v_heat_cap_mw"]))))
+        bm_th = max(0.0, min(env["biomethane_cap_mw_th"], float(rq.get("biomethane_mw_th", 0.35 * env["biomethane_cap_mw_th"]))))
+        if he_mw * HEAT_ELEC_COP > heat_dem:
+            he_mw = heat_dem / HEAT_ELEC_COP
+        rem_after_he = max(0.0, heat_dem - he_mw * HEAT_ELEC_COP)
+        if h2_mw * H2V_THERMAL_EFF > rem_after_he:
+            h2_mw = rem_after_he / H2V_THERMAL_EFF
+        return he_mw, h2_mw, bm_th
+
+    def scheduled_tx_delta(
+        self,
+        world: WorldSample,
+        t: int,
+        *,
+        requests: dict[str, dict[str, float]] | None = None,
+    ) -> dict[str, float]:
+        """Compute pre-S1 scheduled electric load (MW) for S5 industrial boilers and H2V."""
+        envs = self.zone_envelopes(world, t)
+        reqs = requests or {}
+        out: dict[str, float] = {}
+        for z in self.topology.zones:
+            he_mw, h2_mw, _bm = self._clip_heat_requests(envs[z], reqs.get(z, {}))
+            out[z] = he_mw + h2_mw
+        return out
+
     def dispatch_hour(
         self,
         world: WorldSample,
@@ -246,9 +288,13 @@ class FuelsGasHeatSimulator:
         *,
         requests: dict[str, dict[str, float]] | None = None,
         sin_thermal_mw: float = 6000.0,
+        served_frac_by_zone: dict[str, float] | None = None,
     ) -> tuple[dict[str, float], dict[str, Any], dict[str, float]]:
         """Resolve one hour of S5 fuel, gas, biofuel, and industrial heat ledgers.
 
+        When `served_frac_by_zone` is supplied (post-S1 blackout settlement), electric industrial heat
+        and H2V scale down by the zone's served electricity fraction and dual-fuel boilers backfill
+        remaining thermal demand with backup NG/biomethane, preserving strict thermal conservation.
         Returns `(tx_load_delta_mw_by_zone, per_zone_rows, hour_totals)`.
         """
         day = t // 24
@@ -270,24 +316,17 @@ class FuelsGasHeatSimulator:
         for z in self.topology.zones:
             env = envs[z]
             rq = reqs.get(z, {})
-            # 1) Industrial Process Heat (strict thermal energy balance!)
+            # 1) Industrial Process Heat (strict thermal energy balance, including S1 blackout backfill!)
             heat_dem = env["ind_heat_demand_mw_th"]
-            he_mw = max(0.0, min(env["heat_elec_cap_mw"], float(rq.get("heat_elec_mw", 0.08 * env["heat_elec_cap_mw"]))))
-            h2_mw = max(0.0, min(env["h2v_heat_cap_mw"], float(rq.get("h2v_heat_mw", 0.05 * env["h2v_heat_cap_mw"]))))
-            bm_th = max(0.0, min(env["biomethane_cap_mw_th"], float(rq.get("biomethane_mw_th", 0.35 * env["biomethane_cap_mw_th"]))))
+            he_req_mw, h2_req_mw, bm_req_th = self._clip_heat_requests(env, rq)
+            sf = max(0.0, min(1.0, float(served_frac_by_zone[z]))) if served_frac_by_zone is not None else 1.0
+            he_mw = he_req_mw * sf
+            h2_mw = h2_req_mw * sf
 
-            # Trim electric / H2V / biomethane cleanly if combined supply exceeds hourly industrial heat demand
             he_th = he_mw * HEAT_ELEC_COP
             h2_th = h2_mw * H2V_THERMAL_EFF
-            if he_th > heat_dem:
-                he_th = heat_dem
-                he_mw = he_th / HEAT_ELEC_COP
-            rem_after_he = max(0.0, heat_dem - he_th)
-            if h2_th > rem_after_he:
-                h2_th = rem_after_he
-                h2_mw = h2_th / H2V_THERMAL_EFF
-            rem_after_h2 = max(0.0, rem_after_he - h2_th)
-            bm_th = min(bm_th, rem_after_h2)
+            rem_after_h2 = max(0.0, heat_dem - he_th - h2_th)
+            bm_th = min(bm_req_th, rem_after_h2)
             ng_th = max(0.0, rem_after_h2 - bm_th)
 
             # Strict thermal conservation check
@@ -341,10 +380,12 @@ class FuelsGasHeatSimulator:
                 + bm_th * CO2_BIOMETHANE_T_PER_MWH_TH
             )
 
-            tx_delta_mw[z] = he_mw + h2_mw
+            tx_delta_mw[z] = he_req_mw + h2_req_mw
             rows[z] = {
                 "heat_demand_mw_th": round(heat_dem, 1),
+                "heat_elec_requested_mw": round(he_req_mw, 2),
                 "heat_elec_mw": round(he_mw, 2),
+                "h2v_heat_requested_mw": round(h2_req_mw, 2),
                 "h2v_heat_mw": round(h2_mw, 2),
                 "biomethane_mw_th": round(bm_th, 2),
                 "ng_mw_th": round(ng_th, 2),

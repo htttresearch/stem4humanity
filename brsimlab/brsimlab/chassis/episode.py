@@ -94,8 +94,9 @@ class CausalEpisode:
                 w_fc = min(0.98, max(0.01, world.wind_cf[z][t] + w_err))
                 s_true = world.solar_cf[z][t]
                 s_fc = min(0.98, max(0.0, s_true + s_err)) if s_true > 1e-4 else 0.0
-                base_net = max(0.0, base["zone_gross_mw"][z][t] * (1.0 + approx_loss[z]) - base["zone_mmgd_mw"][z][t])
-                l_fc = max(0.0, base_net * (1.0 + l_err))
+                base_net = base["zone_gross_mw"][z][t] * (1.0 + approx_loss[z]) - base["zone_mmgd_mw"][z][t]
+                l_scale = max(abs(base_net), 0.25 * base["zone_gross_mw"][z][t])
+                l_fc = base_net + l_scale * l_err
                 w_series.append(w_fc)
                 s_series.append(s_fc)
                 l_series.append(l_fc)
@@ -210,7 +211,7 @@ class CausalEpisode:
                 w_val = min(0.98, max(0.01, fs["wind_cf"][idx] + dw * w_bias))
                 s_base = fs["solar_cf"][idx]
                 s_val = min(0.98, max(0.0, s_base + ds * s_bias)) if s_base > 1e-4 else 0.0
-                l_val = max(0.0, fs["net_load_mw"][idx] + dl * l_bias)
+                l_val = fs["net_load_mw"][idx] + dl * l_bias
                 return round(l_val, 1), round(w_val, 4), round(s_val, 4)
 
             if horizon_len > 0:
@@ -347,7 +348,8 @@ class CausalEpisode:
         pump_req = self._finite_power(action.pump_mw) if action.pump_mw is not None else (
             self.pump.demand_m3_h * 1.025 / self.pump.yield_m3_mwh if self.pump else 0.0)
         pump_scheduled = min(self.pump.power_mw, max(0.0, pump_req)) if self.pump else 0.0
-        gross = {z: [self.base["zone_gross_mw"][z][t]] for z in self.topo.zones}
+        exog_gross = {z: [self.base["zone_gross_mw"][z][t]] for z in self.topo.zones}
+        gross = {z: [exog_gross[z][0]] for z in self.topo.zones}
         if self.pump:
             gross[self.pump.zone][0] += pump_scheduled
         mmgd = {z: [self.base["zone_mmgd_mw"][z][t]] for z in self.topo.zones}
@@ -365,7 +367,7 @@ class CausalEpisode:
             debt[z] = max(0.0, self.flex_debt[z] + (-delta * 1.02 if delta < 0 else -delta))
             shift[z] = [delta]
         agro_plan = None
-        fuels_out = None
+        fuels_plan = None
         flex_plan = None
         tx_delta = None
         if self.agro:
@@ -376,27 +378,37 @@ class CausalEpisode:
                 tx_delta[z][0] += h2 - bg
         if self.fuels:
             prev_th = float(sum(prior["subsystem_thermal_gen_mw"].values())) if prior else 6000.0
-            fuels_out = self.fuels.prepare(
+            fuels_plan = self.fuels.prepare(
                 self.world, t, action.fuels_mw, prev_sin_thermal_mw=prev_th, finite=self._finite_power,
             )
             if tx_delta is None:
                 tx_delta = {z: [0.0] for z in self.topo.zones}
-            for z, mw in fuels_out[0].items():
+            for z, mw in fuels_plan[0].items():
                 tx_delta[z][0] += mw
         if self.flex:
             flex_plan = self.flex.prepare(t, action.flex_mw, self._finite_power)
             for z, d_mw in flex_plan[0].items():
                 gross[z][0] = max(10.0, gross[z][0] + d_mw)
         hour_world = replace(self.world, n_hours=1, temp_c={z: [self.world.temp_c[z][t]] for z in self.topo.zones})
+        zero_shift = {z: [0.0] for z in self.topo.zones}
+        # Pure exogenous baseline (excluding agent-controlled pump, agro, fuels, flex & DR shift)
+        # so base_net_load_mw matches the NWP load forecast and scheduled actions never trigger phantom ESS.
+        baseline = self.bus.dist_sim.simulate(
+            world=hour_world, topology=self.topo, zone_gross_mw=exog_gross, zone_mmgd_mw=mmgd,
+            zone_ev_mw={}, zone_dc_mw={}, active_slots={}, reference_peak_mw=self.peaks,
+            zone_tx_delta_mw=None, zone_shifted_mw=zero_shift, subsystem_pld_brl_mwh=None,
+        )
         dist_args = dict(
             world=hour_world, topology=self.topo, zone_gross_mw=gross, zone_mmgd_mw=mmgd,
             zone_ev_mw={}, zone_dc_mw={}, active_slots={}, reference_peak_mw=self.peaks, zone_tx_delta_mw=tx_delta,
         )
-        baseline = self.bus.dist_sim.simulate(**dist_args, zone_shifted_mw={z: [0.0] for z in self.topo.zones},
-                                                subsystem_pld_brl_mwh=None)
         dist = self.bus.dist_sim.simulate(**dist_args, zone_shifted_mw=shift, subsystem_pld_brl_mwh=None)
         net = {z: dist["zone_net_load_mw"][z][0] for z in self.topo.zones}
-        predictions = {z: obs["forecast"]["zones"][z]["net_load_mw"] + shift[z][0] for z in self.topo.zones}
+        base_net = {z: baseline["zone_net_load_mw"][z][0] for z in self.topo.zones}
+        predictions = {
+            z: obs["forecast"]["zones"][z]["net_load_mw"] + (net[z] - base_net[z])
+            for z in self.topo.zones
+        }
         next_state, hour = self.bus.sin_sim.dispatch_hour(
             world=self.world, topology=self.topo, state=self.state, zone_net_load_mw=net,
             pred_net_load=predictions, bess_req=requested, bess_caps=self.caps,
@@ -462,9 +474,11 @@ class CausalEpisode:
                 self.world, t, h, action.microgrid_battery_mw, self._finite_power,
             )
             sector_totals.update(kpis)
-        if fuels_out is not None:
-            measurements["fuels"] = fuels_out[1]
-            sector_totals.update(fuels_out[2])
+        if self.fuels and fuels_plan is not None:
+            measurements["fuels"], kpis = self.fuels.settle(
+                self.world, t, fuels_plan[1], fuels_plan[2], hour["zone_unserved_mw"], net,
+            )
+            sector_totals.update(kpis)
         if self.flex and flex_plan is not None:
             next_flex, measurements["flex_horizons"], kpis = self.flex.settle(
                 t // 24, h, flex_plan[1], hour["zone_unserved_mw"], net,
@@ -500,6 +514,11 @@ class CausalEpisode:
             if not 0 <= water["final_m3"] <= self.pump.capacity_m3 + 1e-8 or abs(balance - water["final_m3"]) > 1e-8:
                 raise InvariantViolation("hour_water_balance", z)
             self.volume = water["final_m3"]
+            terminal_water = 0.0
+            if next_state.hour == self.world.n_hours:
+                terminal_water = ((self.pump.initial_volume() - self.volume) / self.pump.yield_m3_mwh) * PRICE_REFERENCE
+                measurements["system_cost_brl"] += terminal_water
+            measurements["terminal_water_adjustment_brl"] = terminal_water
             record["_water"] = water
             # Water meters are published at settlement. Reservoir levels use the lagged gauge only.
             measurements["water"] = {k: v for k, v in water.items() if k not in
