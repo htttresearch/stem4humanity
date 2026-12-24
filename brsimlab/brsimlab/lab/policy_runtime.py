@@ -7,6 +7,20 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
+_FORBIDDEN_PACKAGES = frozenset({
+    "brsimlab",
+    "br-simlab",
+    "algofinder",
+    "agroeconsim",
+    "pip",
+    "setuptools",
+    "wheel",
+    "uv",
+    "hatchling",
+    "flit-core",
+    "poetry-core",
+})
+
 
 def resolve_dependencies(declared: list[str]) -> dict:
     """Return import roots, readable distribution paths and the resolved versions."""
@@ -42,6 +56,8 @@ def resolve_dependencies(declared: list[str]) -> dict:
         if req.marker and not any(req.marker.evaluate({"extra": e}) for e in ("", *inherited_extras)):
             continue
         name = canonicalize_name(req.name)
+        if name in _FORBIDDEN_PACKAGES:
+            raise ValueError(f"Python dependency {req.name!r} is not permitted inside the policy sandbox")
         dist = available.get(name)
         if dist is None:
             raise ValueError(f"Python dependency {req} is unavailable in the evaluator")

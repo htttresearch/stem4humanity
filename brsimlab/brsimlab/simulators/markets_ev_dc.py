@@ -22,6 +22,7 @@ from brsimlab.chassis.topology import BrazilTopology
 
 DC_FLEX_SHARE = 0.35              # 35% shiftable AI training/batch compute; 65% real-time inference
 EV_V2G_MAX_FRAC = 0.25            # Bounded V2G discharge <= 25% of zonal EV charger power capacity
+EV_V2G_RT_EFF = 0.88              # Bidirectional charger + battery round-trip V2G efficiency (matches BESS ~0.94^2)
 EV_SHORTFALL_PENALTY_BRL = 3500.0
 DC_SLA_PENALTY_BRL = 4500.0
 VRE_PPA_PRICE_BRL_MWH = 185.0
@@ -69,6 +70,7 @@ class EVDCFlexEpisode:
                 "ev_remaining_mwh": round(max(0.0, ev_need - ev_done), 2),
                 "ev_cap_mw": round(self.ev_cap_mw[z], 2),
                 "ev_v2g_max_mw": round(self.ev_cap_mw[z] * EV_V2G_MAX_FRAC, 2),
+                "ev_v2g_rt_eff": EV_V2G_RT_EFF,
                 "dc_flex_daily_mwh": round(dc_need, 2),
                 "dc_remaining_mwh": round(max(0.0, dc_need - dc_done), 2),
                 "dc_flex_cap_mw": round(self.dc_flex_cap_mw[z], 2),
@@ -102,7 +104,7 @@ class EVDCFlexEpisode:
 
             # EV smart charging + bounded V2G (cannot discharge more than already-charged fleet buffer)
             ev_cap = self.ev_cap_mw[z]
-            max_v2g = min(ev_cap * EV_V2G_MAX_FRAC, ev_done * 0.50) if ev_need > 1e-3 else 0.0
+            max_v2g = min(ev_cap * EV_V2G_MAX_FRAC, ev_done * 0.50 * EV_V2G_RT_EFF) if ev_need > 1e-3 else 0.0
             max_chg = min(ev_cap, max(0.0, (ev_need * 1.05) - ev_done)) if ev_need > 1e-3 else 0.0
             ev_sched = max(-max_v2g, min(max_chg, ev_req))
 
@@ -133,7 +135,9 @@ class EVDCFlexEpisode:
             served_frac = 1.0 - min(1.0, unserved[z] / max(1.0, net[z]))
             ev_real = (ev_sched * served_frac) if ev_sched >= 0.0 else ev_sched
             dc_real = dc_sched * served_frac
-            ev_new = max(0.0, ev_done + ev_real)
+            # Round-trip V2G loss: discharging 1 MWh to the grid requires 1/EV_V2G_RT_EFF extra MWh recharge!
+            ev_delta = ev_real if ev_real >= 0.0 else (ev_real / EV_V2G_RT_EFF)
+            ev_new = max(0.0, ev_done + ev_delta)
             dc_new = dc_done + dc_real
             if dc_new > dc_need + 1e-6:
                 raise InvariantViolation("s7_dc_batch_overrun", z)

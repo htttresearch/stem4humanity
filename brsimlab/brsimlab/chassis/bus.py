@@ -400,6 +400,6 @@ class CouplingBus:
     ) -> dict[str, list[float]]:
         rng = random.Random(seed)
         return {
-            k: [max(0.0, v * (1.0 + rng.gauss(0.0, rel_std))) for v in vals]
+            k: [v + abs(v) * rng.gauss(0.0, rel_std) for v in vals]
             for k, vals in series_map.items()
         }

@@ -120,8 +120,9 @@ def audit_simulation_result(res: SimulationResult, topology: BrazilTopology) -> 
     total_supply = [0.0] * n
     for z in topology.zones:
         for t in range(n):
-            total_net_load[t] += max(0.0, res.zone_net_load_mw[z][t])
+            total_net_load[t] += res.zone_net_load_mw[z][t]
             total_unserved[t] += res.zone_unserved_mw[z][t]
+    total_net_load = [max(0.0, v) for v in total_net_load]
 
     for sub in topology.subsystems:
         checks += check_bounds(f"ear_bounds_{sub}", res.subsystem_ear_pct[sub], 0.0, 100.0, tol=1e-4)
@@ -184,7 +185,7 @@ def audit_dispatch_hour(hour: dict, next_state, previous_state, net_load: dict, 
     """Check the bus boundary before committing the causal transition."""
     from brsimlab.simulators.sin_supply import SUB_HYDRO_MAX_GWH
 
-    need = sum(max(0.0, v) for v in net_load.values())
+    need = max(0.0, sum(net_load.values()))
     served = sum(sum(hour[key].values()) for key in (
         "subsystem_hydro_gen_mw", "subsystem_thermal_gen_mw",
         "subsystem_vre_gen_mw", "subsystem_bess_net_mw", "zone_unserved_mw",

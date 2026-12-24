@@ -164,7 +164,13 @@ class IslandEpisode:
             totals["s4_reserve_breach_hours"] += int(row["reserve_breach"])
             totals["s4_cost_brl"] += row["fuel_cost_brl"] + row["voll_cost_brl"]
             if t == world.n_hours - 1:
-                totals["s4_cost_brl"] += (self.initial[cid].soc_mwh - stock.soc_mwh) * 7 * c.diesel_opt_l_per_mwh
+                freight = c.base_logistics_surcharge_brl_l * (
+                    1.0 + 1.35 * c.drought_barge_sensitivity * world.regime.drought_severity
+                )
+                delivered_price_l = diesel_price + freight
+                totals["s4_cost_brl"] += (
+                    (self.initial[cid].soc_mwh - stock.soc_mwh) * delivered_price_l * c.diesel_opt_l_per_mwh
+                )
         settled = object.__new__(IslandEpisode)
         settled.simulator, settled.stocks, settled.initial = self.simulator, stocks, self.initial
         return settled, rows, totals
@@ -201,5 +207,17 @@ class FuelsEpisode:
             if not isinstance(spec, dict) or spec.keys() - self._ALLOWED_KEYS:
                 raise ValueError(f"S5 fuels_mw action uses keys {sorted(self._ALLOWED_KEYS)}")
             clean_req[z] = {k: finite(v) for k, v in spec.items()}
-        return self.simulator.dispatch_hour(world, t, requests=clean_req, sin_thermal_mw=prev_sin_thermal_mw)
+        tx_delta = self.simulator.scheduled_tx_delta(world, t, requests=clean_req)
+        return tx_delta, clean_req, prev_sin_thermal_mw
+
+    def settle(self, world, t: int, clean_req: dict, prev_sin_thermal_mw: float, unserved: dict, net: dict):
+        served_frac = {
+            z: 1.0 - min(1.0, unserved[z] / max(1.0, net[z]))
+            for z in self.simulator.topology.zones
+        }
+        _tx, rows, totals = self.simulator.dispatch_hour(
+            world, t, requests=clean_req, sin_thermal_mw=prev_sin_thermal_mw,
+            served_frac_by_zone=served_frac,
+        )
+        return rows, totals
 
