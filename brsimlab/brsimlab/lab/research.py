@@ -157,20 +157,20 @@ class ResearchSession:
                                    if self.mission.mission_id == "NE-WATER" else {})}}
                    if pump else {}),
                 **({"agro_mw": {"unit": "MW", "effect": "irrigation in S3; bagasse (daily fuel cap exposed via bagasse_used_today_mwh / bagasse_remaining_mwh) and H2V in S1",
-                                "bounds": "irrigation clipped to [0, min(0.22*daily_need, remaining)]; bagasse clipped to [0, min(bagasse_power_mw, bagasse_remaining_mwh)]; h2v clipped to [0, h2v_power_mw]",
+                                "bounds": "irrigation clipped to [0, min(0.22*daily_need, remaining_useful/evap_eff)] with daytime solar+heat evaporation loss (evap_eff ~0.83-0.86 at hot noon vs 1.00 at night/dawn); bagasse clipped to [0, min(bagasse_power_mw, bagasse_remaining_mwh)]; h2v clipped to [0, h2v_power_mw]",
                                 "cost_sign_note": "s6_resource_cost_brl is net S6 resource cost (bagasse + irrigation penalty minus H2V urea-import substitution credit) and can legitimately be negative when H2V runs heavily.",
                                 "keys": ["irrigation", "bagasse", "h2v"]}}
                    if self._bus.agro_sim else {}),
                 **({"microgrid_battery_mw": {"unit": "MW or object", "sign": "+ discharge, − charge",
                                              "effect": "local SISOL BESS dispatch + optional grid-forming control",
-                                             "bounds": "battery_mw clipped to [-battery_mw, +battery_mw] (charging capped by PV surplus; never charges from diesel); min_spin_frac clipped to [gf_floor, 0.50]; terminal SoC settled bilaterally as (initial - final) * diesel_opt_l_per_mwh in BOTH s4_diesel_liters and s4_cost_brl (at delivered cluster diesel price)",
-                                             "auto_pv_charge_note": "When auto_pv_charge=True and battery_mw > 0: if realized PV > load, excess PV automatically charges BESS (overriding positive discharge); if realized PV < load, BESS discharges up to battery_mw to cover the deficit.",
+                                             "bounds": "battery_mw clipped to [-battery_mw, +battery_mw] (charging strictly capped by true PV surplus max(0, pv_avail - load_mw); never charges from diesel even when min_spin_frac > 0); min_spin_frac clipped to [gf_floor, 0.50]; terminal SoC settled bilaterally as (initial - final) * diesel_opt_l_per_mwh in BOTH s4_diesel_liters and s4_cost_brl (at delivered cluster diesel price)",
+                                             "auto_pv_charge_note": "When auto_pv_charge=True and battery_mw >= 0.0: if realized PV > load, excess PV automatically charges BESS (overriding >= 0 command); if realized PV < load, BESS discharges up to battery_mw to cover the deficit.",
                                              "accounting_note": "sector_totals['s4_diesel_liters'] and s4_cost_brl include ~11% uncontrollable baseline diesel from non-SISOL/military isolated clusters outside obs['microgrids'].",
                                              "reserve_note": "s4_reserve_breach_hours counts hours when combined diesel-tank + BESS autonomy falls below min_reserve_autonomy_hours (tank/energy autonomy, not generator spinning reserve).",
                                              "schema": "scalar MW (enables grid-forming when SoC >= 5%) OR {battery_mw: float, min_spin_frac: 0..0.5, auto_pv_charge: bool}"}}
                    if self._bus.isolated_sim else {}),
                 **({"fuels_mw": {"unit": "MW / MW_th / fraction",
-                                 "effect": "S5 industrial process-heat electrification & H2V entering S1, biomethane & biofuel blend optimization (ANP-anchored)",
+                                 "effect": "S5 industrial process-heat electrification & H2V entering S1, biomethane & biofuel blend optimization (ANP-anchored); S1->S5 gas_stress_index = clip((prev_sin_thermal_mw - 7500)/9000, 0, 1) modulates industrial NG price",
                                  "bounds": "heat_elec_mw in [0, heat_elec_cap_mw], h2v_heat_mw in [0, h2v_heat_cap_mw], biomethane_mw_th in [0, biomethane_cap_mw_th] (scaled by served_frac under S1 blackouts with NG backfill); biodiesel_blend_frac clipped to [anp_biodiesel_base_frac, 0.20]; ethanol_boost_frac clipped to [-0.04, +0.12]",
                                  "keys": ["heat_elec_mw", "h2v_heat_mw", "biomethane_mw_th", "biodiesel_blend_frac", "ethanol_boost_frac"]}}
                    if getattr(self._bus, "fuels_sim", None) else {}),
@@ -183,6 +183,8 @@ class ResearchSession:
             "data": {"load_sha256": self._generator.anchor.ons_sha256,
                      "energy_archive_sha256": self._generator.anchor.provenance_summary()["energy_warehouse_sha256"],
                      "weather_forecast": "ONS-calibrated 24h NWP AR(1) error + causal t-1 nowcast assimilation for net_load_mw, wind_cf, solar_cf, and temperature_c (NE wind MAE ~2.2 GW, solar ~0.8 GW, load WAPE ~2.5%, temp ~1.25 C)",
+                     **({"grid_events_telemetry": "Causal t-1 corridor_avail (NE_TO_SE, N_TO_SE) and thermal_avail (SE, S, NE, N) exposed in obs['grid_events'] on BR-FULL-TRANSITION (1.0 nominal; <1.0 under N-1/outages)."}
+                        if (getattr(self._bus, "fuels_sim", None) or getattr(self._bus, "enable_flex_market", False)) else {}),
                      "load_scale": "prior 28 complete days with a seven-day buffer; retrospective archive",
                      "macro_prices": "retrospective daily BCB and monthly World Bank series with conservative assumed lags",
                      "settlement_delay_hours": 1, "water_gauge_extra_delay_hours": 1 if pump else None},

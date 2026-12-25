@@ -479,9 +479,11 @@ class SINSupplySimulator:
 
             cnf_cut = 0.0
             if z == "NE_WIND_SOLAR" and rem_vre > 0.0:
+                # Local NE sink (load/BESS/H2V/pump) sits behind the export corridor and offsets CNF 1:1;
+                # cnf_sink_factor scales only the non-synchronous corridor export headroom.
                 ne_dyn_cap = max(
                     0.0,
-                    cnf_sink_factor * (ne_local_sink_t + ne_sub_export_cap) - hydro_min_t["NE"] - other_ne_vre_post_ene,
+                    ne_local_sink_t + cnf_sink_factor * ne_sub_export_cap - hydro_min_t["NE"] - other_ne_vre_post_ene,
                 )
                 if rem_vre > ne_dyn_cap:
                     cnf_cut = rem_vre - ne_dyn_cap
