@@ -532,28 +532,93 @@ def compute_score_0_1(mission, episodes: list[dict], label: str = "policy") -> d
     }
 
 
+def _stage_package(package: PolicyPackage, staging: str) -> tuple[Path, Path, dict]:
+    """Materialize a frozen PolicyPackage and read-only dependency roots into `staging`."""
+    root = Path(staging, "package")
+    runtime_file = Path(staging, "runtime.json")
+    runtime = resolve_dependencies(package.manifest["dependencies"])
+    import_roots = []
+    for i, site_root in enumerate(runtime["site_roots"]):
+        imports = Path(staging, f"python-{i}")
+        imports.mkdir()
+        for raw in runtime["read_paths"]:
+            source = Path(raw)
+            if source.parent == Path(site_root):
+                (imports / source.name).symlink_to(source)
+        import_roots.append(str(imports))
+    runtime["site_roots"] = import_roots
+    runtime_file.write_text(json.dumps(runtime), encoding="utf-8")
+    for name, data in package.files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return root, runtime_file, runtime
+
+
+def smoke_test_package(session, package: PolicyPackage, *, start_date: str = "2024-08-15", seed: int = 0) -> dict:
+    """Run a zero-quota 24h sandbox smoke test (Landlock+seccomp) on a training day.
+
+    Verifies startup, JSON protocol, dependency imports, latency, and every declared ablation
+    without consuming `validations_used` or `hours_used` from the participant's budget.
+    """
+    with tempfile.TemporaryDirectory(prefix="brsimlab-smoke-") as staging:
+        root, runtime_file, runtime = _stage_package(package, staging)
+        variants = (None, *package.manifest.get("components", {}))
+        entrypoint = package.manifest["entrypoint"]
+
+        ep_def = session._episode("train", start_date, 1, seed)
+        while not ep_def.done:
+            ep_def.step(EpisodeAction())
+        def_metrics = ep_def.metrics()
+
+        variant_reports: dict[str, dict] = {}
+        for variant in variants:
+            label = "policy" if variant is None else f"without:{variant}"
+            t_start = time.perf_counter()
+            worker = PolicyWorker(root, entrypoint, variant, runtime_file)
+            startup_ms = (time.perf_counter() - t_start) * 1000.0
+            max_step_ms = 0.0
+            step_total_ms = 0.0
+            try:
+                ep = session._episode("train", start_date, 1, seed)
+                while not ep.done:
+                    ts = time.perf_counter()
+                    action = worker.act(ep.observe())
+                    dt_ms = (time.perf_counter() - ts) * 1000.0
+                    max_step_ms = max(max_step_ms, dt_ms)
+                    step_total_ms += dt_ms
+                    ep.step(action)
+                metrics = ep.metrics()
+            finally:
+                worker.close()
+            failures = _feasibility(session.mission, def_metrics, metrics)
+            variant_reports[label] = {
+                "ok": True,
+                "startup_ms": round(startup_ms, 1),
+                "total_24h_ms": round(step_total_ms, 1),
+                "max_step_ms": round(max_step_ms, 2),
+                "service_failures_24h": failures,
+                "objectives": {m: round(float(metrics[m]), 2) for m in session.mission.objectives},
+            }
+    return {
+        "mode": "smoke_test",
+        "mission": session.mission.mission_id,
+        "budget_charged": False,
+        "train_date": start_date,
+        "hours_simulated": 24,
+        "package_sha256": package.sha256,
+        "runtime_versions": runtime["versions"],
+        "sandbox_ok": True,
+        "variants": variant_reports,
+        "note": "Zero-quota sandbox & contract check on 24h of train data. Use `brsimlab validate-policy` for official 3-week seasonal scoring.",
+    }
+
+
 def evaluate_package(session, package, split, *, on_episode=None, on_ready=None, on_trajectory=None):
     """Frozen artifact, fixed evaluator worlds, paired standards and component substitution."""
     rows = []
     with tempfile.TemporaryDirectory(prefix="brsimlab-policy-") as staging:
-        root = Path(staging, "package")
-        runtime_file = Path(staging, "runtime.json")
-        runtime = resolve_dependencies(package.manifest["dependencies"])
-        import_roots = []
-        for i, site_root in enumerate(runtime["site_roots"]):
-            imports = Path(staging, f"python-{i}")
-            imports.mkdir()
-            for raw in runtime["read_paths"]:
-                source = Path(raw)
-                if source.parent == Path(site_root):
-                    (imports / source.name).symlink_to(source)
-            import_roots.append(str(imports))
-        runtime["site_roots"] = import_roots
-        runtime_file.write_text(json.dumps(runtime), encoding="utf-8")
-        for name, data in package.files.items():
-            path = root / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
+        root, runtime_file, runtime = _stage_package(package, staging)
         variants = (None, *package.manifest.get("components", {}))
         entrypoint = package.manifest["entrypoint"]
         for variant in variants:

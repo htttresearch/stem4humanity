@@ -158,8 +158,19 @@ class SINSupplySimulator:
 
     @staticmethod
     def initial_ear_pct(world: WorldSample) -> dict[str, float]:
-        if world.split == "real_2026" and "real_initial_ear_pct" in world.data_provenance:
-            return dict(world.data_provenance["real_initial_ear_pct"])
+        if "real_initial_ear_pct" in world.data_provenance:
+            base = world.data_provenance["real_initial_ear_pct"]
+            if world.split == "real_2026":
+                return dict(base)
+            # Anchor to real ONS historical EAR on start_date, perturbed by counterfactual drought regime
+            # (d_ref=0.35 is neutral historical; wet d=0.10 lifts EAR mildly, dry d=0.75..0.82 draws it down).
+            shift = 0.35 - world.regime.drought_severity
+            scale = {"SE": 34.0, "S": 18.0, "NE": 28.0, "N": 22.0}
+            floor = {"SE": 18.0, "S": 25.0, "NE": 22.0, "N": 28.0}
+            return {
+                s: round(min(98.0, max(floor[s], float(base[s]) + scale[s] * shift)), 2)
+                for s in ("SE", "S", "NE", "N")
+            }
         d = world.regime.drought_severity
         return {
             "SE": round(max(18.0, 68.0 - 36.0 * d), 2),

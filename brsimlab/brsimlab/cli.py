@@ -575,7 +575,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from brsimlab.lab.goals import BUDGET_TRACKS, DEFAULT_BUDGET_TRACK, OPEN_MISSIONS
 
-    for name in ("mission", "session", "validate-policy", "evaluate-policy", "historical-audit", "calibrate-cuts", "rebuild-curtailment"):
+    for name in ("mission", "session", "smoke-test", "validate-policy", "evaluate-policy", "historical-audit", "calibrate-cuts", "rebuild-curtailment"):
         p = sub.add_parser(name)
         p.add_argument("--mission", choices=OPEN_MISSIONS, default="NE-RENEWABLES")
         for key, value in (
@@ -583,13 +583,13 @@ def main(argv: list[str] | None = None) -> int:
             ("agro-geo", DEFAULT_AGRO_GEO),
         ):
             p.add_argument(f"--{key}", type=Path, default=value)
-        if name in {"mission", "session", "validate-policy", "evaluate-policy"}:
+        if name in {"mission", "session", "smoke-test", "validate-policy", "evaluate-policy"}:
             p.add_argument("--round-manifest", type=Path)
             p.add_argument("--budget-track", choices=sorted(BUDGET_TRACKS), default=DEFAULT_BUDGET_TRACK,
                            help="Simulation-hour budget track (research-504h low-budget active vs rl-4032h high-budget RL)")
             p.add_argument("--session-ledger", type=Path, default=None,
                            help="Optional persistent JSON ledger tracking hours_used & validations_used across processes")
-        if name in {"validate-policy", "evaluate-policy"}:
+        if name in {"smoke-test", "validate-policy", "evaluate-policy"}:
             p.add_argument("package", type=Path)
         if name == "evaluate-policy":
             p.add_argument("--submission-ledger", required=True, type=Path)
@@ -608,13 +608,13 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--out-db", type=Path, required=True)
 
     args = parser.parse_args(argv)
-    if args.cmd in {"mission", "session", "validate-policy", "evaluate-policy"}:
+    if args.cmd in {"mission", "session", "smoke-test", "validate-policy", "evaluate-policy"}:
         from brsimlab.lab.research import ResearchSession
 
         research = ResearchSession.create(args.mission, ons_path=args.ons_path, energy_db=args.energy_db,
                                           agro_db=args.agro_db, agro_geo=args.agro_geo,
                                           round_manifest=args.round_manifest, budget_track=args.budget_track,
-                                          session_ledger=args.session_ledger)
+                                          session_ledger=(None if args.cmd == "smoke-test" else args.session_ledger))
         if args.cmd == "session":
             from brsimlab.lab.session_io import serve
 
@@ -622,6 +622,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "mission":
             report = research.describe()
+        elif args.cmd == "smoke-test":
+            from brsimlab.lab.policy import PolicyPackage, smoke_test_package
+
+            report = smoke_test_package(research, PolicyPackage.load(args.package))
         elif args.cmd == "validate-policy":
             report = research.validate(args.package)
         else:
