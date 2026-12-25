@@ -303,24 +303,47 @@ class CausalEpisode:
                     "h2v_power_mw": plan["h2v_cap_mw"][z],
                 }
         if self.fuels:
-            prev_th = float(sum(prior["subsystem_thermal_gen_mw"].values())) if prior else 6000.0
+            prev_th = (
+                float(sum(prior["subsystem_thermal_gen_mw"].values()))
+                if prior
+                else self._initial_sin_thermal_mw()
+            )
             out["fuels"] = self.fuels.observe(self.world, t, prev_sin_thermal_mw=prev_th)
         if self.flex:
             out["flex_horizons"] = self.flex.observe(t)
-        if self.world.thermal_avail_ts or self.world.corridor_avail_ts:
-            # Strictly causal realized contingency telemetry from t-1 (zero future leak!)
+        if self.fuels or self.flex or self.world.thermal_avail_ts or self.world.corridor_avail_ts:
+            # Strictly causal realized contingency telemetry from t-1 (zero future leak!),
+            # always exposed on BR-FULL-TRANSITION so agents see the schema during training too.
             idx_c = max(0, t - 1) if prior is not None else 0
+            cor_keys = tuple(self.world.corridor_avail_ts.keys()) or ("NE_TO_SE", "N_TO_SE")
+            th_keys = tuple(self.world.thermal_avail_ts.keys()) or tuple(self.topo.subsystems)
             out["grid_events"] = {
                 "corridor_avail": {
-                    k: (float(v[idx_c]) if prior is not None else 1.0)
-                    for k, v in self.world.corridor_avail_ts.items()
+                    k: (
+                        float(self.world.corridor_avail_ts[k][idx_c])
+                        if (prior is not None and k in self.world.corridor_avail_ts)
+                        else 1.0
+                    )
+                    for k in cor_keys
                 },
                 "thermal_avail": {
-                    k: (float(v[idx_c]) if prior is not None else 1.0)
-                    for k, v in self.world.thermal_avail_ts.items()
+                    k: (
+                        float(self.world.thermal_avail_ts[k][idx_c])
+                        if (prior is not None and k in self.world.thermal_avail_ts)
+                        else 1.0
+                    )
+                    for k in th_keys
                 },
             }
         return out
+
+    def _initial_sin_thermal_mw(self) -> float:
+        """Causal h=0 baseline SIN thermal estimate anchored on initial hydro EAR & drought regime."""
+        ear0 = self.bus.sin_sim.initial_ear_pct(self.world)
+        avg_ear = 0.65 * float(ear0["SE"]) + 0.35 * float(ear0["NE"])
+        drought = float(self.world.regime.drought_severity)
+        est = 6000.0 + max(0.0, 65.0 - avg_ear) * 380.0 + max(0.0, drought - 0.50) * 4000.0
+        return max(4500.0, min(22000.0, est))
 
     def default_actions(self, h: int) -> dict[str, float]:
         factor = -0.35 if 1 <= h <= 4 else 0.44 if 18 <= h <= 20 else 0.0
@@ -389,7 +412,11 @@ class CausalEpisode:
                 gross[z][0] += ir
                 tx_delta[z][0] += h2 - bg
         if self.fuels:
-            prev_th = float(sum(prior["subsystem_thermal_gen_mw"].values())) if prior else 6000.0
+            prev_th = (
+                float(sum(prior["subsystem_thermal_gen_mw"].values()))
+                if prior
+                else self._initial_sin_thermal_mw()
+            )
             fuels_plan = self.fuels.prepare(
                 self.world, t, action.fuels_mw, prev_sin_thermal_mw=prev_th, finite=self._finite_power,
             )

@@ -1,6 +1,6 @@
 # BR-SimLab — Agent Research Brief (copie e cole no seu agente de IA)
 
-Você recebeu um desafio real de **ML aplicada e controle ótimo** sobre o sistema energético brasileiro (**BR-SimLab v0.2.2**).
+Você recebeu um desafio real de **ML aplicada e controle ótimo** sobre o sistema energético brasileiro (**BR-SimLab v0.2.3**).
 
 ## 1. Seu objetivo
 
@@ -51,8 +51,10 @@ brsimlab session --mission NE-RENEWABLES --budget-track research-504h --session-
   - `s4_reserve_breach_hours` mede horas abaixo do piso de **autonomia do tanque de diesel + BESS** (em horas de carga média), não reserva girante instantânea; `sector_totals["s4_diesel_liters"]` inclui `~11%` de diesel basal não-controlável de clusters militares/não-SISOL fora de `obs["microgrids"]`.
   - **Ajustes terminais são bilaterais (`inicial - final`):** terminar abaixo do estoque inicial cobra custo/litros; terminar acima **credita**. BESS SIN e reservatório de água liquidam a `R$ 180/MWh`; BESS S4 liquida `(inicial - final) * diesel_opt_l_per_mwh` **tanto em `s4_diesel_liters` quanto em `s4_cost_brl`** (ao preço entregue real do diesel no cluster com frete de seca).
   - EV V2G tem eficiência round-trip `EV_V2G_RT_EFF = 0.88` (descarregar exige recarregar `+13,6%` extra antes das 23h).
-  - `S4` aceita objeto `{"battery_mw": ..., "min_spin_frac": ..., "auto_pv_charge": true/false}` para destravar grid-forming quando SoC ≥ 5%. Quando `auto_pv_charge=True` e `battery_mw > 0`: se `PV > carga`, o excedente PV carrega automaticamente a bateria (sobrepondo a descarga); se `PV < carga`, descarrega até `battery_mw`. `S6` expõe `bagasse_used_today_mwh` e `bagasse_remaining_mwh`.
-- **Validação e métrica `0..1`:** `validate-policy` avalia 3 semanas sazonais (`wet`, `dry`, `wind` — `policy_minus_rule_ci95` só é calculado com `>= 6` semanas no `final`) e reporta `scores_0_1` (`0.00 = default` ou qualquer violação de guardrail, `0.50 = competent_rule`, `→ 1.00` assintoticamente).
+  - `S4` aceita objeto `{"battery_mw": ..., "min_spin_frac": ..., "auto_pv_charge": true/false}` para destravar grid-forming quando SoC ≥ 5%. Quando `auto_pv_charge=True` e `battery_mw >= 0.0`: se `PV > carga`, o excedente físico real (`max(0, PV - carga)`) carrega automaticamente a bateria (sobrepondo o comando `>= 0`); se `PV < carga`, descarrega até `battery_mw`. Diesel nunca carrega a bateria (mesmo com `min_spin_frac > 0`).
+  - `S6` expõe `bagasse_used_today_mwh` e `bagasse_remaining_mwh`; irrigação sofre perda evaporativa diurna sob sol/calor (`irrigation_evap_efficiency` ~0,83–0,86 ao meio-dia quente vs 1,00 à noite/madrugada), criando trade-off real entre corte solar e eficiência hídrica.
+  - Em `BR-FULL-TRANSITION`, `obs["grid_events"]` expõe telemetria causal `t-1` de contingências (`corridor_avail`, `thermal_avail`; `1.0` nominal) e `S1 → S5` acopla geração térmica SIN ao preço do gás industrial via `gas_stress_index`. Em `export_trajectory()`, `record["observation"]["last_measurement"]` é omitido como `None` (apontado por `last_measurement_record`), ao contrário de `act(obs)` ao vivo onde vem populado.
+- **Validação e métrica `0..1`:** `validate-policy` avalia 3 semanas sazonais (`wet`, `dry`, `wind` nas missões NE; **`wet`, `compound_n1`, `compound_fuel_outage`** em `BR-FULL-TRANSITION` — `policy_minus_rule_ci95` só é calculado com `>= 6` semanas no `final`) e reporta `scores_0_1` (`0.00 = default` ou qualquer violação de guardrail, `0.50 = competent_rule`, `→ 1.00` assintoticamente).
 
 ## 5. Entregável final
 

@@ -40,14 +40,15 @@ class AgroEpisode:
             choices = requested.get(z, {})
             if not isinstance(choices, dict) or choices.keys() - {"irrigation", "bagasse", "h2v"}:
                 raise ValueError("Agro action uses irrigation, bagasse and h2v keys")
-            defaults = (need * (0.055 if 5 <= h <= 21 else 0.009), 0.45 * capacity, 0.12 * h2v)
+            defaults = (need * (0.062 if 5 <= h <= 21 else 0.011), 0.45 * capacity, 0.12 * h2v)
             powers = tuple(finite(choices.get(key, default)) for key, default
                            in zip(("irrigation", "bagasse", "h2v"), defaults))
             delivered, bagasse = stocks if day == self.day else (0.0, 0.0)
+            evap_eff = self.simulator.irrigation_evap_efficiency(world.solar_cf[z][t], world.temp_c[z][t])
             ir, bg, h2 = self.simulator.dispatch_hour(
-                need, capacity, h2v, bagasse, powers, irrigated_mwh=delivered,
+                need, capacity, h2v, bagasse, powers, irrigated_mwh=delivered, evap_eff=evap_eff,
             )
-            actions[z] = (ir, bg, h2, delivered, bagasse, powers[0])
+            actions[z] = (ir, bg, h2, delivered, bagasse, powers[0], evap_eff)
         return envelopes, actions
 
     def settle(self, day, h, world, envelopes, actions, unserved, net):
@@ -56,25 +57,27 @@ class AgroEpisode:
             "s6_bagasse_export_mwh", "s6_h2v_mwh", "s6_resource_cost_brl",
         ), 0.0)
         new_state, rows = {}, {}
-        for z, (ir, bg, h2, delivered, bagasse, requested_ir) in actions.items():
+        for z, (ir, bg, h2, delivered, bagasse, requested_ir, evap_eff) in actions.items():
             served = 1 - min(1.0, unserved[z] / max(1.0, net[z]))
             irrigation = ir * served
             electrolysis = h2 * served
-            delivered += irrigation
+            useful_equiv_mwh = irrigation * evap_eff
+            delivered += useful_equiv_mwh
             bagasse += bg
             cap = envelopes["bagasse_cap_mw"][z] * 24 * 0.55
             if bagasse > cap + 1e-7:
                 raise InvariantViolation("hour_bagasse_balance", z)
             required = envelopes["irrigation_daily_mwh"][z][0]
-            if delivered > required + 1e-8:
+            if delivered > required + 1e-6:
                 raise InvariantViolation("hour_irrigation_application_limit", z)
             pumped_m3 = irrigation * IRRIGATION_YIELD_M3_MWH
+            useful_m3 = pumped_m3 * evap_eff
             shortfall = max(0.0, required * 0.96 - delivered) if h == 23 else 0.0
             urea_value = self.simulator.urea_usd_ton * world.ptax_brl_usd[day] * 1.22 * world.regime.fuel_shock_factor
             cost = shortfall * 1800 + bg * 85 + electrolysis * (175 - 1.72 * urea_value / 11.5)
             new_state[z] = (delivered, bagasse)
             totals["s6_irrigation_mwh"] += irrigation
-            totals["s6_irrigation_useful_m3"] += pumped_m3
+            totals["s6_irrigation_useful_m3"] += useful_m3
             totals["s6_irrigation_shortfall_mwh"] += shortfall
             totals["s6_bagasse_export_mwh"] += bg
             totals["s6_h2v_mwh"] += electrolysis
@@ -82,7 +85,8 @@ class AgroEpisode:
             rows[z] = {"irrigation_requested_mw": requested_ir, "irrigation_requested_at_bus_mw": ir,
                        "irrigation_curtailed_before_dispatch_mw": max(0.0, requested_ir - ir),
                        "irrigation_served_mw": irrigation,
-                       "irrigation_water_pumped_m3": pumped_m3, "irrigation_useful_water_m3": pumped_m3,
+                       "irrigation_evap_efficiency": round(evap_eff, 4),
+                       "irrigation_water_pumped_m3": pumped_m3, "irrigation_useful_water_m3": useful_m3,
                        "irrigation_daily_delivered_mwh": delivered, "irrigation_daily_need_mwh": required,
                        "bagasse_export_mw": bg, "bagasse_used_today_mwh": bagasse,
                        "h2v_requested_at_bus_mw": h2, "h2v_served_mw": electrolysis}

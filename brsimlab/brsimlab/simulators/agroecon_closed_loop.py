@@ -159,21 +159,34 @@ class AgroEconClosedLoopSimulator:
                 # Legacy irrigation spreads evenly across 20h (including evening peak 18h-20h!)
                 for h in range(24):
                     t = d * 24 + h
-                    w_irr = 0.055 if (5 <= h <= 21) else 0.009
+                    w_irr = 0.062 if (5 <= h <= 21) else 0.011
                     irrig_mw[z][t] = need * w_irr
-                    # Legacy flat bagasse export (50% capacity factor regardless of PLD peak vs midday surplus)
+                    # Legacy flat bagasse export (45% capacity factor regardless of PLD peak vs midday surplus)
                     bagasse_mw[z][t] = 0.45 * bcap
-                    # Legacy H2V runs flat 15% baseload instead of dynamically chasing NE curtailment!
+                    # Legacy H2V runs flat 12% baseload instead of dynamically chasing NE curtailment!
                     h2v_mw[z][t] = 0.12 * hcap
         return {"irrigation_mw": irrig_mw, "bagasse_export_mw": bagasse_mw, "h2v_load_mw": h2v_mw}
 
     @staticmethod
-    def dispatch_hour(need_mwh, bagasse_cap_mw, h2v_cap_mw, bagasse_used_mwh, requested, *, irrigated_mwh):
+    def irrigation_evap_efficiency(solar_cf: float, temp_c: float) -> float:
+        """Fraction of pumped irrigation water reaching the root zone after daytime solar/heat evaporation.
+
+        Night/dawn spraying (~1.00) vs hot sunny midday (~0.83-0.86 at 34-36C), creating a real
+        physical trade-off between midday solar curtailment and agricultural evaporation loss.
+        """
+        return max(0.80, min(1.0, 1.0 - 0.13 * max(0.0, float(solar_cf)) - 0.006 * max(0.0, float(temp_c) - 26.0)))
+
+    @staticmethod
+    def dispatch_hour(
+        need_mwh, bagasse_cap_mw, h2v_cap_mw, bagasse_used_mwh, requested, *, irrigated_mwh, evap_eff: float = 1.0
+    ):
         """Return clipped irrigation (S3), bagasse and electrolysis (S1) for one hour."""
         ir, bg, h2 = requested
         daily_budget = bagasse_cap_mw * 24.0 * 0.55
+        eff = max(0.5, float(evap_eff))
+        max_ir_rem = max(0.0, need_mwh - irrigated_mwh) / eff
         return (
-            max(0.0, min(need_mwh * 0.22, need_mwh - irrigated_mwh, ir)),
+            max(0.0, min(need_mwh * 0.22, max_ir_rem, ir)),
             max(0.0, min(bagasse_cap_mw, bg, max(0.0, daily_budget - bagasse_used_mwh))),
             max(0.0, min(h2v_cap_mw, h2)),
         )
@@ -238,11 +251,12 @@ class AgroEconClosedLoopSimulator:
 
                 for h in range(24):
                     t = d * 24 + h
+                    evap_eff = self.irrigation_evap_efficiency(world.solar_cf[z][t], world.temp_c[z][t])
                     ir, bg, h2 = self.dispatch_hour(
                         need_d, bcap, hcap, bagasse_used_d, (irrig_mw[z][t], bagasse_mw[z][t], h2v_mw[z][t]),
-                        irrigated_mwh=deliv_d,
+                        irrigated_mwh=deliv_d, evap_eff=evap_eff,
                     )
-                    deliv_d += ir
+                    deliv_d += ir * evap_eff
                     bagasse_used_d += bg
                     dist_grid_delta_mw[z][t] = ir
                     tx_grid_delta_mw[z][t] = h2 - bg

@@ -354,19 +354,21 @@ class IsolatedMicrogridsSimulator:
         pv_direct_cap = max(0.0, load_mw - spin_floor)
         pv_direct = min(pv_avail, pv_direct_cap)
         pv_surplus = max(0.0, pv_avail - pv_direct)
+        # True physical PV surplus above total load (excludes PV merely displaced by forced diesel spin_floor!)
+        chargeable_pv = max(0.0, pv_avail - load_mw)
 
         if req_bess < 0.0:
             max_chg_soc = (c.bess_energy_mwh - soc) / bess_eff
-            # Charge strictly from PV surplus (never burn diesel to charge batteries!)
-            chg_mw = min(-req_bess, pv_surplus, max(0.0, max_chg_soc))
+            # Charge strictly from genuine PV surplus above load (never indirectly from spinning diesel!)
+            chg_mw = min(-req_bess, chargeable_pv, max(0.0, max_chg_soc))
             bess_net = -chg_mw
             pv_used = pv_direct + chg_mw
             pv_excess = pv_surplus - chg_mw
         else:
-            # If smart grid-forming mode is on and PV surplus exists, auto-charge instead of curtailing PV!
-            if auto_charge and pv_surplus > 1e-3:
+            # If smart grid-forming mode is on and genuine PV surplus exists, auto-charge instead of curtailing PV!
+            if auto_charge and chargeable_pv > 1e-3:
                 max_chg_soc = (c.bess_energy_mwh - soc) / bess_eff
-                chg_mw = min(c.bess_power_mw, pv_surplus, max(0.0, max_chg_soc))
+                chg_mw = min(c.bess_power_mw, chargeable_pv, max(0.0, max_chg_soc))
                 bess_net = -chg_mw
                 pv_used = pv_direct + chg_mw
                 pv_excess = pv_surplus - chg_mw
