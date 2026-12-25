@@ -24,26 +24,28 @@ python3.11 -m venv .venv
 **macOS / Windows (via Docker — reproduz exatamente a sandbox Linux):**
 
 ```sh
-docker build -t brsimlab:v0.2.0 -f brsimlab/Dockerfile .
+docker build -t brsimlab:v0.2.3 -f brsimlab/Dockerfile .
 # Monte o diretório com os dados empíricos em /data; --security-opt libera Landlock no Docker Desktop
 docker run --rm -it --security-opt seccomp=unconfined \
   -v "$(pwd)/work:/data" \
   -v "$(pwd)/minha_politica:/workspace/policy" \
-  brsimlab:v0.2.0 \
-  brsimlab validate-policy --mission NE-RENEWABLES /workspace/policy
+  brsimlab:v0.2.3 \
+  brsimlab smoke-test --mission NE-RENEWABLES /workspace/policy
 ```
 
-### 2. Baixar / extrair o bundle de dados empíricos (`~51 MB` descompactados)
+### 2. Baixar / extrair o bundle de dados empíricos (`~11,7 MB` compactado / `~50,5 MB` descompactado)
 
-O simulador ancora carga, geração, EAR/ENA, curtailment COFF, MMGD ANEEL, vendas ANP e dados agro em dois bancos SQLite que ficam fora do Git (`work/`). Use o empacotador com verificação SHA-256:
+O simulador ancora carga, geração, EAR/ENA, curtailment COFF, MMGD ANEEL, vendas ANP e dados agro em dois bancos SQLite e nos perfis ONS que ficam fora do Git (`work/`). Baixe e verifique automaticamente o SHA-256 direto do GitHub Release `brsimlab-v0.2.3` (ou de um arquivo `.tar.gz` local):
 
 ```sh
-# Extrair o bundle publicado (arquivo local ou URL HTTPS)
+# Direto da Release pública no GitHub (com verificação SHA-256 rígida)
 python3 brsimlab/scripts/data_bundle.py unpack \
-  --source brsimlab-data-v0.2.0.tar.gz \
-  --sha256 brsimlab-data-v0.2.0.sha256 \
+  --source https://github.com/htttresearch/stem4humanity/releases/download/brsimlab-v0.2.3/brsimlab-data-v0.2.3.tar.gz \
+  --sha256 2e5a77421a288d67ea009c26ff1f2ad537147930b4bb35b2abedb857355b6c52 \
   --dest ./work
 ```
+
+_(O parâmetro `--sha256` aceita o digest hexadecimal acima, o caminho de um arquivo `.sha256` local ou a URL do `.sha256` na Release.)_
 
 Os caminhos padrão são resolvidos automaticamente em `./work` (ou no worktree pai) e podem ser sobrescritos por `--ons-path`, `--energy-db`, `--agro-db`, `--agro-geo` ou variáveis de ambiente (`BRSIMLAB_ONS_PATH`, `BRSIMLAB_ENERGY_DB`, `BRSIMLAB_AGRO_DB`, `BRSIMLAB_AGRO_GEO`, `BRSIMLAB_DATA_ROOT`).
 
@@ -157,6 +159,7 @@ Um pacote de política é um diretório contendo `policy.json`, o módulo Python
 ```
 
 - `controller.load(package_dir, omitted_component)` recebe um `pathlib.Path` e o nome do componente omitido (ou `None` para política completa) e retorna `act(obs) -> dict`.
+- **`FIELD_NOTES.md` (auditoria de bugs + ideias separados):** `examples/starter_policy/FIELD_NOTES.md` já vem pronto dentro do pacote inicial com duas seções separadas — **Seção 1 (Bugs, Anomalias Físicas e Auditoria Anti-Exploit)** e **Seção 2 (Ideias, Novas Missões e Melhorias do Simulador)**. O `brsimlab smoke-test` reporta `field_notes_status` (`filled` / `template_unedited` / `missing`) sem quebrar pacotes antigos.
 - **Sandbox Linux (`Landlock ABI 4 + libseccomp`):**
   - Somente leitura no pacote, stdlib e `dependencies` resolvidas (pacotes como `brsimlab`, `pip`, `setuptools` e `wheel` são bloqueados pela denylist de segurança).
   - Rede, escrita em disco, `subprocess`, `fork`, `clone`/`clone3` e threads bloqueados; limites rígidos de `2 GiB` RAM, `30 s` CPU por episódio, `2 s` por hora e `64 KiB` por mensagem.
@@ -181,7 +184,7 @@ python3 brsimlab/scripts/run_leaderboard.py score \
   --submissions-dir ./submissions --out-dir ./leaderboard_out
 ```
 
-O script gera ledgers individuais (`--submission-ledger` exclusivo por participante), `leaderboard.json` e `LEADERBOARD.md` comparando cada política contra `default` e `competent_rule` (service failures, deltas de custo/curtailment, CI95 pareado e fronteira de Pareto).
+O script gera ledgers individuais (`--submission-ledger` exclusivo por participante), `leaderboard.json`, `LEADERBOARD.md` (comparando cada política contra `default` e `competent_rule` com `Score 0–1`, service failures, deltas, CI95 pareado e fronteira de Pareto) e **`FIELD_NOTES_DIGEST.md`** (compilando automaticamente os relatos de bugs de todas as equipes separados das suas ideias e sugestões).
 
 ---
 

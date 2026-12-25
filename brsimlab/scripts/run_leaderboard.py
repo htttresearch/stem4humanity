@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -109,6 +110,118 @@ def _mean_metric(episodes: list[dict[str, Any]], label: str, metric: str) -> flo
     return sum(float(ep["metrics"][label][metric]) for ep in episodes) / max(1, len(episodes))
 
 
+_SEC1_RE = re.compile(r"^##\s+1\.\s+.*$", re.MULTILINE)
+_SEC2_RE = re.compile(r"^##\s+2\.\s+.*$", re.MULTILINE)
+
+
+def _extract_field_notes(pkg_dir: Path) -> dict[str, str]:
+    """Read optional participant FIELD_NOTES.md and split Section 1 (Bugs) vs Section 2 (Ideas)."""
+    notes_path = pkg_dir / "FIELD_NOTES.md"
+    if not notes_path.is_file():
+        return {"status": "missing", "meta": "", "bugs": "", "ideas": "", "raw": ""}
+    text = notes_path.read_text(encoding="utf-8", errors="replace").strip()
+    if not text:
+        return {"status": "missing", "meta": "", "bugs": "", "ideas": "", "raw": ""}
+    status = "template" if "STARTER_TEMPLATE_UNEDITED" in text else "filled"
+    m1 = _SEC1_RE.search(text)
+    m2 = _SEC2_RE.search(text)
+    if m1 and m2 and m1.start() < m2.start():
+        meta = text[:m1.start()].strip()
+        bugs = re.sub(r"(?:\r?\n)^-{3,}\s*$", "", text[m1.end():m2.start()].strip(), flags=re.MULTILINE).strip()
+        ideas = text[m2.end():].strip()
+        return {"status": status, "meta": meta, "bugs": bugs, "ideas": ideas, "raw": ""}
+    if m1:
+        meta = text[:m1.start()].strip()
+        bugs = text[m1.end():].strip()
+        return {"status": status, "meta": meta, "bugs": bugs, "ideas": "", "raw": ""}
+    if m2:
+        meta = text[:m2.start()].strip()
+        ideas = text[m2.end():].strip()
+        return {"status": status, "meta": meta, "bugs": "", "ideas": ideas, "raw": ""}
+    return {"status": status, "meta": "", "bugs": "", "ideas": "", "raw": text}
+
+
+def _render_field_notes_digest(
+    mission: str,
+    budget_track: str,
+    ranked_results: list[dict[str, Any]],
+    notes_by_team: dict[str, dict[str, str]],
+) -> str:
+    """Compile all teams' FIELD_NOTES.md with Section 1 (Bugs) strictly separated from Section 2 (Ideas)."""
+    lines = [
+        f"# BR-SimLab Field Notes Digest — `{mission}` (`{budget_track}`)",
+        "",
+        "Compilação automática dos relatórios `FIELD_NOTES.md` enviados nos pacotes dos participantes, "
+        "mantendo **Seção 1 (Bugs & Auditoria)** separada da **Seção 2 (Ideias & Sugestões)**.",
+        "",
+        "## Resumo de cobertura",
+        "",
+        "| Rank | Team | Score (0–1) | Failures | FIELD_NOTES |",
+        "|---:|---|---:|---:|---|",
+    ]
+    for idx, r in enumerate(ranked_results, 1):
+        team = r["team"]
+        st = notes_by_team[team]["status"]
+        lines.append(f"| {idx} | **{team}** | **{r['score_0_1']:.4f}** | {r['service_failures_weeks']} | `{st}` |")
+
+    lines.extend([
+        "",
+        "---",
+        "",
+        "# 1. Bugs, Anomalias Físicas e Auditoria Anti-Exploit (Todas as Equipes)",
+        "",
+    ])
+    any_bugs = False
+    for idx, r in enumerate(ranked_results, 1):
+        team = r["team"]
+        n = notes_by_team[team]
+        if n["status"] != "filled":
+            continue
+        if n["bugs"]:
+            any_bugs = True
+            lines.extend([
+                f"## #{idx} — `{team}` (`Score = {r['score_0_1']:.4f}`, SHA `{r['package_sha256']}`)",
+                "",
+                n["bugs"],
+                "",
+            ])
+        elif n["raw"]:
+            any_bugs = True
+            lines.extend([
+                f"## #{idx} — `{team}` *(formato livre / sem cabeçalhos 1 e 2)*",
+                "",
+                n["raw"],
+                "",
+            ])
+    if not any_bugs:
+        lines.append("_Nenhum relato preenchido na Seção 1 entre as submissões avaliadas._\n")
+
+    lines.extend([
+        "---",
+        "",
+        "# 2. Ideias, Novas Missões e Melhorias do Simulador (Todas as Equipes)",
+        "",
+    ])
+    any_ideas = False
+    for idx, r in enumerate(ranked_results, 1):
+        team = r["team"]
+        n = notes_by_team[team]
+        if n["status"] != "filled":
+            continue
+        if n["ideas"]:
+            any_ideas = True
+            lines.extend([
+                f"## #{idx} — `{team}` (`Score = {r['score_0_1']:.4f}`, SHA `{r['package_sha256']}`)",
+                "",
+                n["ideas"],
+                "",
+            ])
+    if not any_ideas:
+        lines.append("_Nenhuma sugestão preenchida na Seção 2 entre as submissões avaliadas._\n")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def cmd_score(args: argparse.Namespace) -> int:
     sub_dir = Path(args.submissions_dir).resolve()
     out_dir = Path(args.out_dir).resolve()
@@ -120,11 +233,13 @@ def cmd_score(args: argparse.Namespace) -> int:
         raise ValueError(f"No policy packages (subdirs with policy.json) found in {sub_dir}")
 
     results: list[dict[str, Any]] = []
+    notes_by_team: dict[str, dict[str, str]] = {}
     objectives: tuple[str, ...] = ()
     baseline_means: dict[str, dict[str, float]] = {}
 
     for pkg_dir in packages:
         team = pkg_dir.name
+        notes_by_team[team] = _extract_field_notes(pkg_dir)
         sess = ResearchSession.create(
             args.mission,
             round_manifest=args.round_manifest,
@@ -163,6 +278,7 @@ def cmd_score(args: argparse.Namespace) -> int:
             "score_breakdown": pol_score,
             "service_failures_weeks": n_fail,
             "pareto_weeks": f"{n_pareto}/{len(eps)}",
+            "field_notes_status": notes_by_team[team]["status"],
             "mean_objectives": pol_means,
             "minus_competent_rule": vs_rule,
             "minus_default": vs_def,
@@ -202,16 +318,21 @@ def cmd_score(args: argparse.Namespace) -> int:
         "",
         "## Submissions",
         "",
-        "| Rank | Team | Score (0–1) | SHA | Failures | Pareto | " + " | ".join(f"Δ vs rule (`{m}`)" for m in objectives) + " |",
-        "|---:|---|---:|---|---:|---:|" + "---:|" * len(objectives),
+        "| Rank | Team | Score (0–1) | SHA | Failures | Pareto | Notes | " + " | ".join(f"Δ vs rule (`{m}`)" for m in objectives) + " |",
+        "|---:|---|---:|---|---:|---:|---|" + "---:|" * len(objectives),
     ])
     for idx, r in enumerate(results, 1):
         deltas = " | ".join(f"{r['minus_competent_rule'][m]:+,.1f}" for m in objectives)
         lines.append(
-            f"| {idx} | **{r['team']}** | **{r['score_0_1']:.4f}** | `{r['package_sha256']}` | {r['service_failures_weeks']} | {r['pareto_weeks']} | {deltas} |"
+            f"| {idx} | **{r['team']}** | **{r['score_0_1']:.4f}** | `{r['package_sha256']}` | {r['service_failures_weeks']} | {r['pareto_weeks']} | `{r['field_notes_status']}` | {deltas} |"
         )
     md_path = out_dir / "LEADERBOARD.md"
     md_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    digest_path = out_dir / "FIELD_NOTES_DIGEST.md"
+    digest_path.write_text(
+        _render_field_notes_digest(args.mission, args.budget_track, results, notes_by_team),
+        encoding="utf-8",
+    )
     print(md_path.read_text(encoding="utf-8"))
     return 0
 

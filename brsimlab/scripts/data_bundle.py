@@ -2,12 +2,12 @@
 """Pack and unpack verified BR-SimLab empirical data bundles (pure Python stdlib).
 
 Maintainer usage (create release archive):
-    python3 brsimlab/scripts/data_bundle.py pack --out-dir ./work/brsimlab_releases --version 0.2.0
+    python3 brsimlab/scripts/data_bundle.py pack --out-dir ./work/brsimlab_releases --version 0.2.3
 
 Participant usage (download/extract with strict SHA-256 verification):
     python3 brsimlab/scripts/data_bundle.py unpack \
-        --source brsimlab-data-v0.2.0.tar.gz \
-        --sha256 brsimlab-data-v0.2.0.sha256 \
+        --source brsimlab-data-v0.2.3.tar.gz \
+        --sha256 brsimlab-data-v0.2.3.sha256 \
         --dest ./work
 """
 
@@ -26,6 +26,7 @@ from pathlib import Path
 
 REQUIRED_REL_FILES: tuple[str, ...] = (
     "brsimlab_data/energy_warehouse.sqlite",
+    "brsimlab_data/load_profiles_ons_2026.json",
     "agroeconsim/data/warehouse.sqlite",
     "agroeconsim/data/config/canonical_geography.json",
 )
@@ -48,20 +49,36 @@ def cmd_pack(args: argparse.Namespace) -> int:
     work_root = Path(args.work_root).resolve()
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    archive_name = f"brsimlab-data-v{args.version}.tar.gz"
+    version = str(args.version).lstrip("v")
+    archive_name = f"brsimlab-data-v{version}.tar.gz"
     archive_path = out_dir / archive_name
-    sha_path = out_dir / f"brsimlab-data-v{args.version}.sha256"
+    sha_path = out_dir / f"brsimlab-data-v{version}.sha256"
+
+    repo_root = Path(__file__).resolve().parents[2]
+    fallbacks = {
+        "brsimlab_data/load_profiles_ons_2026.json": (
+            repo_root / "algofinder/algofinder/data/instances/load_profiles_ons_2026.json",
+            repo_root.parent / "algofinder/algofinder/data/instances/load_profiles_ons_2026.json",
+        ),
+    }
 
     files_meta = {}
+    resolved_src: dict[str, Path] = {}
     for rel in REQUIRED_REL_FILES:
         src = work_root / rel
         if not src.is_file():
+            for alt in fallbacks.get(rel, ()):
+                if alt.is_file():
+                    src = alt
+                    break
+        if not src.is_file():
             raise FileNotFoundError(f"Required empirical data file missing: {src}")
+        resolved_src[rel] = src
         files_meta[rel] = {"sha256": sha256_file(src), "bytes": src.stat().st_size}
 
     manifest = {
         "schema": 1,
-        "bundle_version": args.version,
+        "bundle_version": version,
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "files": files_meta,
     }
@@ -72,7 +89,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
         info.size = len(manifest_bytes)
         tf.addfile(info, io.BytesIO(manifest_bytes))
         for rel in REQUIRED_REL_FILES:
-            tf.add(work_root / rel, arcname=rel)
+            tf.add(resolved_src[rel], arcname=rel)
 
     digest = sha256_file(archive_path)
     sha_path.write_text(f"{digest}  {archive_name}\n", encoding="utf-8")
@@ -87,13 +104,18 @@ def cmd_pack(args: argparse.Namespace) -> int:
 
 
 def _parse_expected_sha(raw: str) -> str:
-    p = Path(raw)
-    if p.is_file():
-        token = p.read_text(encoding="utf-8").strip().split()[0]
+    if raw.startswith(("https://", "http://")):
+        req = urllib.request.Request(raw, headers={"User-Agent": "BR-SimLab/0.2.3"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            token = resp.read(4096).decode("utf-8", errors="replace").strip().split()[0]
     else:
-        token = raw.strip().split()[0]
+        p = Path(raw)
+        if p.is_file():
+            token = p.read_text(encoding="utf-8").strip().split()[0]
+        else:
+            token = raw.strip().split()[0]
     if len(token) != 64 or any(c not in "0123456789abcdefABCDEF" for c in token):
-        raise ValueError(f"Invalid SHA-256 digest or file: {raw!r}")
+        raise ValueError(f"Invalid SHA-256 digest, file, or URL: {raw!r}")
     return token.lower()
 
 
@@ -106,7 +128,7 @@ def cmd_unpack(args: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory(prefix="brsimlab-bundle-") as tmp:
         if source.startswith(("https://", "http://")):
             archive_path = Path(tmp) / "bundle.tar.gz"
-            req = urllib.request.Request(source, headers={"User-Agent": "BR-SimLab/0.2.0"})
+            req = urllib.request.Request(source, headers={"User-Agent": "BR-SimLab/0.2.3"})
             with urllib.request.urlopen(req, timeout=120) as resp, archive_path.open("wb") as fh:
                 while True:
                     chunk = resp.read(1 << 20)
@@ -174,11 +196,11 @@ def main() -> int:
     p_pack = sub.add_parser("pack", help="Create compressed tar.gz data bundle + SHA-256 file.")
     p_pack.add_argument("--work-root", type=Path, default=_default_work_root())
     p_pack.add_argument("--out-dir", type=Path, required=True)
-    p_pack.add_argument("--version", default="0.2.0")
+    p_pack.add_argument("--version", default="0.2.3")
 
     p_unpack = sub.add_parser("unpack", help="Download/extract and verify SHA-256 of a data bundle.")
     p_unpack.add_argument("--source", required=True, help="Local path or HTTPS URL to brsimlab-data-*.tar.gz")
-    p_unpack.add_argument("--sha256", default=None, help="Expected SHA-256 hex digest or .sha256 file path")
+    p_unpack.add_argument("--sha256", default=None, help="Expected SHA-256 hex digest, .sha256 file path, or HTTPS URL")
     p_unpack.add_argument("--dest", type=Path, required=True, help="Destination work/ directory")
 
     args = parser.parse_args()
