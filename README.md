@@ -17,6 +17,7 @@ gives it the **M**.
 |------|----------|--------|
 | `steps/0-coml` | Prior TSP work (exact Held-Karp, Euclidean chained 2-opt, learned candidate ranker, C++ native) — kept as the reference and seed | archived reference |
 | `algofinder` | The algorithm-finder engine: problem matrix, solver registry, benchmark harness, ML toolkit, LLM-discovery loop (later) | in development |
+| `brsimlab` | Multi-scale Brazil energy co-simulation ecosystem & open ML research lab (`v0.2.3`) — see [brsimlab/README-open-lab.md](brsimlab/README-open-lab.md) and [brsimlab/AGENT_BRIEF.md](brsimlab/AGENT_BRIEF.md) | open lab `v0.2.3` |
 
 ## The algorithm finder (algofinder/)
 
