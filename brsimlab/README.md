@@ -4,7 +4,7 @@ Federated multi-scale Brazil co-simulation ecosystem and open ML research labora
 
 For the full Portuguese protocol specification, 5-minute quickstart (Linux & Docker for macOS/Windows), and starter agent kit, see [README-open-lab.md](README-open-lab.md) and [AGENT_BRIEF.md](AGENT_BRIEF.md).
 
-> **Status note:** The archived status PDF (`output/stem4humanity/ecosystem/BR_SIMLAB_STATUS_REPORT_2026_11_25_19_37.pdf`) documents the v0.2 batch milestone (`a51d75d`). The current branch (`agent/brsimlab-chassis`) adds the causal open-lab runtime (`brsimlab.research/1`), Landlock/seccomp policy evaluator, and canonical duration-weighted ONS curtailment ledger (`ons_curtailment_hourly_v2`).
+> **Status note (`v0.2.3`):** BR-SimLab `v0.2.3` ships the causal open-lab runtime (`brsimlab.research/1`), Linux Landlock ABI 4 + `libseccomp` policy evaluator, zero-quota `smoke-test`, participant `FIELD_NOTES.md` audit/ideas protocol (`FIELD_NOTES_DIGEST.md`), calibrated `0..1` scoring (`scores_0_1`), and canonical duration-weighted ONS curtailment ledger (`ons_curtailment_hourly_v2`). The archived PDF (`output/stem4humanity/ecosystem/BR_SIMLAB_STATUS_REPORT_2026_11_25_19_37.pdf`) documents the earlier v0.2 batch milestone.
 
 ## Architecture
 
@@ -40,10 +40,17 @@ On macOS/Windows (or to reproduce the exact Linux Landlock ABI 4 + `libseccomp` 
 ## Quick Commands
 
 ```bash
+# 0. Download and verify the empirical data bundle (~11.7 MB compressed -> ./work)
+python3 scripts/data_bundle.py unpack \
+  --source https://github.com/htttresearch/stem4humanity/releases/download/brsimlab-v0.2.3/brsimlab-data-v0.2.3.tar.gz \
+  --sha256 2e5a77421a288d67ea009c26ff1f2ad537147930b4bb35b2abedb857355b6c52 \
+  --dest ../work
+
 # 1. Inspect mission spec, actuators, bounds, and budget tracks
 brsimlab mission --mission NE-RENEWABLES --budget-track research-504h
 
-# 2. Validate the included starter policy package under Linux Landlock+seccomp
+# 2. Zero-quota sandbox & FIELD_NOTES check, then official 3-week seasonal validation
+brsimlab smoke-test --mission NE-RENEWABLES examples/starter_policy
 brsimlab validate-policy --mission NE-RENEWABLES examples/starter_policy
 
 # 3. Open Research Lab (causal hourly JSONL RPC & sealed final evaluation)

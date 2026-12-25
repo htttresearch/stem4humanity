@@ -1,13 +1,13 @@
-# BR-SimLab v0.2.0 — Reproducible Linux Runtime with Landlock + libseccomp
+# BR-SimLab v0.2.3 — Reproducible Linux Runtime with Landlock + libseccomp
 #
 # Build from the repository root:
-#   docker build -t brsimlab:v0.2.0 -f brsimlab/Dockerfile .
+#   docker build -t brsimlab:v0.2.3 -f brsimlab/Dockerfile .
 #
 # Run on Linux / macOS / Windows (mount your unpacked data folder to /data):
 #   docker run --rm -it --security-opt seccomp=unconfined \
 #     -v "$(pwd)/work:/data" \
-#     brsimlab:v0.2.0 \
-#     brsimlab validate-policy --mission NE-RENEWABLES /app/brsimlab/examples/starter_policy
+#     brsimlab:v0.2.3 \
+#     brsimlab smoke-test --mission NE-RENEWABLES /app/brsimlab/examples/starter_policy
 #
 # Note: `--security-opt seccomp=unconfined` allows the inner BR-SimLab policy worker
 # to activate its own strict Landlock ABI 4 + libseccomp filter on Docker Desktop.
@@ -21,6 +21,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MKL_NUM_THREADS=1 \
     NUMEXPR_NUM_THREADS=1 \
     BRSIMLAB_DATA_ROOT=/data/brsimlab_data \
+    BRSIMLAB_ONS_PATH=/data/brsimlab_data/load_profiles_ons_2026.json \
     BRSIMLAB_ENERGY_DB=/data/brsimlab_data/energy_warehouse.sqlite \
     BRSIMLAB_AGRO_DB=/data/agroeconsim/data/warehouse.sqlite \
     BRSIMLAB_AGRO_GEO=/data/agroeconsim/data/config/canonical_geography.json
@@ -31,10 +32,8 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Copy BR-SimLab package + ONS reference load profiles
+# Copy BR-SimLab package (empirical data & ONS profiles are mounted at /data)
 COPY brsimlab /app/brsimlab
-COPY algofinder/algofinder/data/instances/load_profiles_ons_2026.json \
-     /app/algofinder/algofinder/data/instances/load_profiles_ons_2026.json
 
 RUN pip install --no-cache-dir "/app/brsimlab[ml]"
 

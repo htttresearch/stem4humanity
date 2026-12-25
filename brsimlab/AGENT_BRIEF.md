@@ -28,7 +28,8 @@ Missões disponíveis (em ordem crescente de acoplamento):
 # 1) Leia a especificação completa, atuadores e bounds da sua missão
 brsimlab mission --mission NE-RENEWABLES --budget-track research-504h
 
-# 2) Copie o pacote inicial e teste a sandbox SEM gastar nenhuma validação da sua cota
+# 2) Copie o pacote inicial (já inclui controller.py, train.py, policy.json e FIELD_NOTES.md)
+#    e teste a sandbox SEM gastar nenhuma validação da sua cota
 cp -r brsimlab/examples/starter_policy ./my_policy
 brsimlab smoke-test --mission NE-RENEWABLES ./my_policy
 
@@ -62,6 +63,9 @@ Entregue ao organizador a pasta `./my_policy/` contendo:
 - `policy.json` (com `"components"` documentando ao menos 1 ablação real do seu método),
 - seu módulo de controle (`entrypoint`),
 - `train.py` (`training_recipe`) reproduzível dentro do orçamento declarado,
-- pesos/modelos serializados (JSON / `.npz` / `.joblib`, total < 100 MiB).
+- pesos/modelos serializados (JSON / `.npz` / `.joblib`, total < 100 MiB),
+- **`FIELD_NOTES.md` preenchido** (o template já vem em `examples/starter_policy/FIELD_NOTES.md` — remova a linha `STARTER_TEMPLATE_UNEDITED` e confira `"field_notes_status": "filled"` no `brsimlab smoke-test`), mantendo **duas seções estritamente separadas**:
+  1. **Seção 1 — Bugs, Anomalias Físicas e Auditoria Anti-Exploit:** liste todo bug, inconsistência física/de unidade, brecha/exploit (mesmo se não explorado), vazamento causal ou atrito da API/sandbox com passos mínimos de reprodução (`missão`, `data/hora`, `seed`, `ação`, observado vs. esperado). Se não encontrou nenhum, registre explicitamente *"Nenhum bug ou anomalia identificada"* — não invente bugs.
+  2. **Seção 2 — Ideias, Novas Missões e Melhorias do Simulador:** separe aqui suas sugestões de evolução (novos acoplamentos físicos do Brasil, missões mais difíceis, sinais/ergonomia de API, desafios de ML/RL/controle).
 
-O organizador executará `evaluate-policy` em um calendário `final` secreto (`--round-manifest`) e publicará o placar pareado contra `default` e `competent_rule`.
+O organizador executará `evaluate-policy` em um calendário `final` secreto (`--round-manifest`), publicará o placar pareado contra `default` e `competent_rule`, e compilará automaticamente os `FIELD_NOTES.md` em `FIELD_NOTES_DIGEST.md` (separando bugs de ideias).

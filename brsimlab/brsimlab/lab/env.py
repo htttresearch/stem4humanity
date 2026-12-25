@@ -41,15 +41,16 @@ def _first_existing(candidates: tuple[Path, ...]) -> Path:
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _WORKSPACE_ROOT = _REPO_ROOT.parent
-_WORK_ROOT = _first_existing((_REPO_ROOT / "work", _WORKSPACE_ROOT / "work"))
+_WORK_ROOT = _first_existing((_REPO_ROOT / "work", _WORKSPACE_ROOT / "work", Path.cwd() / "work"))
 
 DEFAULT_DATA_ROOT = Path(os.environ.get("BRSIMLAB_DATA_ROOT") or (_WORK_ROOT / "brsimlab_data"))
 DEFAULT_ONS_PATH = Path(
     os.environ.get("BRSIMLAB_ONS_PATH")
     or _first_existing((
+        DEFAULT_DATA_ROOT / "load_profiles_ons_2026.json",
         _REPO_ROOT / "algofinder/algofinder/data/instances/load_profiles_ons_2026.json",
         _WORKSPACE_ROOT / "algofinder/algofinder/data/instances/load_profiles_ons_2026.json",
-        DEFAULT_DATA_ROOT / "load_profiles_ons_2026.json",
+        Path.cwd() / "algofinder/algofinder/data/instances/load_profiles_ons_2026.json",
     ))
 )
 DEFAULT_ENERGY_DB = Path(os.environ.get("BRSIMLAB_ENERGY_DB") or (DEFAULT_DATA_ROOT / "energy_warehouse.sqlite"))

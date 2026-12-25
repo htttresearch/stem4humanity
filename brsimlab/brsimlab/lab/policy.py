@@ -600,6 +600,13 @@ def smoke_test_package(session, package: PolicyPackage, *, start_date: str = "20
                 "service_failures_24h": failures,
                 "objectives": {m: round(float(metrics[m]), 2) for m in session.mission.objectives},
             }
+    raw_notes = package.files.get("FIELD_NOTES.md")
+    if raw_notes is None:
+        field_notes_status = "missing"
+    elif b"STARTER_TEMPLATE_UNEDITED" in raw_notes:
+        field_notes_status = "template_unedited"
+    else:
+        field_notes_status = "filled"
     return {
         "mode": "smoke_test",
         "mission": session.mission.mission_id,
@@ -609,8 +616,14 @@ def smoke_test_package(session, package: PolicyPackage, *, start_date: str = "20
         "package_sha256": package.sha256,
         "runtime_versions": runtime["versions"],
         "sandbox_ok": True,
+        "field_notes_status": field_notes_status,
         "variants": variant_reports,
-        "note": "Zero-quota sandbox & contract check on 24h of train data. Use `brsimlab validate-policy` for official 3-week seasonal scoring.",
+        "note": (
+            "Zero-quota sandbox & contract check on 24h of train data. "
+            + ("Reminder: fill out FIELD_NOTES.md (Section 1: Bugs/Audit, Section 2: Ideas) before final submission. "
+               if field_notes_status != "filled" else "")
+            + "Use `brsimlab validate-policy` for official 3-week seasonal scoring."
+        ),
     }
 
 
