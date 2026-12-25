@@ -100,7 +100,15 @@ class CausalEpisode:
                 w_series.append(w_fc)
                 s_series.append(s_fc)
                 l_series.append(l_fc)
-            out[z] = {"wind_cf": w_series, "solar_cf": s_series, "net_load_mw": l_series}
+            # Independent RNG stream for temperature forecast so wind/solar/load forecast seeds stay identical
+            t_rng = random.Random(hashlib.sha256(f"nwp_temp_fc/{world.world_hash}/{z}".encode("utf-8")).digest())
+            t_err = 0.0
+            t_sig_in = 1.25 * sqrt(1.0 - 0.82 * 0.82)
+            t_series: list[float] = []
+            for t in range(n):
+                t_err = 0.82 * t_err + t_rng.gauss(0.0, t_sig_in)
+                t_series.append(world.temp_c[z][t] + t_err)
+            out[z] = {"wind_cf": w_series, "solar_cf": s_series, "net_load_mw": l_series, "temperature_c": t_series}
         return out
 
     @staticmethod
@@ -200,34 +208,38 @@ class CausalEpisode:
                 w_bias = prior["weather"][z]["wind_cf"] - fs["wind_cf"][t - 1]
                 s_bias = (prior["weather"][z]["solar_cf"] - fs["solar_cf"][t - 1]) if fs["solar_cf"][t - 1] > 1e-4 else 0.0
                 l_bias = prior["base_net_load_mw"][z] - fs["net_load_mw"][t - 1]
+                t_bias = prior["weather"][z]["temperature_c"] - fs["temperature_c"][t - 1]
             else:
-                w_bias = s_bias = l_bias = 0.0
+                w_bias = s_bias = l_bias = t_bias = 0.0
 
-            def _pred_at(idx: int, lead: int) -> tuple[float, float, float]:
+            def _pred_at(idx: int, lead: int) -> tuple[float, float, float, float]:
                 # Lead k=0..23 -> decay short-lead nowcast assimilation smoothly with horizon
                 dw = exp(-(lead + 1) / 4.5)
                 ds = exp(-(lead + 1) / 2.5)
                 dl = exp(-(lead + 1) / 4.0)
+                dt = exp(-(lead + 1) / 4.5)
                 w_val = min(0.98, max(0.01, fs["wind_cf"][idx] + dw * w_bias))
                 s_base = fs["solar_cf"][idx]
                 s_val = min(0.98, max(0.0, s_base + ds * s_bias)) if s_base > 1e-4 else 0.0
                 l_val = fs["net_load_mw"][idx] + dl * l_bias
-                return round(l_val, 1), round(w_val, 4), round(s_val, 4)
+                t_val = fs["temperature_c"][idx] + dt * t_bias
+                return round(l_val, 1), round(w_val, 4), round(s_val, 4), round(t_val, 2)
 
             if horizon_len > 0:
-                h_l, h_w, h_s = [], [], []
+                h_l, h_w, h_s, h_t = [], [], [], []
                 for k in range(horizon_len):
-                    lv, wv, sv = _pred_at(t + k, k)
+                    lv, wv, sv, tv = _pred_at(t + k, k)
                     h_l.append(lv)
                     h_w.append(wv)
                     h_s.append(sv)
-                forecast[z] = {"net_load_mw": h_l[0], "wind_cf": h_w[0], "solar_cf": h_s[0]}
-                horizon[z] = {"net_load_mw": h_l, "wind_cf": h_w, "solar_cf": h_s}
+                    h_t.append(tv)
+                forecast[z] = {"net_load_mw": h_l[0], "wind_cf": h_w[0], "solar_cf": h_s[0], "temperature_c": h_t[0]}
+                horizon[z] = {"net_load_mw": h_l, "wind_cf": h_w, "solar_cf": h_s, "temperature_c": h_t}
             else:
                 idx = self.world.n_hours - 1
-                lv, wv, sv = _pred_at(idx, 0)
-                forecast[z] = {"net_load_mw": lv, "wind_cf": wv, "solar_cf": sv}
-                horizon[z] = {"net_load_mw": [], "wind_cf": [], "solar_cf": []}
+                lv, wv, sv, tv = _pred_at(idx, 0)
+                forecast[z] = {"net_load_mw": lv, "wind_cf": wv, "solar_cf": sv, "temperature_c": tv}
+                horizon[z] = {"net_load_mw": [], "wind_cf": [], "solar_cf": [], "temperature_c": []}
         out = {
             "at": instant.isoformat(), "hour": t, "hour_of_day": h,
             "done": self.done, "hours_left": self.world.n_hours - t,

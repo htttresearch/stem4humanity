@@ -164,13 +164,14 @@ class IslandEpisode:
             totals["s4_reserve_breach_hours"] += int(row["reserve_breach"])
             totals["s4_cost_brl"] += row["fuel_cost_brl"] + row["voll_cost_brl"]
             if t == world.n_hours - 1:
+                delta_soc_mwh = self.initial[cid].soc_mwh - stock.soc_mwh
+                term_diesel_l = delta_soc_mwh * c.diesel_opt_l_per_mwh
                 freight = c.base_logistics_surcharge_brl_l * (
                     1.0 + 1.35 * c.drought_barge_sensitivity * world.regime.drought_severity
                 )
                 delivered_price_l = diesel_price + freight
-                totals["s4_cost_brl"] += (
-                    (self.initial[cid].soc_mwh - stock.soc_mwh) * delivered_price_l * c.diesel_opt_l_per_mwh
-                )
+                totals["s4_diesel_liters"] += term_diesel_l
+                totals["s4_cost_brl"] += term_diesel_l * delivered_price_l
         settled = object.__new__(IslandEpisode)
         settled.simulator, settled.stocks, settled.initial = self.simulator, stocks, self.initial
         return settled, rows, totals

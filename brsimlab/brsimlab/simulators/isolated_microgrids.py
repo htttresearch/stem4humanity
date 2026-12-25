@@ -541,12 +541,14 @@ class IsolatedMicrogridsSimulator:
                 if c.kind == "sisol":
                     sisol_cost_brl += fuel_cost
 
-            # Terminal BESS SoC adjustment (prevents end-of-horizon battery-draining exploits!)
+            # Terminal BESS SoC adjustment (prevents end-of-horizon battery-draining exploits in both BRL and liters)
             avg_price_l = (sum(base_diesel_brl_l) / max(1, len(base_diesel_brl_l))) + freight_surcharge
-            term_bess_cost = (soc - soc_init) * c.diesel_opt_l_per_mwh * avg_price_l
-            total_fuel_cost_brl = max(0.0, total_fuel_cost_brl - term_bess_cost)
+            term_bess_liters = (soc_init - soc) * c.diesel_opt_l_per_mwh
+            term_bess_cost = term_bess_liters * avg_price_l
+            total_diesel_l = max(0.0, total_diesel_l + term_bess_liters)
+            total_fuel_cost_brl = max(0.0, total_fuel_cost_brl + term_bess_cost)
             if c.kind == "sisol":
-                sisol_cost_brl = max(0.0, sisol_cost_brl - term_bess_cost)
+                sisol_cost_brl = max(0.0, sisol_cost_brl + term_bess_cost)
 
             invariants_checked += 3  # energy balance, tank non-negativity, BESS SoC bounds
             cluster_summaries[c.cluster_id] = {

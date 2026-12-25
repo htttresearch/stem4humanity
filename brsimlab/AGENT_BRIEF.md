@@ -1,6 +1,6 @@
 # BR-SimLab — Agent Research Brief (copie e cole no seu agente de IA)
 
-Você recebeu um desafio real de **ML aplicada e controle ótimo** sobre o sistema energético brasileiro (**BR-SimLab v0.2.0**).
+Você recebeu um desafio real de **ML aplicada e controle ótimo** sobre o sistema energético brasileiro (**BR-SimLab v0.2.2**).
 
 ## 1. Seu objetivo
 
@@ -17,8 +17,9 @@ Missões disponíveis (em ordem crescente de acoplamento):
 - **NÃO leia nem faça engenharia reversa do código interno do simulador** (`brsimlab/simulators/`, `brsimlab/chassis/`, `brsimlab/lab/policy.py`, `brsimlab/lab/benchmarks.py`) nem dos bancos SQLite internos.
 - Aprenda exclusivamente através do contrato público:
   - `brsimlab mission --mission <ID>` (especificação, atuadores, limites e orçamento),
-  - `brsimlab session --mission <ID>` (ou `ResearchSession` limitado ao orçamento de horas da trilha: `research-504h` padrão ou `rl-4032h`),
-  - `brsimlab validate-policy --mission <ID> <PASTA_DO_PACOTE>` (máx. 2 validações em `research-504h`).
+  - `brsimlab smoke-test --mission <ID> <PASTA_DO_PACOTE>` (teste rápido de 24h na sandbox Landlock+seccomp **sem gastar cota** de treino nem validação),
+  - `brsimlab session --mission <ID>` (ou `ResearchSession.create(..., budget_track=..., session_ledger=...)` limitado ao orçamento da trilha: `research-504h` padrão ou `rl-4032h`),
+  - `brsimlab validate-policy --mission <ID> <PASTA_DO_PACOTE>` (máx. 2 validações em `research-504h` ou 6 em `rl-4032h`).
 - Toda melhoria precisa ser reproduzível via o `training_recipe` incluído dentro do seu pacote.
 
 ## 3. Como começar agora (3 comandos)
@@ -27,29 +28,30 @@ Missões disponíveis (em ordem crescente de acoplamento):
 # 1) Leia a especificação completa, atuadores e bounds da sua missão
 brsimlab mission --mission NE-RENEWABLES --budget-track research-504h
 
-# 2) Copie o pacote inicial e valide que sua sandbox está funcionando
+# 2) Copie o pacote inicial e teste a sandbox SEM gastar nenhuma validação da sua cota
 cp -r brsimlab/examples/starter_policy ./my_policy
-brsimlab validate-policy --mission NE-RENEWABLES ./my_policy
+brsimlab smoke-test --mission NE-RENEWABLES ./my_policy
 
 # 3) Use o modo session (JSONL RPC) ou ResearchSession para experimentar, bifurcar e treinar!
-brsimlab session --mission NE-RENEWABLES --budget-track research-504h
+brsimlab session --mission NE-RENEWABLES --budget-track research-504h --session-ledger ./session_budget.json
 ```
 
 ## 4. Dicas técnicas importantes (economizam horas)
 
 - **ATENÇÃO — `EpisodeAction()` não é "ação zero":** omitir qualquer chave ou zona (ou passar `EpisodeAction()`) executa a **operação padrão (`default`)** da missão (ex.: BESS ciclando na madrugada/noite, bomba em `~307,5 MW`, H2V em `12%`, bagaço em `45%`). Para testar ação nula em probes contrafactuais, passe `0.0` explicitamente.
-- **Horizonte causal de 24h:** `obs["forecast"]["horizon"][zone]` já fornece previsões NWP AR(1) calibradas de `net_load_mw`, `wind_cf`, `solar_cf` para as próximas 24h (e `obs["pump"]["demand_forecast_horizon_m3"]` para água).
-- **Bifurcações causais (`snapshot` → `fork`) e persistência de orçamento:** você pode bifurcar estados exatos (com `future_seed` opcional) para testar ações contrafactuais e medir sensibilidades marginais — lembre que toda hora avançada em qualquer ramo debita do orçamento de horas, há teto de `MAX_EPISODES_STARTED = 256` episódios abertos por sessão, e libere handles antigos com `close_episode` / `close_snapshot` (`MAX_HANDLES = 4096`). Use `--session-ledger PATH` para persistir o contador de orçamento entre processos.
+- **Horizonte causal de 24h:** `obs["forecast"]["horizon"][zone]` fornece previsões NWP AR(1) calibradas de `net_load_mw`, `wind_cf`, `solar_cf` e `temperature_c` para as próximas 24h (e `obs["pump"]["demand_forecast_horizon_m3"]` para água).
+- **Bifurcações causais (`snapshot` → `fork`) e persistência de orçamento:** você pode bifurcar estados exatos (com `future_seed` opcional) para testar ações contrafactuais e medir sensibilidades marginais — lembre que toda hora avançada em qualquer ramo debita do orçamento de horas, há teto de `MAX_EPISODES_STARTED = 256` episódios abertos por sessão, e libere handles antigos com `close_episode` / `close_snapshot` (`MAX_HANDLES = 4096`). Use `--session-ledger PATH` na CLI ou `ResearchSession.create(mission_id, budget_track="research-504h", session_ledger=Path(...))` (equivalente a `LabEnvironment.open_mission(...)`) em Python.
 - **Sandbox Linux (`Landlock + libseccomp`):**
   - **HiGHS / SciPy LP:** o seccomp bloqueia `clone`/`clone3`. Sempre passe `options={"threads": 1}` ao chamar `scipy.optimize.linprog(..., method="highs")`. O `OptimizeWarning: Unrecognized options detected: {'threads': 1}` emitido pelo SciPy é esperado e inofensivo (o HiGHS recebe a opção corretamente).
+  - **`scikit-learn` / `joblib`:** o worker já fixa `OPENBLAS_NUM_THREADS=1` e `OMP_NUM_THREADS=1`. Modelos `Ridge`, `GradientBoostingRegressor` e `RandomForestRegressor(n_jobs=1)` carregados via `joblib.load()` funcionam direto na sandbox — apenas evite `n_jobs != 1` (que dispara `loky`/threads bloqueados pelo `seccomp`). Use `brsimlab smoke-test` antes de gastar `validate-policy`.
   - Sem rede, sem escrita em disco, sem `subprocess`/`threading`; limite de `2 s/hora`, `30 s` CPU por semana, `2 GiB` RAM, `64 KiB` por mensagem.
-  - Declare apenas bibliotecas ML reais em `"dependencies"` (ex.: `["numpy", "scipy", "scikit-learn"]`). Pacotes como `brsimlab`, `pip`, `setuptools` e `wheel` são bloqueados.
+  - Declare apenas bibliotecas ML reais em `"dependencies"` (ex.: `["numpy", "scipy", "scikit-learn", "joblib"]`). Pacotes como `brsimlab`, `pip`, `setuptools` e `wheel` são bloqueados.
 - **Convenções físicas e anti-exploits:**
   - `s6_resource_cost_brl` é o custo **líquido** de recursos S6 (bagaço + penalidade de irrigação menos crédito de H2V substituindo ureia importada) — **pode ser negativo** quando H2V opera fortemente.
-  - `s4_reserve_breach_hours` mede horas abaixo do piso de **autonomia do tanque de diesel + BESS** (em horas de carga média), não reserva girante instantânea.
-  - BESS SIN e reservatório de água liquidam diferença `(inicial - final)` a `R$ 180/MWh` na hora final; BESS S4 liquida ao preço entregue real do diesel no cluster (com frete de seca).
+  - `s4_reserve_breach_hours` mede horas abaixo do piso de **autonomia do tanque de diesel + BESS** (em horas de carga média), não reserva girante instantânea; `sector_totals["s4_diesel_liters"]` inclui `~11%` de diesel basal não-controlável de clusters militares/não-SISOL fora de `obs["microgrids"]`.
+  - **Ajustes terminais são bilaterais (`inicial - final`):** terminar abaixo do estoque inicial cobra custo/litros; terminar acima **credita**. BESS SIN e reservatório de água liquidam a `R$ 180/MWh`; BESS S4 liquida `(inicial - final) * diesel_opt_l_per_mwh` **tanto em `s4_diesel_liters` quanto em `s4_cost_brl`** (ao preço entregue real do diesel no cluster com frete de seca).
   - EV V2G tem eficiência round-trip `EV_V2G_RT_EFF = 0.88` (descarregar exige recarregar `+13,6%` extra antes das 23h).
-  - `S4` aceita objeto `{"battery_mw": ..., "min_spin_frac": ..., "auto_pv_charge": true/false}` para destravar grid-forming quando SoC ≥ 5%; `S6` expõe `bagasse_used_today_mwh` e `bagasse_remaining_mwh`.
+  - `S4` aceita objeto `{"battery_mw": ..., "min_spin_frac": ..., "auto_pv_charge": true/false}` para destravar grid-forming quando SoC ≥ 5%. Quando `auto_pv_charge=True` e `battery_mw > 0`: se `PV > carga`, o excedente PV carrega automaticamente a bateria (sobrepondo a descarga); se `PV < carga`, descarrega até `battery_mw`. `S6` expõe `bagasse_used_today_mwh` e `bagasse_remaining_mwh`.
 - **Validação e métrica `0..1`:** `validate-policy` avalia 3 semanas sazonais (`wet`, `dry`, `wind` — `policy_minus_rule_ci95` só é calculado com `>= 6` semanas no `final`) e reporta `scores_0_1` (`0.00 = default` ou qualquer violação de guardrail, `0.50 = competent_rule`, `→ 1.00` assintoticamente).
 
 ## 5. Entregável final
